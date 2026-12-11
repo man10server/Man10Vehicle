@@ -6,6 +6,9 @@ enum class Upgrade(val displayName: String) {
     ACCELERATION("加速性能"),
     HANDLING("まがりやすさ"),
     BRAKING("止まりやすさ"),
+
+    /** Unlike the others, its effect is not a multiplier but the chance that a crash does the body no damage. */
+    TOUGHNESS("壊れにくさ"),
     ;
 
     /** Name used in config.yml, commands and the database. */

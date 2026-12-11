@@ -29,6 +29,10 @@ data class Settings(
     val shrinkRiders: Boolean,
     private val bodies: Map<BodyType, BodySpec>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
+    /** Share of its top speed from which a vehicle that runs into something is damaged by it. */
+    val crashSpeed: Double,
+    /** What it costs to mend a damaged vehicle, however damaged it is. */
+    val repairCost: Cost,
 ) {
 
     fun body(type: BodyType): BodySpec = bodies.getValue(type)
@@ -46,6 +50,9 @@ data class Settings(
             braking = stock.braking * effect(Upgrade.BRAKING),
         )
     }
+
+    /** The chance that a crash does no damage to a vehicle [tuning] has been done to. */
+    fun toughness(tuning: Tuning): Double = upgrade(Upgrade.TOUGHNESS).effect(tuning.level(Upgrade.TOUGHNESS))
 
     /** Seats of the roomiest body class. */
     val maxSeats: Int get() = bodies.values.maxOf { it.seats }
@@ -67,7 +74,9 @@ data class Settings(
                         turnRate = config.getDouble("$path.performance.turn_rate"),
                         braking = config.getDouble("$path.performance.braking"),
                     ),
+                    durability = config.getInt("$path.durability"),
                 )
+                require(spec.durability >= 1) { "$path.durability must be 1 or more, got ${spec.durability}" }
                 require(spec.width in 1..MAX_SIZE && spec.length in 1..MAX_SIZE && spec.height in 1..MAX_SIZE) {
                     "$path: width, length and height must be between 1 and $MAX_SIZE"
                 }
@@ -92,8 +101,10 @@ data class Settings(
             val upgrades = Upgrade.entries.associateWith { upgrade ->
                 val path = "upgrades.${upgrade.key}"
                 val effects = config.getDoubleList("$path.effects")
-                require(effects.isNotEmpty() && effects.all { it > 0.0 }) {
-                    "$path.effects must list a value above 0 for every level, starting with level 0"
+                val allowed = if (upgrade == Upgrade.TOUGHNESS) 0.0..1.0 else Double.MIN_VALUE..Double.MAX_VALUE
+                require(effects.isNotEmpty() && effects.all { it in allowed }) {
+                    "$path.effects must list a value for every level, starting with level 0, " +
+                        if (upgrade == Upgrade.TOUGHNESS) "each from 0 to 1" else "each above 0"
                 }
                 val costs = config.getMapList("$path.costs").mapIndexed { index, map ->
                     Cost.parse(map, "$path.costs[$index]")
@@ -103,7 +114,24 @@ data class Settings(
                 }
                 UpgradeSpec(effects, costs)
             }
-            return Settings(mysql, idleSeconds, config.getBoolean("shrink_riders"), bodies, upgrades)
+            val crashSpeed = config.getDouble("crash.damage_speed")
+            require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed must be above 0 and at most 1, got $crashSpeed" }
+            // A section's own values leave out the defaults bundled with the plugin, so a config.yml without
+            // the price has to be read from those; mixing the two would add the bundled money to an item price.
+            val repair = if (config.isSet("repair.cost")) config else config.defaultSection
+            val repairCost = Cost.parse(
+                requireNotNull(repair?.getConfigurationSection("repair.cost")) { "repair.cost is missing" }.getValues(false),
+                "repair.cost",
+            )
+            return Settings(
+                mysql,
+                idleSeconds,
+                config.getBoolean("shrink_riders"),
+                bodies,
+                upgrades,
+                crashSpeed,
+                repairCost,
+            )
         }
 
         // Far beyond any sensible vehicle; only keeps a typo from turning a capture into a huge scan.

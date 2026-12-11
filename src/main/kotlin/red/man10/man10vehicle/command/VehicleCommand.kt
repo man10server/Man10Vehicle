@@ -88,6 +88,7 @@ class VehicleCommand(
             .then(createCommand())
             .then(Commands.literal("status").executes(playerOnly { player -> garage.status(player) }))
             .then(upgradeCommand())
+            .then(Commands.literal("repair").executes(playerOnly { player -> garage.repair(player) }))
             .then(
                 Commands.literal("admin")
                     .requires { it.sender.hasPermission(ADMIN_PERMISSION) }

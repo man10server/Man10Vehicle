@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
+import org.bukkit.Sound
 import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Player
@@ -21,21 +22,41 @@ import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.VehicleKeys
 import java.util.UUID
+import kotlin.random.Random
 
 /**
- * Keeps track of the vehicles in the world: who gets in and out of them, and when they are put away.
- * With [shrinkRiders], players are scaled down like the body for as long as they ride one.
+ * How much more the body of a registered vehicle takes: [damage] counts the crashes it has taken out of the
+ * [durability] it has, and [toughness] is the chance that a crash does not count.
+ */
+class Condition(val durability: Int, var damage: Int, var toughness: Double) {
+    val isBroken: Boolean get() = damage >= durability
+}
+
+/**
+ * Keeps track of the vehicles in the world: who gets in and out of them, what crashes do to them, and when
+ * they are put away. With [shrinkRiders], players are scaled down like the body for as long as they ride one.
+ * A vehicle that runs into something at [crashSpeed] of its top speed or more is damaged by it.
  */
 class VehicleManager(
     private val plugin: Plugin,
     private val keys: VehicleKeys,
     private val shrinkRiders: Boolean,
+    private val crashSpeed: Double,
 ) : Listener {
 
-    /** A vehicle that is out. [key] is what its driver must hold; a test drive has none and anyone may drive it. */
-    private class Entry(val vehicle: Vehicle, val key: KeyData?, val idleLimit: Int) {
+    /**
+     * A vehicle that is out. [key] is what its driver must hold and [condition] what its body has been through;
+     * a test drive has neither: anyone may drive it, and nothing damages it.
+     */
+    private class Entry(val vehicle: Vehicle, val key: KeyData?, val condition: Condition?, val idleLimit: Int) {
         var idleSeconds = 0
+
+        // Whether its riders have been told, since it was brought out, that crashes damage it.
+        var warned = false
     }
+
+    /** Told the id of a registered vehicle and its new damage whenever a crash damages it. */
+    var onDamaged: (UUID, Int) -> Unit = { _, _ -> }
 
     private val riderScaleKey = NamespacedKey(plugin, "rider_scale")
 
@@ -63,7 +84,7 @@ class VehicleManager(
     fun testDrive(player: Player, design: BodyDesign, spec: BodySpec) {
         testDrives.remove(player.uniqueId)?.let(::remove)
         val vehicle = Vehicle.spawn(design, spec.scale, spec.performance, player.location, design.front)
-        val entry = add(vehicle, null, TEST_DRIVE_IDLE_SECONDS)
+        val entry = add(vehicle, null, null, TEST_DRIVE_IDLE_SECONDS)
         testDrives[player.uniqueId] = entry
         entry.vehicle.boardDriver(player)
     }
@@ -73,25 +94,40 @@ class VehicleManager(
 
     /**
      * Brings the registered vehicle that [key] opens out onto [ground], its front pointing at [heading],
-     * to drive as [performance] says. Only holders of [key] may drive it, and it is put away once nobody
-     * has ridden it for [idleSeconds].
+     * to drive as [performance] says and in the state [condition] says. Only holders of [key] may drive it,
+     * and it is put away once nobody has ridden it for [idleSeconds].
      */
     fun bringOut(
         key: KeyData,
         design: BodyDesign,
         scale: Float,
         performance: Performance,
+        condition: Condition,
         ground: Location,
         heading: Float,
         idleSeconds: Int,
     ) {
         registered.remove(key.vehicleId)?.let(::remove)
-        registered[key.vehicleId] = add(Vehicle.spawn(design, scale, performance, ground, heading), key, idleSeconds)
+        val vehicle = Vehicle.spawn(design, scale, performance, ground, heading)
+        vehicle.broken = condition.isBroken
+        registered[key.vehicleId] = add(vehicle, key, condition, idleSeconds)
     }
 
-    /** Makes the registered vehicle [id] drive as [performance] says from now on, if it is out. */
-    fun retune(id: UUID, performance: Performance) {
-        registered[id]?.vehicle?.performance = performance
+    /**
+     * Makes the registered vehicle [id] drive as [performance] says and shrug crashes off
+     * with a chance of [toughness] from now on, if it is out.
+     */
+    fun retune(id: UUID, performance: Performance, toughness: Double) {
+        val entry = registered[id] ?: return
+        entry.vehicle.performance = performance
+        entry.condition?.toughness = toughness
+    }
+
+    /** Undoes all the damage to the registered vehicle [id], if it is out. */
+    fun repair(id: UUID) {
+        val entry = registered[id] ?: return
+        entry.condition?.damage = 0
+        entry.vehicle.broken = false
     }
 
     /** Puts the registered vehicle [id] away. False when it was not out. */
@@ -115,7 +151,11 @@ class VehicleManager(
         val mayDrive = entry.key == null || keys.holds(player, entry.key)
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
-            player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
+            if (vehicle.broken) {
+                player.sendMessage(Component.text(BROKEN_HELP, NamedTextColor.RED))
+            } else {
+                player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
+            }
         } else if (seat == null) {
             val message = if (!mayDrive && vehicle.seats.first().rider == null) {
                 "運転席に座るには、この車の鍵が必要です。"
@@ -165,8 +205,41 @@ class VehicleManager(
     }
 
     private fun tick() {
-        entries.forEach { it.vehicle.tick() }
+        for (entry in entries) {
+            val impact = entry.vehicle.tick()
+            if (impact >= BUMP_SPEED) crashed(entry, impact)
+        }
         if (++ticks % 20 == 0) sweep()
+    }
+
+    /** [entry] ran into something at [impact] of its top speed: makes the noise of it, and damages the body if it was fast enough. */
+    private fun crashed(entry: Entry, impact: Double) {
+        val vehicle = entry.vehicle
+        val at = vehicle.location
+        if (impact < crashSpeed) {
+            at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
+            return
+        }
+        at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
+        val condition = entry.condition ?: return
+        if (condition.isBroken || Random.nextDouble() < condition.toughness) return
+
+        condition.damage++
+        entry.key?.let { onDamaged(it.vehicleId, condition.damage) }
+        val riders = vehicle.seats.mapNotNull { it.rider }
+        if (!entry.warned) {
+            entry.warned = true
+            riders.forEach { it.sendMessage(Component.text("ぶつかって車体にダメージが入った！", NamedTextColor.YELLOW)) }
+        }
+        val left = condition.durability - condition.damage
+        riders.forEach {
+            it.sendActionBar(Component.text("車体の耐久力 $left/${condition.durability}", NamedTextColor.YELLOW))
+        }
+        if (condition.isBroken) {
+            vehicle.broken = true
+            at.world.playSound(at, Sound.ENTITY_ITEM_BREAK, CRASH_VOLUME, BREAK_PITCH)
+            riders.forEach { it.sendMessage(Component.text("車が壊れて動かなくなった！ $BROKEN_HELP", NamedTextColor.RED)) }
+        }
     }
 
     /** Drops vehicles that are gone from the world and puts away those nobody has ridden for a while. */
@@ -181,8 +254,8 @@ class VehicleManager(
         }
     }
 
-    private fun add(vehicle: Vehicle, key: KeyData?, idleLimit: Int): Entry {
-        val entry = Entry(vehicle, key, idleLimit)
+    private fun add(vehicle: Vehicle, key: KeyData?, condition: Condition?, idleLimit: Int): Entry {
+        val entry = Entry(vehicle, key, condition, idleLimit)
         entries += entry
         byEntity[vehicle.hitbox.uniqueId] = entry
         vehicle.seats.forEach { byEntity[it.carrier.uniqueId] = entry }
@@ -205,5 +278,17 @@ class VehicleManager(
         private const val GOT_OUT_RANGE = 3.0
 
         const val DRIVING_HELP = "W/S で前後、A/D で旋回、スペースでブレーキ、スニークで降ります。"
+
+        private const val BROKEN_HELP = "鍵を手に持って /vehicle repair で修理できます。"
+
+        // Share of its top speed below which a vehicle touching something makes no noise.
+        // Above the speed a vehicle gains in a tick, so that one held against a wall stays quiet.
+        private const val BUMP_SPEED = 0.2
+
+        private const val BUMP_VOLUME = 0.6f
+        private const val BUMP_PITCH = 0.7f
+        private const val CRASH_VOLUME = 1.0f
+        private const val CRASH_PITCH = 0.8f
+        private const val BREAK_PITCH = 0.6f
     }
 }

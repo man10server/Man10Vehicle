@@ -22,6 +22,8 @@ class VehicleRecord(
     val keyVersion: Int,
     val createdBy: UUID,
     val tuning: Tuning,
+    /** How many damaging crashes the body has taken since it was last repaired. */
+    val damage: Int,
 ) {
     /** [number] the way players see it, always four digits. */
     val plate: String get() = formatPlate(number)
@@ -53,7 +55,7 @@ class VehicleRepository(private val db: Database) {
             val taken = numbersOf(connection, createdBy)
             val free = (0 until NUMBERS).filter { it !in taken }
             if (free.isEmpty()) throw SQLException("$createdBy has a vehicle with every number already")
-            val record = VehicleRecord(id, free.random(), name, type, design, FIRST_KEY_VERSION, createdBy, Tuning.STOCK)
+            val record = VehicleRecord(id, free.random(), name, type, design, FIRST_KEY_VERSION, createdBy, Tuning.STOCK, damage = 0)
             try {
                 connection.prepareStatement(INSERT).use { statement ->
                     statement.setString(1, record.id.toString())
@@ -134,6 +136,14 @@ class VehicleRepository(private val db: Database) {
         }
     }
 
+    fun setDamage(id: UUID, damage: Int) = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET damage = ? WHERE id = ?").use { statement ->
+            statement.setInt(1, damage)
+            statement.setString(2, id.toString())
+            statement.executeUpdate()
+        }
+    }
+
     private fun numbersOf(connection: Connection, creator: UUID): Set<Int> =
         connection.prepareStatement("SELECT number FROM vehicle WHERE created_by = ?").use { statement ->
             statement.setString(1, creator.toString())
@@ -153,6 +163,7 @@ class VehicleRepository(private val db: Database) {
         keyVersion = getInt("key_version"),
         createdBy = UUID.fromString(getString("created_by")),
         tuning = Tuning(Upgrade.entries.associateWith { getInt(levelColumn(it)) }),
+        damage = getInt("damage"),
     )
 
     private fun levelColumn(upgrade: Upgrade): String = "${upgrade.key}_level"
