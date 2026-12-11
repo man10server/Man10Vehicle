@@ -9,12 +9,14 @@ import org.bukkit.block.data.BlockData
 import org.bukkit.structure.Structure
 import org.bukkit.util.BlockVector
 import red.man10.man10vehicle.selection.Region
+import red.man10.man10vehicle.selection.SeatMark
 import kotlin.math.roundToInt
 
 /**
  * A vehicle body as a player built it. [structure] is the build itself, in the form it gets stored in.
  * [pieces] are the blocks of it that get displayed, placed inside their own bounding box of
  * [sizeX] x [sizeY] x [sizeZ] blocks, so empty space around the build does not shift the body.
+ * [seats] are in the order they were marked, the driver's seat first.
  */
 class BodyDesign private constructor(
     val type: BodyType,
@@ -22,11 +24,15 @@ class BodyDesign private constructor(
     val front: Float,
     val structure: Structure,
     val pieces: List<Piece>,
+    val seats: List<Seat>,
     val sizeX: Int,
     val sizeY: Int,
     val sizeZ: Int,
 ) {
     class Piece(val x: Int, val y: Int, val z: Int, val data: BlockData)
+
+    /** Where a player sits, in blocks of the build measured from the same corner as the pieces. */
+    class Seat(val x: Float, val y: Float, val z: Float)
 
     val width: Int get() = if (runsAlongZ(front)) sizeX else sizeZ
     val length: Int get() = if (runsAlongZ(front)) sizeZ else sizeX
@@ -37,6 +43,7 @@ class BodyDesign private constructor(
         data class TooLarge(val width: Int, val length: Int, val height: Int) : Result
         data class Unsupported(val materials: Set<Material>) : Result
         data class TooManyBlocks(val blocks: Int) : Result
+        data class TooManySeats(val seats: Int) : Result
         data object Empty : Result
     }
 
@@ -44,8 +51,9 @@ class BodyDesign private constructor(
         /**
          * Captures the blocks of [region] as a body of class [type], checking them against [spec].
          * [yaw], snapped to a cardinal direction, becomes the front of the build.
+         * Of [marks], only those on a block of the build become seats; the rest are left over from other builds.
          */
-        fun capture(region: Region, yaw: Float, type: BodyType, spec: BodySpec): Result {
+        fun capture(region: Region, yaw: Float, type: BodyType, spec: BodySpec, marks: List<SeatMark>): Result {
             val front = Location.normalizeYaw((yaw / 90f).roundToInt() * 90f)
             val alongZ = runsAlongZ(front)
             val width = if (alongZ) region.sizeX else region.sizeZ
@@ -92,6 +100,13 @@ class BodyDesign private constructor(
             if (visible.isEmpty()) return Result.Empty
             if (visible.size > spec.maxBlocks) return Result.TooManyBlocks(visible.size)
 
+            val seated = marks.filter { mark ->
+                val block = mark.block
+                block in region &&
+                    blocks[index(block.x - region.minX, block.y - region.minY, block.z - region.minZ)] != null
+            }
+            if (seated.size > spec.seats) return Result.TooManySeats(seated.size)
+
             // The outermost blocks are never hidden, so the visible pieces span the whole build.
             val minX = visible.minOf { it.x }
             val minY = visible.minOf { it.y }
@@ -102,6 +117,13 @@ class BodyDesign private constructor(
                     front = front,
                     structure = structure,
                     pieces = visible.map { Piece(it.x - minX, it.y - minY, it.z - minZ, it.data) },
+                    seats = seated.map { mark ->
+                        Seat(
+                            x = mark.block.x - region.minX - minX + 0.5f,
+                            y = (mark.y - region.minY - minY).toFloat(),
+                            z = mark.block.z - region.minZ - minZ + 0.5f,
+                        )
+                    },
                     sizeX = visible.maxOf { it.x } - minX + 1,
                     sizeY = visible.maxOf { it.y } - minY + 1,
                     sizeZ = visible.maxOf { it.z } - minZ + 1,

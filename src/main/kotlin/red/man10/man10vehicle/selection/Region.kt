@@ -19,6 +19,9 @@ class Region(
     val sizeY: Int get() = maxY - minY + 1
     val sizeZ: Int get() = maxZ - minZ + 1
 
+    operator fun contains(block: Block): Boolean =
+        block.world == world && block.x in minX..maxX && block.y in minY..maxY && block.z in minZ..maxZ
+
     companion object {
         fun between(a: Block, b: Block): Region = Region(
             a.world,

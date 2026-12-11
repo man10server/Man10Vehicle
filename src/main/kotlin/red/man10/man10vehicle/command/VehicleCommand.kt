@@ -32,7 +32,7 @@ object VehicleCommand {
         for (type in BodyType.entries) {
             preview.then(
                 Commands.literal(type.key).executes(
-                    playerOnly { player, _ -> preview(player, type, selections, previews, settings) },
+                    playerOnly { player, _ -> preview(player, type, selections, seats, previews, settings) },
                 ),
             )
         }
@@ -91,6 +91,7 @@ object VehicleCommand {
         player: Player,
         type: BodyType,
         selections: SelectionManager,
+        seats: SeatManager,
         previews: PreviewManager,
         settings: Settings,
     ) {
@@ -100,16 +101,24 @@ object VehicleCommand {
             return
         }
         val spec = settings.body(type)
-        val message = when (val result = BodyDesign.capture(region, player.location.yaw, type, spec)) {
+        val marks = seats.marksOf(player)
+        val message = when (val result = BodyDesign.capture(region, player.location.yaw, type, spec, marks)) {
             is BodyDesign.Result.Captured -> {
                 val design = result.design
                 previews.show(player, design, spec.scale)
-                Component.text(
+                val shown = Component.text(
                     "${type.displayName}の車体をプレビュー表示しました。" +
                         "(幅 ${design.width} x 長さ ${design.length} x 高さ ${design.height} / " +
-                        "ブロック ${design.pieces.size}/${spec.maxBlocks}) " +
+                        "ブロック ${design.pieces.size}/${spec.maxBlocks} / 座席 ${design.seats.size}/${spec.seats}) " +
                         "${PreviewManager.DURATION_SECONDS} 秒後に消えます。",
                     NamedTextColor.GREEN,
+                )
+                shown.append(
+                    if (design.seats.isEmpty()) {
+                        Component.text(" 座席がまだありません。/vehicle seat で指定してください。", NamedTextColor.YELLOW)
+                    } else {
+                        Component.text(" 光っている印が座席です。(オレンジ: 運転席 / 水色: 同乗者席)", NamedTextColor.GRAY)
+                    },
                 )
             }
             is BodyDesign.Result.TooLarge ->
@@ -130,6 +139,11 @@ object VehicleCommand {
             is BodyDesign.Result.TooManyBlocks ->
                 Component.text(
                     "ブロックが多すぎます。(${result.blocks} 個 / ${type.displayName}の上限 ${spec.maxBlocks})",
+                    NamedTextColor.RED,
+                )
+            is BodyDesign.Result.TooManySeats ->
+                Component.text(
+                    "座席が多すぎます。(${result.seats} 席 / ${type.displayName}の定員 ${spec.seats})",
                     NamedTextColor.RED,
                 )
             BodyDesign.Result.Empty ->
