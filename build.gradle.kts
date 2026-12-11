@@ -14,13 +14,10 @@ repositories {
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
 
+    // The MySQL driver itself is not bundled: the server ships one, and that is the one that gets loaded.
     implementation("com.zaxxer:HikariCP:7.1.0") {
         // The server already provides SLF4J; a second copy in the jar would log nowhere.
         exclude(group = "org.slf4j")
-    }
-    implementation("com.mysql:mysql-connector-j:26.7.0") {
-        // Only the X DevAPI needs protobuf, which this plugin does not use.
-        exclude(group = "com.google.protobuf")
     }
 }
 
