@@ -21,8 +21,11 @@ class VehicleKeys(plugin: Plugin) {
     private val idKey = NamespacedKey(plugin, "vehicle_id")
     private val versionKey = NamespacedKey(plugin, "key_version")
 
-    /** The key of [record]. [creatorName] is who registered the vehicle, as players know them. */
-    fun create(record: VehicleRecord, creatorName: String): ItemStack {
+    /**
+     * The key of [record]. [creatorName] is who registered the vehicle, as players know them.
+     * With [glint] the key glints like an enchanted item.
+     */
+    fun create(record: VehicleRecord, creatorName: String, glint: Boolean): ItemStack {
         val key = ItemStack(Material.TRIPWIRE_HOOK)
         key.editMeta { meta ->
             meta.displayName(plain("車の鍵: ${record.name}", NamedTextColor.GOLD))
@@ -33,6 +36,7 @@ class VehicleKeys(plugin: Plugin) {
                 ),
             )
             meta.setMaxStackSize(1)
+            if (glint) meta.setEnchantmentGlintOverride(true)
             val data = meta.persistentDataContainer
             data.set(idKey, PersistentDataType.STRING, record.id.toString())
             data.set(versionKey, PersistentDataType.INTEGER, record.keyVersion)
@@ -50,6 +54,13 @@ class VehicleKeys(plugin: Plugin) {
             KeyData(UUID.fromString(id), version)
         } catch (e: IllegalArgumentException) {
             null
+        }
+    }
+
+    /** Makes every copy of [key] that [player] carries glint like an enchanted item. */
+    fun glint(player: Player, key: KeyData) {
+        for (item in player.inventory.contents) {
+            if (read(item) == key) item?.editMeta { it.setEnchantmentGlintOverride(true) }
         }
     }
 

@@ -1,14 +1,20 @@
 package red.man10.man10vehicle.upgrade
 
-/** What can be improved about a vehicle, one level at a time. */
-enum class Upgrade(val displayName: String) {
-    SPEED("最高速度"),
-    ACCELERATION("加速性能"),
-    HANDLING("まがりやすさ"),
-    BRAKING("止まりやすさ"),
+/**
+ * What can be improved about a vehicle, one level at a time. The effect of a level either [multiplies]
+ * what the vehicle's class does by itself, or is a number from 0 to 1 that the upgrade gives a meaning of its own.
+ */
+enum class Upgrade(val displayName: String, val multiplies: Boolean) {
+    SPEED("最高速度", multiplies = true),
+    ACCELERATION("加速性能", multiplies = true),
+    HANDLING("まがりやすさ", multiplies = true),
+    BRAKING("止まりやすさ", multiplies = true),
 
-    /** Unlike the others, its effect is not a multiplier but the chance that a crash does the body no damage. */
-    TOUGHNESS("壊れにくさ"),
+    /** Its effect is the chance that a crash does the body no damage. */
+    TOUGHNESS("壊れにくさ", multiplies = false),
+
+    /** Changes nothing about the vehicle: its key glints like an enchanted item once the effect is above 0. */
+    KEY_GLINT("鍵のエフェクト", multiplies = false),
     ;
 
     /** Name used in config.yml, commands and the database. */

@@ -135,7 +135,7 @@ class Garage(
                 return@inBackground
             }
             vehicles.putAway(record.id)
-            val key = keys.create(record, creator.name ?: creator.uniqueId.toString())
+            val key = keys.create(record, creator.name ?: creator.uniqueId.toString(), settings.keyGlints(record.tuning))
             val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
             left.forEach { admin.world.dropItem(admin.location, it) }
             admin.sendMessage(
@@ -275,6 +275,7 @@ class Garage(
                 if (result.getOrDefault(false)) {
                     val tuning = record.tuning.with(upgrade, level + 1)
                     vehicles.retune(record.id, settings.performance(record.type, tuning), settings.toughness(tuning))
+                    if (settings.keyGlints(tuning)) keys.glint(player, key)
                     player.sendMessage(
                         Component.text(
                             "「${record.name}」の${upgrade.displayName}を Lv${level + 1} にしました。",
@@ -378,7 +379,7 @@ class Garage(
 
     /** Hands [player] the key, or leaves it where the build stood when they cannot take it. */
     private fun give(player: Player, region: Region, record: VehicleRecord) {
-        val key = keys.create(record, player.name)
+        val key = keys.create(record, player.name, settings.keyGlints(record.tuning))
         val left = if (player.isOnline) player.inventory.addItem(key).values else listOf(key)
         if (left.isEmpty()) return
         val site = Location(

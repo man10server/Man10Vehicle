@@ -58,6 +58,9 @@ data class Settings(
     /** The chance that a crash does no damage to a vehicle [tuning] has been done to. */
     fun toughness(tuning: Tuning): Double = upgrade(Upgrade.TOUGHNESS).effect(tuning.level(Upgrade.TOUGHNESS))
 
+    /** Whether the key of a vehicle [tuning] has been done to glints. */
+    fun keyGlints(tuning: Tuning): Boolean = upgrade(Upgrade.KEY_GLINT).effect(tuning.level(Upgrade.KEY_GLINT)) > 0.0
+
     /** Seats of the roomiest body class. */
     val maxSeats: Int get() = bodies.values.maxOf { it.seats }
 
@@ -107,10 +110,10 @@ data class Settings(
             val upgrades = Upgrade.entries.associateWith { upgrade ->
                 val path = "upgrades.${upgrade.key}"
                 val effects = config.getDoubleList("$path.effects")
-                val allowed = if (upgrade == Upgrade.TOUGHNESS) 0.0..1.0 else Double.MIN_VALUE..Double.MAX_VALUE
+                val allowed = if (upgrade.multiplies) Double.MIN_VALUE..Double.MAX_VALUE else 0.0..1.0
                 require(effects.isNotEmpty() && effects.all { it in allowed }) {
                     "$path.effects must list a value for every level, starting with level 0, " +
-                        if (upgrade == Upgrade.TOUGHNESS) "each from 0 to 1" else "each above 0"
+                        if (upgrade.multiplies) "each above 0" else "each from 0 to 1"
                 }
                 val costs = config.getMapList("$path.costs").mapIndexed { index, map ->
                     Cost.parse(map, "$path.costs[$index]")
