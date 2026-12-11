@@ -75,12 +75,16 @@ class VehicleManager(private val plugin: Plugin) : Listener {
         val vehicle = byEntity[event.dismounted.uniqueId] ?: return
         val seat = vehicle.seatOn(event.dismounted) ?: return
         val exit = vehicle.exitLocation(seat) ?: return
+        val left = event.dismounted.location
         // The server still moves the player off the seat after this event, which would undo a teleport made here.
         plugin.server.scheduler.runTask(
             plugin,
             Runnable {
-                if (player.isOnline && player.vehicle == null) {
-                    player.teleport(exit.setDirection(player.location.direction))
+                // Someone taken off the seat by a teleport is already where they are meant to be.
+                val now = player.location
+                val gotOut = now.world == left.world && now.distanceSquared(left) <= GOT_OUT_RANGE * GOT_OUT_RANGE
+                if (player.isOnline && !player.isDead && player.vehicle == null && gotOut) {
+                    player.teleport(exit.setDirection(now.direction))
                 }
             },
         )
@@ -114,6 +118,9 @@ class VehicleManager(private val plugin: Plugin) : Listener {
     companion object {
         /** How long a vehicle stays out with nobody riding it. */
         const val IDLE_SECONDS = 60
+
+        // How far from the seat the server may put someone who simply got out, in blocks.
+        private const val GOT_OUT_RANGE = 3.0
 
         const val DRIVING_HELP = "W/S で前後、A/D で旋回、スニークで降ります。"
     }
