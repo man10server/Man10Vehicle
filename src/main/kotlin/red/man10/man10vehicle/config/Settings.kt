@@ -11,8 +11,9 @@ data class MysqlSettings(
     val user: String,
     val password: String,
 ) {
+    // MySQL 8 hands out its public key for the default password exchange only when the client allows it.
     val jdbcUrl: String
-        get() = "jdbc:mysql://$host:$port/$database?useSSL=false&characterEncoding=utf8"
+        get() = "jdbc:mysql://$host:$port/$database?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8"
 }
 
 data class Settings(
