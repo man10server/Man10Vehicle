@@ -7,11 +7,13 @@ import red.man10.man10vehicle.command.VehicleCommand
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
+import red.man10.man10vehicle.storage.Database
 import red.man10.man10vehicle.vehicle.VehicleManager
 
 class Man10Vehicle : JavaPlugin() {
 
     private val previews = PreviewManager(this)
+    private val database = Database(logger)
 
     // Created on enable because it starts a task, which a plugin cannot do before then.
     private var vehicles: VehicleManager? = null
@@ -25,6 +27,8 @@ class Man10Vehicle : JavaPlugin() {
             server.pluginManager.disablePlugin(this)
             return
         }
+
+        database.connect(settings.mysql)
 
         val selections = SelectionManager(this)
         val seats = SeatManager(this, settings.maxSeats)
@@ -43,5 +47,6 @@ class Man10Vehicle : JavaPlugin() {
     override fun onDisable() {
         previews.clearAll()
         vehicles?.removeAll()
+        database.close()
     }
 }

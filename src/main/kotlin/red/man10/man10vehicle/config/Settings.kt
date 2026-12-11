@@ -4,7 +4,19 @@ import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
 
+data class MysqlSettings(
+    val host: String,
+    val port: Int,
+    val database: String,
+    val user: String,
+    val password: String,
+) {
+    val jdbcUrl: String
+        get() = "jdbc:mysql://$host:$port/$database?useSSL=false&characterEncoding=utf8"
+}
+
 data class Settings(
+    val mysql: MysqlSettings,
     /** Whether players shrink to the scale of the body while they ride it. */
     val shrinkRiders: Boolean,
     private val bodies: Map<BodyType, BodySpec>,
@@ -34,7 +46,14 @@ data class Settings(
                 require(spec.seats >= 1) { "$path.seats must be 1 or more, got ${spec.seats}" }
                 spec
             }
-            return Settings(config.getBoolean("shrink_riders"), bodies)
+            val mysql = MysqlSettings(
+                host = config.getString("mysql.host") ?: "localhost",
+                port = config.getInt("mysql.port", 3306),
+                database = config.getString("mysql.database") ?: "man10_vehicle",
+                user = config.getString("mysql.user") ?: "root",
+                password = config.getString("mysql.password") ?: "",
+            )
+            return Settings(mysql, config.getBoolean("shrink_riders"), bodies)
         }
 
         // Far beyond any sensible vehicle; only keeps a typo from turning a capture into a huge scan.
