@@ -15,6 +15,9 @@ class VehicleRecord(
     val createdBy: UUID,
 )
 
+/** A registered vehicle without its design, for listing. */
+class VehicleSummary(val id: UUID, val name: String, val type: BodyType, val keyVersion: Int)
+
 /** The vehicle table. Every call blocks on the database, so none of them belongs on the server thread. */
 class VehicleRepository(private val db: Database) {
 
@@ -48,11 +51,49 @@ class VehicleRepository(private val db: Database) {
         }
     }
 
+    /** The vehicles [creator] registered, oldest first, without their designs. */
+    fun listByCreator(creator: UUID): List<VehicleSummary> = db.withConnection { connection ->
+        connection.prepareStatement(SELECT_BY_CREATOR).use { statement ->
+            statement.setString(1, creator.toString())
+            statement.executeQuery().use { rows ->
+                buildList {
+                    while (rows.next()) {
+                        add(
+                            VehicleSummary(
+                                id = UUID.fromString(rows.getString("id")),
+                                name = rows.getString("name"),
+                                type = BodyType.valueOf(rows.getString("body_type")),
+                                keyVersion = rows.getInt("key_version"),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Makes every key issued so far for vehicle [id] stop working, and returns the vehicle
+     * as it is now, for a new key to be made from. Null when there is no such vehicle.
+     */
+    fun reissueKey(id: UUID): VehicleRecord? {
+        val updated = db.withConnection { connection ->
+            connection.prepareStatement("UPDATE vehicle SET key_version = key_version + 1 WHERE id = ?").use { statement ->
+                statement.setString(1, id.toString())
+                statement.executeUpdate()
+            }
+        }
+        return if (updated == 0) null else find(id)
+    }
+
     private companion object {
         const val INSERT = """
             INSERT INTO vehicle (id, name, body_type, design, key_version, created_by, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """
+
+        const val SELECT_BY_CREATOR =
+            "SELECT id, name, body_type, key_version FROM vehicle WHERE created_by = ? ORDER BY created_at"
 
         const val SELECT_BY_ID = "SELECT name, body_type, design, key_version, created_by FROM vehicle WHERE id = ?"
     }

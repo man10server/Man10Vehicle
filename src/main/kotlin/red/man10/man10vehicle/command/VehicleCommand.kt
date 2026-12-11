@@ -7,9 +7,11 @@ import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
+import io.papermc.paper.command.brigadier.argument.ArgumentTypes
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.JoinConfiguration
 import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodySpec
@@ -20,6 +22,7 @@ import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.vehicle.VehicleManager
+import java.util.UUID
 
 class VehicleCommand(
     private val selections: SelectionManager,
@@ -82,6 +85,28 @@ class VehicleCommand(
             .then(perBodyType("preview", ::preview))
             .then(perBodyType("testdrive", ::testDrive))
             .then(createCommand())
+            .then(
+                Commands.literal("admin")
+                    .requires { it.sender.hasPermission(ADMIN_PERMISSION) }
+                    .then(
+                        Commands.literal("list").then(
+                            Commands.argument("creator", StringArgumentType.word()).executes(
+                                playerOnly { player, context ->
+                                    listVehicles(player, StringArgumentType.getString(context, "creator"))
+                                },
+                            ),
+                        ),
+                    )
+                    .then(
+                        Commands.literal("rekey").then(
+                            Commands.argument("id", ArgumentTypes.uuid()).executes(
+                                playerOnly { player, context ->
+                                    garage.reissueKey(player, context.getArgument("id", UUID::class.java))
+                                },
+                            ),
+                        ),
+                    ),
+            )
             .build()
 
     /** A subcommand that takes the body class as its argument, such as `preview small`. */
@@ -129,6 +154,16 @@ class VehicleCommand(
         }
         val region = selections.regionOf(player) ?: return
         garage.register(player, region, design, name) { seats.clear(player) }
+    }
+
+    private fun listVehicles(player: Player, creatorName: String) {
+        // Looking a name up with Mojang would block, so only players this server has seen are known.
+        val creator = Bukkit.getPlayerExact(creatorName) ?: Bukkit.getOfflinePlayerIfCached(creatorName)
+        if (creator == null) {
+            player.sendMessage(Component.text("$creatorName というプレイヤーは見つかりません。", NamedTextColor.RED))
+            return
+        }
+        garage.list(player, creator)
     }
 
     private fun preview(player: Player, type: BodyType) {
@@ -236,6 +271,7 @@ class VehicleCommand(
         const val DESCRIPTION = "Builds vehicles from a block selection"
 
         private const val BUILD_PERMISSION = "man10vehicle.build"
+        private const val ADMIN_PERMISSION = "man10vehicle.admin"
         private const val MAX_NAME_LENGTH = 32
     }
 }

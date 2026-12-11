@@ -1,9 +1,11 @@
 package red.man10.man10vehicle.garage
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.OfflinePlayer
 import org.bukkit.block.BlockFace
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -72,6 +74,63 @@ class Garage(
                 ),
             )
             onRegistered()
+        }
+    }
+
+    /** Shows [viewer] the vehicles [creator] registered, each with a button that reissues its key. */
+    fun list(viewer: Player, creator: OfflinePlayer) {
+        inBackground({ repository.listByCreator(creator.uniqueId) }) { result ->
+            val vehicles = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "could not list the vehicles of ${creator.uniqueId}", e)
+                viewer.sendMessage(Component.text("データベースに接続できません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            val name = creator.name ?: creator.uniqueId.toString()
+            if (vehicles.isEmpty()) {
+                viewer.sendMessage(Component.text("$name が登録した車はありません。", NamedTextColor.YELLOW))
+                return@inBackground
+            }
+            viewer.sendMessage(Component.text("$name が登録した車 (${vehicles.size} 台)", NamedTextColor.GOLD))
+            for (vehicle in vehicles) {
+                viewer.sendMessage(
+                    Component.text(
+                        "- ${vehicle.name} (${vehicle.type.displayName}車 / " +
+                            "${vehicle.id.toString().take(VehicleKeys.ID_DIGITS)} / 鍵 ${vehicle.keyVersion} 本目) ",
+                        NamedTextColor.WHITE,
+                    ).append(
+                        Component.text("[鍵を再発行]", NamedTextColor.AQUA)
+                            .clickEvent(ClickEvent.suggestCommand("/vehicle admin rekey ${vehicle.id}")),
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Gives [admin] a new key for vehicle [id] and makes every key issued before stop working.
+     * The vehicle is put away if it is out, since it was brought out with one of those.
+     */
+    fun reissueKey(admin: Player, id: UUID) {
+        inBackground({ repository.reissueKey(id) }) { result ->
+            val record = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $id", e)
+                admin.sendMessage(Component.text("データベースに接続できません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            if (record == null) {
+                admin.sendMessage(Component.text("その ID の車は登録されていません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            vehicles.putAway(id)
+            val key = keys.create(record)
+            val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
+            left.forEach { admin.world.dropItem(admin.location, it) }
+            admin.sendMessage(
+                Component.text(
+                    "「${record.name}」の鍵を再発行しました (${record.keyVersion} 本目)。これまでの鍵は使えなくなります。",
+                    NamedTextColor.GREEN,
+                ),
+            )
         }
     }
 
