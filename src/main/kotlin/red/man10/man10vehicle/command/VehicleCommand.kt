@@ -20,6 +20,7 @@ import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.garage.Garage
+import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -86,9 +87,9 @@ class VehicleCommand(
             .then(perBodyType("preview", ::preview))
             .then(perBodyType("testdrive", ::testDrive))
             .then(createCommand())
-            .then(Commands.literal("status").executes(playerOnly { player -> garage.status(player) }))
+            .then(Commands.literal("status").executes(withKey { player, key -> garage.status(player, key) }))
             .then(upgradeCommand())
-            .then(Commands.literal("repair").executes(playerOnly { player -> garage.repair(player) }))
+            .then(Commands.literal("repair").executes(withKey { player, key -> garage.repair(player, key) }))
             .then(
                 Commands.literal("admin")
                     .requires { it.sender.hasPermission(ADMIN_PERMISSION) }
@@ -127,7 +128,7 @@ class VehicleCommand(
     private fun upgradeCommand(): LiteralArgumentBuilder<CommandSourceStack> {
         val command = Commands.literal("upgrade")
         for (upgrade in Upgrade.entries) {
-            command.then(Commands.literal(upgrade.key).executes(playerOnly { player -> garage.upgrade(player, upgrade) }))
+            command.then(Commands.literal(upgrade.key).executes(withKey { player, key -> garage.upgrade(player, key, upgrade) }))
         }
         return command
     }
@@ -275,6 +276,10 @@ class VehicleCommand(
 
     private fun playerOnly(action: (Player) -> Unit): Command<CommandSourceStack> =
         playerOnly { player, _ -> action(player) }
+
+    /** A command about the vehicle whose key the player holds in their main hand. */
+    private fun withKey(action: (Player, KeyData) -> Unit): Command<CommandSourceStack> =
+        playerOnly { player -> garage.heldKey(player)?.let { action(player, it) } }
 
     private fun playerOnly(
         action: (Player, CommandContext<CommandSourceStack>) -> Unit,
