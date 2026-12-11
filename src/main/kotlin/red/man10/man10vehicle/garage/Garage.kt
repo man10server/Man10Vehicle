@@ -154,8 +154,9 @@ class Garage(
         val key = keys.read(event.item) ?: return
         // A key is a tripwire hook, which the click would otherwise place.
         event.isCancelled = true
-        if (event.hand != EquipmentSlot.HAND) return
         val player = event.player
+        // Sneaking with the key opens the tuning screen instead, which is not the garage's to do.
+        if (event.hand != EquipmentSlot.HAND || player.isSneaking) return
         // One click on a block can arrive twice, as a click on the block and as a click in the air.
         val now = plugin.server.currentTick
         val last = lastUse.put(player.uniqueId, now)

@@ -21,6 +21,7 @@ import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
+import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -33,6 +34,7 @@ class VehicleCommand(
     private val previews: PreviewManager,
     private val vehicles: VehicleManager,
     private val garage: Garage,
+    private val menus: TuningMenus,
     private val settings: Settings,
 ) {
 
@@ -87,6 +89,7 @@ class VehicleCommand(
             .then(perBodyType("preview", ::preview))
             .then(perBodyType("testdrive", ::testDrive))
             .then(createCommand())
+            .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
             .then(Commands.literal("status").executes(withKey { player, key -> garage.status(player, key) }))
             .then(upgradeCommand())
             .then(Commands.literal("repair").executes(withKey { player, key -> garage.repair(player, key) }))
