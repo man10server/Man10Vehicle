@@ -351,11 +351,12 @@ class Garage(
 
     /**
      * Loads the vehicle [key] opens and hands it to [then], or hands it null after telling [player]
-     * why the key opens nothing. [then] is not called at all when [player] has left meanwhile.
+     * why the key opens nothing. [then] gets null as well when [player] has left meanwhile: callers
+     * mark vehicles as being worked on, and have to hear back to unmark them.
      */
     private fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
         inBackground({ repository.find(key.vehicleId) }) { result ->
-            if (!player.isOnline) return@inBackground
+            if (!player.isOnline) return@inBackground then(null)
             val problem = when {
                 result.isFailure -> {
                     plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", result.exceptionOrNull())
