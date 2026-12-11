@@ -21,15 +21,15 @@ class VehicleKeys(plugin: Plugin) {
     private val idKey = NamespacedKey(plugin, "vehicle_id")
     private val versionKey = NamespacedKey(plugin, "key_version")
 
-    fun create(record: VehicleRecord): ItemStack {
+    /** The key of [record]. [creatorName] is who registered the vehicle, as players know them. */
+    fun create(record: VehicleRecord, creatorName: String): ItemStack {
         val key = ItemStack(Material.TRIPWIRE_HOOK)
         key.editMeta { meta ->
             meta.displayName(plain("車の鍵: ${record.name}", NamedTextColor.GOLD))
             meta.lore(
                 listOf(
-                    plain("${record.type.displayName}車 / ${record.id.toString().take(ID_DIGITS)}", NamedTextColor.GRAY),
-                    plain("右クリック: 車を出す / しまう", NamedTextColor.GRAY),
-                    plain("この鍵を持っている人だけが運転できます", NamedTextColor.GRAY),
+                    plain("${record.type.displayName}車 / ${record.plate}", NamedTextColor.GRAY),
+                    plain("作成者 $creatorName", NamedTextColor.GRAY),
                 ),
             )
             meta.setMaxStackSize(1)
@@ -59,9 +59,4 @@ class VehicleKeys(plugin: Plugin) {
     // Item names and lore are italic unless told otherwise.
     private fun plain(text: String, color: NamedTextColor): Component =
         Component.text(text, color).decoration(TextDecoration.ITALIC, false)
-
-    companion object {
-        /** How much of a vehicle's id is shown to players. */
-        const val ID_DIGITS = 8
-    }
 }

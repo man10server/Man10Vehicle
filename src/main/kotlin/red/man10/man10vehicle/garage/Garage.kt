@@ -117,7 +117,7 @@ class Garage(
                 return@inBackground
             }
             vehicles.putAway(record.id)
-            val key = keys.create(record)
+            val key = keys.create(record, creator.name ?: creator.uniqueId.toString())
             val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
             left.forEach { admin.world.dropItem(admin.location, it) }
             admin.sendMessage(
@@ -214,7 +214,7 @@ class Garage(
 
     /** Hands [player] the key, or leaves it where the build stood when they cannot take it. */
     private fun give(player: Player, region: Region, record: VehicleRecord) {
-        val key = keys.create(record)
+        val key = keys.create(record, player.name)
         val left = if (player.isOnline) player.inventory.addItem(key).values else listOf(key)
         if (left.isEmpty()) return
         val site = Location(
