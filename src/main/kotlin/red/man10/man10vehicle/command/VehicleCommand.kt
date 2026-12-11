@@ -1,7 +1,7 @@
 package red.man10.man10vehicle.command
 
 import com.mojang.brigadier.Command
-import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
@@ -10,37 +10,26 @@ import net.kyori.adventure.text.JoinConfiguration
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.entity.Player
 import red.man10.man10vehicle.body.BodyDesign
+import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 
-object VehicleCommand {
+class VehicleCommand(
+    private val selections: SelectionManager,
+    private val seats: SeatManager,
+    private val previews: PreviewManager,
+    private val settings: Settings,
+) {
 
-    const val DESCRIPTION = "Builds vehicle bodies from a block selection"
-
-    private const val BUILD_PERMISSION = "man10vehicle.build"
-
-    fun create(
-        selections: SelectionManager,
-        seats: SeatManager,
-        previews: PreviewManager,
-        settings: Settings,
-    ): LiteralCommandNode<CommandSourceStack> {
-        val preview = Commands.literal("preview")
-        for (type in BodyType.entries) {
-            preview.then(
-                Commands.literal(type.key).executes(
-                    playerOnly { player, _ -> preview(player, type, selections, seats, previews, settings) },
-                ),
-            )
-        }
-        return Commands.literal("vehicle")
+    fun build(): LiteralCommandNode<CommandSourceStack> =
+        Commands.literal("vehicle")
             .requires { it.sender.hasPermission(BUILD_PERMISSION) }
             .then(
                 Commands.literal("wand").executes(
-                    playerOnly { player, _ ->
+                    playerOnly { player ->
                         player.inventory.addItem(selections.createWand())
                         player.sendMessage(
                             Component.text("範囲選択ワンドを渡しました。左クリックで始点、右クリックで終点です。", NamedTextColor.GREEN),
@@ -50,18 +39,18 @@ object VehicleCommand {
             )
             .then(
                 Commands.literal("pos1").executes(
-                    playerOnly { player, _ -> selections.setPos1(player, player.location.block) },
+                    playerOnly { player -> selections.setPos1(player, player.location.block) },
                 ),
             )
             .then(
                 Commands.literal("pos2").executes(
-                    playerOnly { player, _ -> selections.setPos2(player, player.location.block) },
+                    playerOnly { player -> selections.setPos2(player, player.location.block) },
                 ),
             )
             .then(
                 Commands.literal("seat")
                     .executes(
-                        playerOnly { player, _ ->
+                        playerOnly { player ->
                             player.inventory.addItem(seats.createTool())
                             player.sendMessage(
                                 Component.text(
@@ -74,7 +63,7 @@ object VehicleCommand {
                     )
                     .then(
                         Commands.literal("clear").executes(
-                            playerOnly { player, _ ->
+                            playerOnly { player ->
                                 val cleared = seats.clear(player)
                                 player.sendMessage(
                                     Component.text("座席の指定をすべて消しました。($cleared 席)", NamedTextColor.GREEN),
@@ -83,44 +72,47 @@ object VehicleCommand {
                         ),
                     ),
             )
-            .then(preview)
+            .then(perBodyType("preview", ::preview))
             .build()
+
+    /** A subcommand that takes the body class as its argument, such as `preview small`. */
+    private fun perBodyType(name: String, action: (Player, BodyType) -> Unit): LiteralArgumentBuilder<CommandSourceStack> {
+        val command = Commands.literal(name)
+        for (type in BodyType.entries) {
+            command.then(Commands.literal(type.key).executes(playerOnly { player -> action(player, type) }))
+        }
+        return command
     }
 
-    private fun preview(
-        player: Player,
-        type: BodyType,
-        selections: SelectionManager,
-        seats: SeatManager,
-        previews: PreviewManager,
-        settings: Settings,
-    ) {
+    private fun preview(player: Player, type: BodyType) {
+        val design = capture(player, type) ?: return
+        val spec = settings.body(type)
+        previews.show(player, design, spec.scale)
+        player.sendMessage(
+            Component.text(
+                "${type.displayName}の車体をプレビュー表示しました。(${describe(design, spec)}) " +
+                    "${PreviewManager.DURATION_SECONDS} 秒後に消えます。",
+                NamedTextColor.GREEN,
+            ).append(
+                if (design.seats.isEmpty()) {
+                    Component.text(" 座席がまだありません。/vehicle seat で指定してください。", NamedTextColor.YELLOW)
+                } else {
+                    Component.text(" 光っている印が座席です。(オレンジ: 運転席 / 水色: 同乗者席)", NamedTextColor.GRAY)
+                },
+            ),
+        )
+    }
+
+    /** Captures [player]'s selection as a body of class [type], telling them why when it cannot be one. */
+    private fun capture(player: Player, type: BodyType): BodyDesign? {
         val region = selections.regionOf(player)
         if (region == null) {
             player.sendMessage(Component.text("先に始点と終点を同じワールド内で指定してください。", NamedTextColor.RED))
-            return
+            return null
         }
         val spec = settings.body(type)
-        val marks = seats.marksOf(player)
-        val message = when (val result = BodyDesign.capture(region, player.location.yaw, type, spec, marks)) {
-            is BodyDesign.Result.Captured -> {
-                val design = result.design
-                previews.show(player, design, spec.scale)
-                val shown = Component.text(
-                    "${type.displayName}の車体をプレビュー表示しました。" +
-                        "(幅 ${design.width} x 長さ ${design.length} x 高さ ${design.height} / " +
-                        "ブロック ${design.pieces.size}/${spec.maxBlocks} / 座席 ${design.seats.size}/${spec.seats}) " +
-                        "${PreviewManager.DURATION_SECONDS} 秒後に消えます。",
-                    NamedTextColor.GREEN,
-                )
-                shown.append(
-                    if (design.seats.isEmpty()) {
-                        Component.text(" 座席がまだありません。/vehicle seat で指定してください。", NamedTextColor.YELLOW)
-                    } else {
-                        Component.text(" 光っている印が座席です。(オレンジ: 運転席 / 水色: 同乗者席)", NamedTextColor.GRAY)
-                    },
-                )
-            }
+        val refusal = when (val result = BodyDesign.capture(region, player.location.yaw, type, spec, seats.marksOf(player))) {
+            is BodyDesign.Result.Captured -> return result.design
             is BodyDesign.Result.TooLarge ->
                 Component.text(
                     "範囲が${type.displayName}の上限を超えています。" +
@@ -149,12 +141,15 @@ object VehicleCommand {
             BodyDesign.Result.Empty ->
                 Component.text("範囲内に表示できるブロックがありません。", NamedTextColor.RED)
         }
-        player.sendMessage(message)
+        player.sendMessage(refusal)
+        return null
     }
 
-    private fun playerOnly(
-        action: (Player, CommandContext<CommandSourceStack>) -> Unit,
-    ): Command<CommandSourceStack> = Command { context ->
+    private fun describe(design: BodyDesign, spec: BodySpec): String =
+        "幅 ${design.width} x 長さ ${design.length} x 高さ ${design.height} / " +
+            "ブロック ${design.pieces.size}/${spec.maxBlocks} / 座席 ${design.seats.size}/${spec.seats}"
+
+    private fun playerOnly(action: (Player) -> Unit): Command<CommandSourceStack> = Command { context ->
         val player = context.source.executor as? Player
         if (player == null) {
             context.source.sender.sendMessage(
@@ -162,7 +157,13 @@ object VehicleCommand {
             )
             return@Command 0
         }
-        action(player, context)
+        action(player)
         Command.SINGLE_SUCCESS
+    }
+
+    companion object {
+        const val DESCRIPTION = "Builds vehicle bodies from a block selection"
+
+        private const val BUILD_PERMISSION = "man10vehicle.build"
     }
 }
