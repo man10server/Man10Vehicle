@@ -28,8 +28,10 @@ class VehicleManager(private val plugin: Plugin) : Listener {
     // By the unique id of the player who took the vehicle out.
     private val testDrives = HashMap<UUID, Vehicle>()
 
+    private var ticks = 0
+
     init {
-        plugin.server.scheduler.runTaskTimer(plugin, Runnable { sweep() }, 20L, 20L)
+        plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 1L, 1L)
     }
 
     /**
@@ -57,8 +59,11 @@ class VehicleManager(private val plugin: Plugin) : Listener {
         val vehicle = byEntity[event.rightClicked.uniqueId] ?: return
         val player = event.player
         if (player.vehicle != null) return
-        if (!vehicle.board(player)) {
+        val seat = vehicle.board(player)
+        if (seat == null) {
             player.sendMessage(Component.text("空いている座席がありません。", NamedTextColor.RED))
+        } else if (seat === vehicle.seats.first()) {
+            player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
         }
     }
 
@@ -79,6 +84,11 @@ class VehicleManager(private val plugin: Plugin) : Listener {
                 }
             },
         )
+    }
+
+    private fun tick() {
+        entries.forEach { it.vehicle.tick() }
+        if (++ticks % 20 == 0) sweep()
     }
 
     /** Drops vehicles that are gone from the world and puts away those nobody has ridden for a while. */
@@ -104,5 +114,7 @@ class VehicleManager(private val plugin: Plugin) : Listener {
     companion object {
         /** How long a vehicle stays out with nobody riding it. */
         const val IDLE_SECONDS = 60
+
+        const val DRIVING_HELP = "W/S で前後、A/D で旋回、スニークで降ります。"
     }
 }
