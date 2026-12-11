@@ -1,7 +1,9 @@
 package red.man10.man10vehicle.command
 
 import com.mojang.brigadier.Command
+import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
@@ -14,6 +16,7 @@ import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.vehicle.VehicleManager
@@ -23,6 +26,7 @@ class VehicleCommand(
     private val seats: SeatManager,
     private val previews: PreviewManager,
     private val vehicles: VehicleManager,
+    private val garage: Garage,
     private val settings: Settings,
 ) {
 
@@ -77,6 +81,7 @@ class VehicleCommand(
             )
             .then(perBodyType("preview", ::preview))
             .then(perBodyType("testdrive", ::testDrive))
+            .then(createCommand())
             .build()
 
     /** A subcommand that takes the body class as its argument, such as `preview small`. */
@@ -86,6 +91,44 @@ class VehicleCommand(
             command.then(Commands.literal(type.key).executes(playerOnly { player -> action(player, type) }))
         }
         return command
+    }
+
+    /** `create <class>`, optionally followed by the name of the vehicle, which may contain spaces. */
+    private fun createCommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        val command = Commands.literal("create")
+        for (type in BodyType.entries) {
+            command.then(
+                Commands.literal(type.key)
+                    .executes(playerOnly { player -> create(player, type, null) })
+                    .then(
+                        Commands.argument("name", StringArgumentType.greedyString()).executes(
+                            playerOnly { player, context ->
+                                create(player, type, StringArgumentType.getString(context, "name"))
+                            },
+                        ),
+                    ),
+            )
+        }
+        return command
+    }
+
+    private fun create(player: Player, type: BodyType, givenName: String?) {
+        val name = givenName?.trim() ?: "${player.name}の${type.displayName}車"
+        if (name.isEmpty() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() || it == '§' }) {
+            player.sendMessage(
+                Component.text("車の名前は $MAX_NAME_LENGTH 文字以内で、装飾コードなしで指定してください。", NamedTextColor.RED),
+            )
+            return
+        }
+        val design = capture(player, type) ?: return
+        if (design.seats.isEmpty()) {
+            player.sendMessage(
+                Component.text("座席がありません。/vehicle seat で運転席を指定してください。", NamedTextColor.RED),
+            )
+            return
+        }
+        val region = selections.regionOf(player) ?: return
+        garage.register(player, region, design, name) { seats.clear(player) }
     }
 
     private fun preview(player: Player, type: BodyType) {
@@ -172,7 +215,12 @@ class VehicleCommand(
         "幅 ${design.width} x 長さ ${design.length} x 高さ ${design.height} / " +
             "ブロック ${design.pieces.size}/${spec.maxBlocks} / 座席 ${design.seats.size}/${spec.seats}"
 
-    private fun playerOnly(action: (Player) -> Unit): Command<CommandSourceStack> = Command { context ->
+    private fun playerOnly(action: (Player) -> Unit): Command<CommandSourceStack> =
+        playerOnly { player, _ -> action(player) }
+
+    private fun playerOnly(
+        action: (Player, CommandContext<CommandSourceStack>) -> Unit,
+    ): Command<CommandSourceStack> = Command { context ->
         val player = context.source.executor as? Player
         if (player == null) {
             context.source.sender.sendMessage(
@@ -180,13 +228,14 @@ class VehicleCommand(
             )
             return@Command 0
         }
-        action(player)
+        action(player, context)
         Command.SINGLE_SUCCESS
     }
 
     companion object {
-        const val DESCRIPTION = "Builds vehicle bodies from a block selection and takes them for a test drive"
+        const val DESCRIPTION = "Builds vehicles from a block selection"
 
         private const val BUILD_PERMISSION = "man10vehicle.build"
+        private const val MAX_NAME_LENGTH = 32
     }
 }
