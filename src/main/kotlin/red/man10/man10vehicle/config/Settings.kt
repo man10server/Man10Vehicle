@@ -31,6 +31,8 @@ data class Settings(
     private val upgrades: Map<Upgrade, UpgradeSpec>,
     /** Share of its top speed from which a vehicle that runs into something is damaged by it. */
     val crashSpeed: Double,
+    /** How many blocks a vehicle falls, at the least, to be damaged by landing. */
+    val fallHeight: Double,
     /** What it costs to mend a damaged vehicle, however damaged it is. */
     val repairCost: Cost,
 ) {
@@ -124,6 +126,8 @@ data class Settings(
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed must be above 0 and at most 1, got $crashSpeed" }
             // A section's own values leave out the defaults bundled with the plugin, so a config.yml without
             // the price has to be read from those; mixing the two would add the bundled money to an item price.
+            val fallHeight = config.getDouble("crash.fall_height")
+            require(fallHeight > 0.0) { "crash.fall_height must be more than 0, got $fallHeight" }
             val repair = if (config.isSet("repair.cost")) config else config.defaultSection
             val repairCost = Cost.parse(
                 requireNotNull(repair?.getConfigurationSection("repair.cost")) { "repair.cost is missing" }.getValues(false),
@@ -136,6 +140,7 @@ data class Settings(
                 bodies,
                 upgrades,
                 crashSpeed,
+                fallHeight,
                 repairCost,
             )
         }

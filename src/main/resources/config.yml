@@ -53,10 +53,13 @@ upgrades:
       - { money: 30000 }
       - { money: 100000 }
 
-# A vehicle that runs into something at this share of its top speed or more takes one point of damage.
+# What damages a vehicle. Each time, it takes one point of damage, unless its toughness spares it.
 # One that has taken as many as its class's durability stops driving until it is repaired.
+#   damage_speed: running into something at this share of its top speed or more.
+#   fall_height: landing after falling this many blocks or more.
 crash:
   damage_speed: 0.9
+  fall_height: 3.0
 
 # What /vehicle repair costs. It undoes all the damage at once. Written like the prices of upgrades.
 repair:
