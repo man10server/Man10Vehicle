@@ -3,3 +3,7 @@ version: '${version}'
 main: red.man10.man10vehicle.Man10Vehicle
 api-version: '1.21.8'
 authors: [forest611]
+permissions:
+  man10vehicle.build:
+    description: Allows building vehicle bodies with /vehicle
+    default: op

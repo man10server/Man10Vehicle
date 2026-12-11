@@ -1,0 +1,20 @@
+# Body classes.
+#   width / length / height: the largest build allowed, in blocks. Length runs along the front of the vehicle.
+#   display_width: how wide a build of full width appears in the world, in blocks. Sets the scale of the body.
+# The most blocks a body may show is (width x length x height) x (display_width / width), rounded down.
+bodies:
+  small:
+    width: 3
+    length: 5
+    height: 4
+    display_width: 2.0
+  medium:
+    width: 5
+    length: 7
+    height: 5
+    display_width: 2.5
+  large:
+    width: 7
+    length: 9
+    height: 7
+    display_width: 3.0
