@@ -191,7 +191,8 @@ class Garage(
             vehicles.bringOut(
                 key,
                 design,
-                settings.body(record.type),
+                settings.body(record.type).scale,
+                settings.performance(record.type, record.tuning),
                 clicked ?: player.location,
                 player.location.yaw,
                 settings.idleSeconds,

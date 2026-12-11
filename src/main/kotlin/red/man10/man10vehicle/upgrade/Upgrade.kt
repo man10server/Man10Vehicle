@@ -1,0 +1,34 @@
+package red.man10.man10vehicle.upgrade
+
+/** What can be improved about a vehicle, one level at a time. */
+enum class Upgrade(val displayName: String) {
+    SPEED("最高速度"),
+    ACCELERATION("加速性能"),
+    HANDLING("まがりやすさ"),
+    BRAKING("止まりやすさ"),
+    ;
+
+    /** Name used in config.yml, commands and the database. */
+    val key: String = name.lowercase()
+}
+
+/** What an upgrade does at each level: [effects] starts with level 0, the vehicle as it was built. */
+class UpgradeSpec(val effects: List<Double>) {
+    val maxLevel: Int get() = effects.lastIndex
+
+    /** The effect at [level], or at the highest level there is when the vehicle has more than that. */
+    fun effect(level: Int): Double = effects[level.coerceIn(0, maxLevel)]
+}
+
+/** The upgrade levels of one vehicle. An upgrade it has no level for is at level 0. */
+class Tuning(private val levels: Map<Upgrade, Int>) {
+
+    fun level(upgrade: Upgrade): Int = levels[upgrade] ?: 0
+
+    fun with(upgrade: Upgrade, level: Int): Tuning = Tuning(levels + (upgrade to level))
+
+    companion object {
+        /** A vehicle nothing has been done to. */
+        val STOCK = Tuning(emptyMap())
+    }
+}

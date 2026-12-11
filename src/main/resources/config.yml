@@ -15,6 +15,18 @@ idle_seconds: 300
 # to the proportions of a full-size player. They get their own size back when they get out.
 shrink_riders: false
 
+# Upgrades a vehicle can be given, one level at a time.
+#   effects: what each level does, starting with level 0: a multiplier on what the vehicle's class does by itself.
+upgrades:
+  speed:
+    effects: [1.0, 1.1, 1.2, 1.3]
+  acceleration:
+    effects: [1.0, 1.1, 1.2, 1.3]
+  handling:
+    effects: [1.0, 1.1, 1.2, 1.3]
+  braking:
+    effects: [1.0, 1.1, 1.2, 1.3]
+
 # Body classes.
 #   width / length / height: the largest build allowed, in blocks. Length runs along the front of the vehicle.
 #   display_width: how wide a build of full width appears in the world, in blocks. Sets the scale of the body.
