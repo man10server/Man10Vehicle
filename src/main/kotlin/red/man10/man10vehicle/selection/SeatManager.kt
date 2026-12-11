@@ -19,10 +19,21 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 
-/** A seat marked on a build: the block sat on and the world height of the surface that was clicked. */
-class SeatMark(val block: Block, val y: Double)
+/**
+ * A seat marked on a build: the block sat on, the world height of the surface that was clicked, and how far
+ * the seat was moved up or down from that surface afterwards, in tenths of a block.
+ */
+class SeatMark(val block: Block, private val surface: Double, val offsetTenths: Int = 0) {
+
+    /** World height players sit at. */
+    val y: Double get() = surface + offsetTenths / 10.0
+
+    fun shifted(tenths: Int): SeatMark = SeatMark(block, surface, offsetTenths + tenths)
+}
 
 /**
  * Tracks the seats each player marks on their build by clicking with the seat tool.
@@ -45,6 +56,8 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: Int) : Liste
                 listOf(
                     Component.text("右クリック: 座らせたい面を座席にする", NamedTextColor.GRAY),
                     Component.text("左クリック: そのブロックの座席を取り消す", NamedTextColor.GRAY),
+                    Component.text("スニーク + 右クリック: 座席を 0.1 ブロック下げる", NamedTextColor.GRAY),
+                    Component.text("スニーク + 左クリック: 座席を 0.1 ブロック上げる", NamedTextColor.GRAY),
                     Component.text("最初に指定した座席が運転席", NamedTextColor.GRAY),
                 ),
             )
@@ -64,9 +77,12 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: Int) : Liste
         val item = event.item ?: return
         if (!isTool(item)) return
         val block = event.clickedBlock ?: return
+        val player = event.player
         when (event.action) {
-            Action.RIGHT_CLICK_BLOCK -> mark(event.player, block, event.blockFace, event.interactionPoint)
-            Action.LEFT_CLICK_BLOCK -> unmark(event.player, block)
+            Action.RIGHT_CLICK_BLOCK ->
+                if (player.isSneaking) shift(player, block, -1) else mark(player, block, event.blockFace, event.interactionPoint)
+            Action.LEFT_CLICK_BLOCK ->
+                if (player.isSneaking) shift(player, block, 1) else unmark(player, block)
             else -> return
         }
         event.isCancelled = true
@@ -101,9 +117,31 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: Int) : Liste
             own += mark
             index = own.lastIndex
         }
-        val name = if (index == 0) "運転席" else " ${index + 1} 番目の座席"
+        val name = if (index == 0) nameOf(index) else " ${nameOf(index)}"
         player.sendMessage(
             Component.text("(${block.x}, ${block.y}, ${block.z}) を${name}に設定しました。", NamedTextColor.GREEN),
+        )
+    }
+
+    /** Moves the seat on [block] up or down by [tenths] of a block. */
+    private fun shift(player: Player, block: Block, tenths: Int) {
+        val own = marks[player.uniqueId]
+        val index = own?.indexOfFirst { it.block == block } ?: -1
+        if (own == null || index < 0) {
+            player.sendMessage(Component.text("そのブロックに座席はありません。", NamedTextColor.RED))
+            return
+        }
+        val shifted = own[index].shifted(tenths)
+        if (abs(shifted.offsetTenths) > MAX_OFFSET_TENTHS) {
+            player.sendMessage(
+                Component.text("座席の高さを動かせるのは上下 ${MAX_OFFSET_TENTHS / 10} ブロックまでです。", NamedTextColor.RED),
+            )
+            return
+        }
+        own[index] = shifted
+        val offset = String.format(Locale.ROOT, "%+.1f", shifted.offsetTenths / 10.0)
+        player.sendMessage(
+            Component.text("${nameOf(index)}の高さ: クリックした面から $offset ブロック", NamedTextColor.GREEN),
         )
     }
 
@@ -141,7 +179,10 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: Int) : Liste
 
     private fun isTool(item: ItemStack): Boolean = item.persistentDataContainer.has(toolKey)
 
+    private fun nameOf(index: Int): String = if (index == 0) "運転席" else "${index + 1} 番目の座席"
+
     companion object {
+        private const val MAX_OFFSET_TENTHS = 20
         private const val SHOW_INTERVAL = 10L
         private const val PARTICLE_COUNT = 4
         private const val PARTICLE_SPREAD = 0.15

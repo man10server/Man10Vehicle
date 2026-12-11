@@ -57,7 +57,8 @@ class VehicleCommand(
                             player.sendMessage(
                                 Component.text(
                                     "座席ツールを渡しました。座らせたい面を右クリックで座席、左クリックで取り消しです。" +
-                                        "最初の座席が運転席になります。",
+                                        "最初の座席が運転席になります。" +
+                                        "スニークしながら右クリックで 0.1 ブロック下げ、左クリックで上げられます。",
                                     NamedTextColor.GREEN,
                                 ),
                             )
