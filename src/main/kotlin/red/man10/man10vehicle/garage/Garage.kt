@@ -49,17 +49,12 @@ class Garage(
      * [onRegistered] runs after that, and not at all when the vehicle could not be stored.
      */
     fun register(player: Player, region: Region, design: BodyDesign, name: String, onRegistered: () -> Unit) {
-        val record = VehicleRecord(
-            id = UUID.randomUUID(),
-            name = name,
-            type = design.type,
-            design = design.toBytes(),
-            keyVersion = 1,
-            createdBy = player.uniqueId,
-        )
-        inBackground({ repository.insert(record, LocalDateTime.now()) }) { result ->
-            result.onFailure { e ->
-                plugin.logger.log(Level.SEVERE, "could not store vehicle ${record.id}", e)
+        val id = UUID.randomUUID()
+        val bytes = design.toBytes()
+        val creator = player.uniqueId
+        inBackground({ repository.insert(id, name, design.type, bytes, creator, LocalDateTime.now()) }) { result ->
+            val record = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "could not store vehicle $id", e)
                 player.sendMessage(
                     Component.text("データベースに保存できなかったため、車は登録されていません。", NamedTextColor.RED),
                 )
@@ -69,7 +64,8 @@ class Garage(
             give(player, region, record)
             player.sendMessage(
                 Component.text(
-                    "「${record.name}」を登録し、鍵を渡しました。鍵を持って右クリックすると車が出ます。",
+                    "「${record.name}」をナンバー ${record.plate} で登録し、鍵を渡しました。" +
+                        "鍵を持って右クリックすると車が出ます。",
                     NamedTextColor.GREEN,
                 ),
             )
@@ -94,12 +90,11 @@ class Garage(
             for (vehicle in vehicles) {
                 viewer.sendMessage(
                     Component.text(
-                        "- ${vehicle.name} (${vehicle.type.displayName}車 / " +
-                            "${vehicle.id.toString().take(VehicleKeys.ID_DIGITS)} / 鍵 ${vehicle.keyVersion} 本目) ",
+                        "- ${vehicle.name} (${vehicle.type.displayName}車 / ${vehicle.plate} / 鍵 ${vehicle.keyVersion} 本目) ",
                         NamedTextColor.WHITE,
                     ).append(
                         Component.text("[鍵を再発行]", NamedTextColor.AQUA)
-                            .clickEvent(ClickEvent.suggestCommand("/vehicle admin rekey ${vehicle.id}")),
+                            .clickEvent(ClickEvent.suggestCommand("/vehicle admin rekey $name ${vehicle.plate}")),
                     ),
                 )
             }
@@ -107,27 +102,28 @@ class Garage(
     }
 
     /**
-     * Gives [admin] a new key for vehicle [id] and makes every key issued before stop working.
-     * The vehicle is put away if it is out, since it was brought out with one of those.
+     * Gives [admin] a new key for the vehicle [creator] registered under [number], and makes every key issued
+     * before stop working. The vehicle is put away if it is out, since it was brought out with one of those.
      */
-    fun reissueKey(admin: Player, id: UUID) {
-        inBackground({ repository.reissueKey(id) }) { result ->
+    fun reissueKey(admin: Player, creator: OfflinePlayer, number: Int) {
+        inBackground({ repository.reissueKey(creator.uniqueId, number) }) { result ->
             val record = result.getOrElse { e ->
-                plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $id", e)
+                plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $number of ${creator.uniqueId}", e)
                 admin.sendMessage(Component.text("データベースに接続できません。", NamedTextColor.RED))
                 return@inBackground
             }
             if (record == null) {
-                admin.sendMessage(Component.text("その ID の車は登録されていません。", NamedTextColor.RED))
+                admin.sendMessage(Component.text("その作成者とナンバーの車は登録されていません。", NamedTextColor.RED))
                 return@inBackground
             }
-            vehicles.putAway(id)
+            vehicles.putAway(record.id)
             val key = keys.create(record)
             val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
             left.forEach { admin.world.dropItem(admin.location, it) }
             admin.sendMessage(
                 Component.text(
-                    "「${record.name}」の鍵を再発行しました (${record.keyVersion} 本目)。これまでの鍵は使えなくなります。",
+                    "「${record.name}」(${record.plate}) の鍵を再発行しました (${record.keyVersion} 本目)。" +
+                        "これまでの鍵は使えなくなります。",
                     NamedTextColor.GREEN,
                 ),
             )

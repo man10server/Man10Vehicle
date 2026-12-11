@@ -68,17 +68,21 @@ class Database(private val logger: Logger) {
         const val POOL_SIZE = 4
         const val CONNECTION_TIMEOUT_MILLIS = 5_000L
 
-        /** design is the body as BodyDesign.toBytes makes it. A key opens the vehicle only while its version matches. */
+        /**
+         * number is 0 to 9999 and what players tell a creator's vehicles apart by. design is the body
+         * as BodyDesign.toBytes makes it. A key opens the vehicle only while its version matches.
+         */
         const val CREATE_VEHICLE_TABLE = """
             CREATE TABLE IF NOT EXISTS vehicle (
                 id          CHAR(36)    PRIMARY KEY,
+                number      SMALLINT    NOT NULL,
                 name        VARCHAR(64) NOT NULL,
                 body_type   VARCHAR(16) NOT NULL,
                 design      MEDIUMBLOB  NOT NULL,
                 key_version INT         NOT NULL DEFAULT 1,
                 created_by  CHAR(36)    NOT NULL,
                 created_at  DATETIME    NOT NULL,
-                KEY idx_created_by (created_by)
+                UNIQUE KEY uq_creator_number (created_by, number)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """
     }

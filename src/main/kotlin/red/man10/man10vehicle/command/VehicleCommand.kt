@@ -1,17 +1,18 @@
 package red.man10.man10vehicle.command
 
 import com.mojang.brigadier.Command
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.JoinConfiguration
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
+import org.bukkit.OfflinePlayer
 import org.bukkit.entity.Player
 import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodySpec
@@ -21,8 +22,8 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
+import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.VehicleManager
-import java.util.UUID
 
 class VehicleCommand(
     private val selections: SelectionManager,
@@ -92,17 +93,23 @@ class VehicleCommand(
                         Commands.literal("list").then(
                             Commands.argument("creator", StringArgumentType.word()).executes(
                                 playerOnly { player, context ->
-                                    listVehicles(player, StringArgumentType.getString(context, "creator"))
+                                    val creator = creatorNamed(player, StringArgumentType.getString(context, "creator"))
+                                    if (creator != null) garage.list(player, creator)
                                 },
                             ),
                         ),
                     )
                     .then(
                         Commands.literal("rekey").then(
-                            Commands.argument("id", ArgumentTypes.uuid()).executes(
-                                playerOnly { player, context ->
-                                    garage.reissueKey(player, context.getArgument("id", UUID::class.java))
-                                },
+                            Commands.argument("creator", StringArgumentType.word()).then(
+                                Commands.argument("number", IntegerArgumentType.integer(0, VehicleRepository.NUMBERS - 1))
+                                    .executes(
+                                        playerOnly { player, context ->
+                                            val creator = creatorNamed(player, StringArgumentType.getString(context, "creator"))
+                                            val number = IntegerArgumentType.getInteger(context, "number")
+                                            if (creator != null) garage.reissueKey(player, creator, number)
+                                        },
+                                    ),
                             ),
                         ),
                     ),
@@ -156,14 +163,14 @@ class VehicleCommand(
         garage.register(player, region, design, name) { seats.clear(player) }
     }
 
-    private fun listVehicles(player: Player, creatorName: String) {
+    /** The player called [name], or null after telling [asker] that this server has never seen them. */
+    private fun creatorNamed(asker: Player, name: String): OfflinePlayer? {
         // Looking a name up with Mojang would block, so only players this server has seen are known.
-        val creator = Bukkit.getPlayerExact(creatorName) ?: Bukkit.getOfflinePlayerIfCached(creatorName)
+        val creator = Bukkit.getPlayerExact(name) ?: Bukkit.getOfflinePlayerIfCached(name)
         if (creator == null) {
-            player.sendMessage(Component.text("$creatorName というプレイヤーは見つかりません。", NamedTextColor.RED))
-            return
+            asker.sendMessage(Component.text("$name というプレイヤーは見つかりません。", NamedTextColor.RED))
         }
-        garage.list(player, creator)
+        return creator
     }
 
     private fun preview(player: Player, type: BodyType) {
