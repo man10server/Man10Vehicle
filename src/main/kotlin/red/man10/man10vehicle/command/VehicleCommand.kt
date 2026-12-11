@@ -23,6 +23,7 @@ import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.VehicleManager
 
 class VehicleCommand(
@@ -36,9 +37,8 @@ class VehicleCommand(
 
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
-            .requires { it.sender.hasPermission(BUILD_PERMISSION) }
             .then(
-                Commands.literal("wand").executes(
+                builderOnly("wand").executes(
                     playerOnly { player ->
                         player.inventory.addItem(selections.createWand())
                         player.sendMessage(
@@ -48,17 +48,17 @@ class VehicleCommand(
                 ),
             )
             .then(
-                Commands.literal("pos1").executes(
+                builderOnly("pos1").executes(
                     playerOnly { player -> selections.setPos1(player, player.location.block) },
                 ),
             )
             .then(
-                Commands.literal("pos2").executes(
+                builderOnly("pos2").executes(
                     playerOnly { player -> selections.setPos2(player, player.location.block) },
                 ),
             )
             .then(
-                Commands.literal("seat")
+                builderOnly("seat")
                     .executes(
                         playerOnly { player ->
                             player.inventory.addItem(seats.createTool())
@@ -86,6 +86,8 @@ class VehicleCommand(
             .then(perBodyType("preview", ::preview))
             .then(perBodyType("testdrive", ::testDrive))
             .then(createCommand())
+            .then(Commands.literal("status").executes(playerOnly { player -> garage.status(player) }))
+            .then(upgradeCommand())
             .then(
                 Commands.literal("admin")
                     .requires { it.sender.hasPermission(ADMIN_PERMISSION) }
@@ -116,9 +118,22 @@ class VehicleCommand(
             )
             .build()
 
+    /** A subcommand for those who may build vehicles. Anyone holding a key may use the others. */
+    private fun builderOnly(name: String): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal(name).requires { it.sender.hasPermission(BUILD_PERMISSION) }
+
+    /** `upgrade <what>`, for the vehicle whose key the player holds. */
+    private fun upgradeCommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        val command = Commands.literal("upgrade")
+        for (upgrade in Upgrade.entries) {
+            command.then(Commands.literal(upgrade.key).executes(playerOnly { player -> garage.upgrade(player, upgrade) }))
+        }
+        return command
+    }
+
     /** A subcommand that takes the body class as its argument, such as `preview small`. */
     private fun perBodyType(name: String, action: (Player, BodyType) -> Unit): LiteralArgumentBuilder<CommandSourceStack> {
-        val command = Commands.literal(name)
+        val command = builderOnly(name)
         for (type in BodyType.entries) {
             command.then(Commands.literal(type.key).executes(playerOnly { player -> action(player, type) }))
         }
@@ -127,7 +142,7 @@ class VehicleCommand(
 
     /** `create <class>`, optionally followed by the name of the vehicle, which may contain spaces. */
     private fun createCommand(): LiteralArgumentBuilder<CommandSourceStack> {
-        val command = Commands.literal("create")
+        val command = builderOnly("create")
         for (type in BodyType.entries) {
             command.then(
                 Commands.literal(type.key)
@@ -275,7 +290,7 @@ class VehicleCommand(
     }
 
     companion object {
-        const val DESCRIPTION = "Builds vehicles from a block selection"
+        const val DESCRIPTION = "Builds vehicles from a block selection and upgrades them"
 
         private const val BUILD_PERMISSION = "man10vehicle.build"
         private const val ADMIN_PERMISSION = "man10vehicle.admin"

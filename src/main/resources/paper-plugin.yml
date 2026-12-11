@@ -3,6 +3,13 @@ version: '${version}'
 main: red.man10.man10vehicle.Man10Vehicle
 api-version: '1.21.8'
 authors: [forest611]
+dependencies:
+  server:
+    # Money prices are paid through Vault. Without it, only item prices can be paid.
+    Vault:
+      load: BEFORE
+      required: false
+      join-classpath: true
 permissions:
   man10vehicle.build:
     description: Allows building vehicle bodies with /vehicle

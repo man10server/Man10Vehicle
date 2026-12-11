@@ -12,9 +12,15 @@ enum class Upgrade(val displayName: String) {
     val key: String = name.lowercase()
 }
 
-/** What an upgrade does at each level: [effects] starts with level 0, the vehicle as it was built. */
-class UpgradeSpec(val effects: List<Double>) {
+/**
+ * What an upgrade does at each level and what the levels cost. [effects] starts with level 0,
+ * the vehicle as it was built; [costs] starts with the price of level 1.
+ */
+class UpgradeSpec(val effects: List<Double>, val costs: List<Cost>) {
     val maxLevel: Int get() = effects.lastIndex
+
+    /** What it costs to go from [level] to the next. */
+    fun costAfter(level: Int): Cost = costs[level]
 
     /** The effect at [level], or at the highest level there is when the vehicle has more than that. */
     fun effect(level: Int): Double = effects[level.coerceIn(0, maxLevel)]

@@ -3,6 +3,7 @@ package red.man10.man10vehicle.config
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
+import red.man10.man10vehicle.upgrade.Cost
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.upgrade.UpgradeSpec
@@ -94,7 +95,13 @@ data class Settings(
                 require(effects.isNotEmpty() && effects.all { it > 0.0 }) {
                     "$path.effects must list a value above 0 for every level, starting with level 0"
                 }
-                UpgradeSpec(effects)
+                val costs = config.getMapList("$path.costs").mapIndexed { index, map ->
+                    Cost.parse(map, "$path.costs[$index]")
+                }
+                require(costs.size == effects.size - 1) {
+                    "$path.costs must list a price for each of the ${effects.size - 1} levels above 0, got ${costs.size}"
+                }
+                UpgradeSpec(effects, costs)
             }
             return Settings(mysql, idleSeconds, config.getBoolean("shrink_riders"), bodies, upgrades)
         }

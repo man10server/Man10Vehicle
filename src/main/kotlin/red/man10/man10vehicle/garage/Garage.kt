@@ -20,25 +20,32 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.selection.Region
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.upgrade.Cost
+import red.man10.man10vehicle.upgrade.Payments
+import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.time.LocalDateTime
 import java.util.UUID
 import java.util.logging.Level
 
 /**
- * Registered vehicles: turning a build into one, handing out the key that stands for it,
- * and bringing the vehicle out and putting it away when that key is used.
+ * Registered vehicles: turning a build into one, handing out the key that stands for it, bringing
+ * the vehicle out and putting it away when that key is used, and selling upgrades to whoever holds it.
  */
 class Garage(
     private val plugin: Plugin,
     private val repository: VehicleRepository,
     private val keys: VehicleKeys,
     private val vehicles: VehicleManager,
+    private val payments: Payments,
     private val settings: Settings,
 ) : Listener {
 
     // Vehicles being looked up, so that a second click does not bring out a second one.
     private val loading = HashSet<UUID>()
+
+    // Vehicles an upgrade is being bought for, so that one price cannot buy two levels.
+    private val upgrading = HashSet<UUID>()
 
     // Server tick of each player's last use of a key.
     private val lastUse = HashMap<UUID, Int>()
@@ -165,28 +172,15 @@ class Garage(
     /** Brings out the vehicle [key] opens: onto [clicked], or where [player] stands when they clicked no ground. */
     private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
         if (!loading.add(key.vehicleId)) return
-        inBackground({ repository.find(key.vehicleId) }) { result ->
+        lookUp(player, key) { record ->
             loading.remove(key.vehicleId)
-            if (!player.isOnline) return@inBackground
-            val record = result.getOrElse { e ->
-                plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", e)
-                player.sendMessage(Component.text("データベースに接続できないため、車を出せません。", NamedTextColor.RED))
-                return@inBackground
-            }
-            if (record == null) {
-                player.sendMessage(Component.text("この鍵の車は登録されていません。", NamedTextColor.RED))
-                return@inBackground
-            }
-            if (record.keyVersion != key.version) {
-                player.sendMessage(Component.text("この鍵は無効になっています。", NamedTextColor.RED))
-                return@inBackground
-            }
+            if (record == null) return@lookUp
             val design = try {
                 BodyDesign.load(record.type, record.design)
             } catch (e: IllegalArgumentException) {
                 plugin.logger.log(Level.SEVERE, "vehicle ${record.id} has an unreadable design", e)
                 player.sendMessage(Component.text("車のデータを読み込めませんでした。", NamedTextColor.RED))
-                return@inBackground
+                return@lookUp
             }
             vehicles.bringOut(
                 key,
@@ -203,6 +197,113 @@ class Garage(
                     NamedTextColor.GREEN,
                 ),
             )
+        }
+    }
+
+    /** Shows [player] the vehicle whose key they hold: its upgrades, and what the next level of each costs. */
+    fun status(player: Player) {
+        val key = heldKey(player) ?: return
+        lookUp(player, key) { record ->
+            if (record == null) return@lookUp
+            player.sendMessage(
+                Component.text("「${record.name}」(${record.type.displayName}車 / ${record.plate})", NamedTextColor.GOLD),
+            )
+            for (upgrade in Upgrade.entries) {
+                val spec = settings.upgrade(upgrade)
+                val level = record.tuning.level(upgrade)
+                val line = Component.text("- ${upgrade.displayName} Lv$level/${spec.maxLevel}", NamedTextColor.WHITE)
+                player.sendMessage(
+                    if (level >= spec.maxLevel) {
+                        line
+                    } else {
+                        line.append(Component.text("  次のレベル: ", NamedTextColor.GRAY))
+                            .append(payments.describe(spec.costAfter(level)).color(NamedTextColor.GRAY))
+                            .append(Component.text(" "))
+                            .append(
+                                Component.text("[強化する]", NamedTextColor.AQUA)
+                                    .clickEvent(ClickEvent.runCommand("/vehicle upgrade ${upgrade.key}")),
+                            )
+                    },
+                )
+            }
+        }
+    }
+
+    /** Raises [upgrade] of the vehicle whose key [player] holds by one level, for what that level costs. */
+    fun upgrade(player: Player, upgrade: Upgrade) {
+        val key = heldKey(player) ?: return
+        if (!upgrading.add(key.vehicleId)) return
+        lookUp(player, key) { record ->
+            val cost = record?.let { priceOf(player, it, upgrade) }
+            if (record == null || cost == null || !payments.charge(player, cost)) {
+                upgrading.remove(key.vehicleId)
+                return@lookUp
+            }
+            val level = record.tuning.level(upgrade)
+            inBackground({ repository.raise(record.id, upgrade, level) }) { result ->
+                upgrading.remove(record.id)
+                if (result.getOrDefault(false)) {
+                    vehicles.retune(record.id, settings.performance(record.type, record.tuning.with(upgrade, level + 1)))
+                    player.sendMessage(
+                        Component.text(
+                            "「${record.name}」の${upgrade.displayName}を Lv${level + 1} にしました。",
+                            NamedTextColor.GREEN,
+                        ),
+                    )
+                } else {
+                    result.exceptionOrNull()?.let { e ->
+                        plugin.logger.log(Level.SEVERE, "could not upgrade vehicle ${record.id}", e)
+                    }
+                    payments.refund(player, cost)
+                    player.sendMessage(Component.text("強化を保存できなかったため、費用はお返ししました。", NamedTextColor.RED))
+                }
+            }
+        }
+    }
+
+    /** What the next level of [upgrade] costs for [record], or null after telling [player] why they cannot have it. */
+    private fun priceOf(player: Player, record: VehicleRecord, upgrade: Upgrade): Cost? {
+        val spec = settings.upgrade(upgrade)
+        val level = record.tuning.level(upgrade)
+        if (level >= spec.maxLevel) {
+            player.sendMessage(Component.text("${upgrade.displayName}はこれ以上強化できません。", NamedTextColor.RED))
+            return null
+        }
+        val cost = spec.costAfter(level)
+        val refusal = payments.refusal(player, cost) ?: return cost
+        player.sendMessage(
+            refusal.append(Component.text(" 必要: ", NamedTextColor.GRAY)).append(payments.describe(cost).color(NamedTextColor.GRAY)),
+        )
+        return null
+    }
+
+    /** The key [player] holds in their main hand, or null after telling them to hold one. */
+    private fun heldKey(player: Player): KeyData? {
+        val key = keys.read(player.inventory.itemInMainHand)
+        if (key == null) {
+            player.sendMessage(Component.text("車の鍵を手に持って実行してください。", NamedTextColor.RED))
+        }
+        return key
+    }
+
+    /**
+     * Loads the vehicle [key] opens and hands it to [then], or hands it null after telling [player]
+     * why the key opens nothing. [then] is not called at all when [player] has left meanwhile.
+     */
+    private fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
+        inBackground({ repository.find(key.vehicleId) }) { result ->
+            if (!player.isOnline) return@inBackground
+            val problem = when {
+                result.isFailure -> {
+                    plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", result.exceptionOrNull())
+                    "データベースに接続できません。"
+                }
+                result.getOrNull() == null -> "この鍵の車は登録されていません。"
+                result.getOrNull()?.keyVersion != key.version -> "この鍵は無効になっています。"
+                else -> null
+            }
+            if (problem != null) player.sendMessage(Component.text(problem, NamedTextColor.RED))
+            then(if (problem == null) result.getOrNull() else null)
         }
     }
 
