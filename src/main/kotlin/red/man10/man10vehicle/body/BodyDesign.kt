@@ -34,8 +34,11 @@ class BodyDesign private constructor(
     /** Where a player sits, in blocks of the build measured from the same corner as the pieces. */
     class Seat(val x: Float, val y: Float, val z: Float)
 
-    val width: Int get() = if (runsAlongZ(front)) sizeX else sizeZ
-    val length: Int get() = if (runsAlongZ(front)) sizeZ else sizeX
+    /** Whether the length of the build lies on its Z axis, and so its width on its X axis. */
+    val lengthOnZ: Boolean get() = runsAlongZ(front)
+
+    val width: Int get() = if (lengthOnZ) sizeX else sizeZ
+    val length: Int get() = if (lengthOnZ) sizeZ else sizeX
     val height: Int get() = sizeY
 
     sealed interface Result {

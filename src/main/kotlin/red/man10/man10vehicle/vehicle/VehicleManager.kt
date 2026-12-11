@@ -1,0 +1,108 @@
+package red.man10.man10vehicle.vehicle
+
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDismountEvent
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.body.BodyDesign
+import java.util.UUID
+
+/** Keeps track of the vehicles in the world: who gets in and out of them, and when they are put away. */
+class VehicleManager(private val plugin: Plugin) : Listener {
+
+    private class Entry(val vehicle: Vehicle) {
+        var idleSeconds = 0
+    }
+
+    private val entries = ArrayList<Entry>()
+
+    // By the unique id of a vehicle's hitbox and of each of its seat carriers.
+    private val byEntity = HashMap<UUID, Vehicle>()
+
+    // By the unique id of the player who took the vehicle out.
+    private val testDrives = HashMap<UUID, Vehicle>()
+
+    init {
+        plugin.server.scheduler.runTaskTimer(plugin, Runnable { sweep() }, 20L, 20L)
+    }
+
+    /**
+     * Puts a temporary vehicle built from [design] where [player] stands, with them in the driver's seat.
+     * It replaces their previous one, and goes away once nobody has been riding it for a while.
+     */
+    fun testDrive(player: Player, design: BodyDesign, scale: Float) {
+        testDrives.remove(player.uniqueId)?.let(::remove)
+        val vehicle = Vehicle.spawn(design, scale, player.location, design.front)
+        entries += Entry(vehicle)
+        byEntity[vehicle.hitbox.uniqueId] = vehicle
+        vehicle.seats.forEach { byEntity[it.carrier.uniqueId] = vehicle }
+        testDrives[player.uniqueId] = vehicle
+        vehicle.boardDriver(player)
+    }
+
+    fun removeAll() {
+        entries.map { it.vehicle }.forEach(::remove)
+    }
+
+    @EventHandler
+    fun onInteract(event: PlayerInteractEntityEvent) {
+        // A click on an entity arrives twice, once with the clicked position and once without.
+        if (event is PlayerInteractAtEntityEvent || event.hand != EquipmentSlot.HAND) return
+        val vehicle = byEntity[event.rightClicked.uniqueId] ?: return
+        val player = event.player
+        if (player.vehicle != null) return
+        if (!vehicle.board(player)) {
+            player.sendMessage(Component.text("空いている座席がありません。", NamedTextColor.RED))
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    fun onDismount(event: EntityDismountEvent) {
+        // Putting the vehicles away on disable also gets everyone out, when no task can be scheduled any more.
+        if (!plugin.isEnabled) return
+        val player = event.entity as? Player ?: return
+        val vehicle = byEntity[event.dismounted.uniqueId] ?: return
+        val seat = vehicle.seatOn(event.dismounted) ?: return
+        val exit = vehicle.exitLocation(seat) ?: return
+        // The server still moves the player off the seat after this event, which would undo a teleport made here.
+        plugin.server.scheduler.runTask(
+            plugin,
+            Runnable {
+                if (player.isOnline && player.vehicle == null) {
+                    player.teleport(exit.setDirection(player.location.direction))
+                }
+            },
+        )
+    }
+
+    /** Drops vehicles that are gone from the world and puts away those nobody has ridden for a while. */
+    private fun sweep() {
+        for (entry in entries.toList()) {
+            val vehicle = entry.vehicle
+            if (!vehicle.isValid) {
+                remove(vehicle)
+                continue
+            }
+            entry.idleSeconds = if (vehicle.hasRiders) 0 else entry.idleSeconds + 1
+            if (entry.idleSeconds >= IDLE_SECONDS) remove(vehicle)
+        }
+    }
+
+    private fun remove(vehicle: Vehicle) {
+        entries.removeIf { it.vehicle === vehicle }
+        byEntity.values.removeIf { it === vehicle }
+        testDrives.values.removeIf { it === vehicle }
+        vehicle.remove()
+    }
+
+    companion object {
+        /** How long a vehicle stays out with nobody riding it. */
+        const val IDLE_SECONDS = 60
+    }
+}

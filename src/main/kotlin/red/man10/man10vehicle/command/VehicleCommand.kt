@@ -16,11 +16,13 @@ import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
+import red.man10.man10vehicle.vehicle.VehicleManager
 
 class VehicleCommand(
     private val selections: SelectionManager,
     private val seats: SeatManager,
     private val previews: PreviewManager,
+    private val vehicles: VehicleManager,
     private val settings: Settings,
 ) {
 
@@ -73,6 +75,7 @@ class VehicleCommand(
                     ),
             )
             .then(perBodyType("preview", ::preview))
+            .then(perBodyType("testdrive", ::testDrive))
             .build()
 
     /** A subcommand that takes the body class as its argument, such as `preview small`. */
@@ -99,6 +102,25 @@ class VehicleCommand(
                 } else {
                     Component.text(" 光っている印が座席です。(オレンジ: 運転席 / 水色: 同乗者席)", NamedTextColor.GRAY)
                 },
+            ),
+        )
+    }
+
+    private fun testDrive(player: Player, type: BodyType) {
+        val design = capture(player, type) ?: return
+        if (design.seats.isEmpty()) {
+            player.sendMessage(
+                Component.text("座席がありません。/vehicle seat で運転席を指定してください。", NamedTextColor.RED),
+            )
+            return
+        }
+        vehicles.testDrive(player, design, settings.body(type).scale)
+        player.sendMessage(
+            Component.text(
+                "${type.displayName}の試乗車を出しました。(${describe(design, settings.body(type))}) " +
+                    "スニークで降り、車体を右クリックで乗れます。" +
+                    "誰も乗っていない状態が ${VehicleManager.IDLE_SECONDS} 秒続くと消えます。",
+                NamedTextColor.GREEN,
             ),
         )
     }
@@ -162,7 +184,7 @@ class VehicleCommand(
     }
 
     companion object {
-        const val DESCRIPTION = "Builds vehicle bodies from a block selection"
+        const val DESCRIPTION = "Builds vehicle bodies from a block selection and takes them for a test drive"
 
         private const val BUILD_PERMISSION = "man10vehicle.build"
     }

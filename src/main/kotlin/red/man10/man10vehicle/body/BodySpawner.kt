@@ -42,15 +42,22 @@ object BodySpawner {
     }
 
     /** Where [seat] is in the world when [design] stands on [ground] with its front pointing at [heading]. */
-    fun seatLocation(design: BodyDesign, seat: BodyDesign.Seat, scale: Float, ground: Location, heading: Float): Location {
-        val x = (seat.x - design.sizeX / 2f) * scale
-        val z = (seat.z - design.sizeZ / 2f) * scale
+    fun seatLocation(design: BodyDesign, seat: BodyDesign.Seat, scale: Float, ground: Location, heading: Float): Location =
+        locate(design, seat.x, seat.y, seat.z, scale, ground, heading)
+
+    /**
+     * Where the point [x], [y], [z] of [design], in blocks of the build, is in the world
+     * when the body stands on [ground] with its front pointing at [heading].
+     */
+    fun locate(design: BodyDesign, x: Float, y: Float, z: Float, scale: Float, ground: Location, heading: Float): Location {
+        val offsetX = (x - design.sizeX / 2f) * scale
+        val offsetZ = (z - design.sizeZ / 2f) * scale
         val radians = Math.toRadians((heading - design.front).toDouble())
         return Location(
             ground.world,
-            ground.x + x * cos(radians) - z * sin(radians),
-            ground.y + seat.y * scale,
-            ground.z + x * sin(radians) + z * cos(radians),
+            ground.x + offsetX * cos(radians) - offsetZ * sin(radians),
+            ground.y + y * scale,
+            ground.z + offsetX * sin(radians) + offsetZ * cos(radians),
         )
     }
 }
