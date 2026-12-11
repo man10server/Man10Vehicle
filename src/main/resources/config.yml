@@ -1,3 +1,7 @@
+# Whether players shrink to the scale of the body while they ride it, so that they fit a cabin built
+# to the proportions of a full-size player. They get their own size back when they get out.
+shrink_riders: false
+
 # Body classes.
 #   width / length / height: the largest build allowed, in blocks. Length runs along the front of the vehicle.
 #   display_width: how wide a build of full width appears in the world, in blocks. Sets the scale of the body.

@@ -7,10 +7,14 @@ import red.man10.man10vehicle.command.VehicleCommand
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
+import red.man10.man10vehicle.vehicle.VehicleManager
 
 class Man10Vehicle : JavaPlugin() {
 
     private val previews = PreviewManager(this)
+
+    // Created on enable because it starts a task, which a plugin cannot do before then.
+    private var vehicles: VehicleManager? = null
 
     override fun onEnable() {
         saveDefaultConfig()
@@ -24,19 +28,20 @@ class Man10Vehicle : JavaPlugin() {
 
         val selections = SelectionManager(this)
         val seats = SeatManager(this, settings.maxSeats)
+        val vehicles = VehicleManager(this, settings.shrinkRiders).also { vehicles = it }
         server.pluginManager.registerEvents(selections, this)
         server.pluginManager.registerEvents(seats, this)
         server.pluginManager.registerEvents(previews, this)
+        server.pluginManager.registerEvents(vehicles, this)
 
+        val command = VehicleCommand(selections, seats, previews, vehicles, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
-            event.registrar().register(
-                VehicleCommand.create(selections, seats, previews, settings),
-                VehicleCommand.DESCRIPTION,
-            )
+            event.registrar().register(command.build(), VehicleCommand.DESCRIPTION)
         }
     }
 
     override fun onDisable() {
         previews.clearAll()
+        vehicles?.removeAll()
     }
 }

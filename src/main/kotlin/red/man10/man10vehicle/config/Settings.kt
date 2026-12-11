@@ -4,7 +4,11 @@ import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
 
-data class Settings(private val bodies: Map<BodyType, BodySpec>) {
+data class Settings(
+    /** Whether players shrink to the scale of the body while they ride it. */
+    val shrinkRiders: Boolean,
+    private val bodies: Map<BodyType, BodySpec>,
+) {
 
     fun body(type: BodyType): BodySpec = bodies.getValue(type)
 
@@ -30,7 +34,7 @@ data class Settings(private val bodies: Map<BodyType, BodySpec>) {
                 require(spec.seats >= 1) { "$path.seats must be 1 or more, got ${spec.seats}" }
                 spec
             }
-            return Settings(bodies)
+            return Settings(config.getBoolean("shrink_riders"), bodies)
         }
 
         // Far beyond any sensible vehicle; only keeps a typo from turning a capture into a huge scan.
