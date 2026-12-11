@@ -5,13 +5,18 @@ import org.bukkit.plugin.java.JavaPlugin
 import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.command.VehicleCommand
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.garage.Garage
+import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
+import red.man10.man10vehicle.storage.Database
+import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.VehicleManager
 
 class Man10Vehicle : JavaPlugin() {
 
     private val previews = PreviewManager(this)
+    private val database = Database(logger)
 
     // Created on enable because it starts a task, which a plugin cannot do before then.
     private var vehicles: VehicleManager? = null
@@ -26,15 +31,20 @@ class Man10Vehicle : JavaPlugin() {
             return
         }
 
+        database.connect(settings.mysql)
+
         val selections = SelectionManager(this)
         val seats = SeatManager(this, settings.maxSeats)
-        val vehicles = VehicleManager(this, settings.shrinkRiders).also { vehicles = it }
+        val keys = VehicleKeys(this)
+        val vehicles = VehicleManager(this, keys, settings.shrinkRiders).also { vehicles = it }
+        val garage = Garage(this, VehicleRepository(database), keys, vehicles, settings)
         server.pluginManager.registerEvents(selections, this)
         server.pluginManager.registerEvents(seats, this)
         server.pluginManager.registerEvents(previews, this)
         server.pluginManager.registerEvents(vehicles, this)
+        server.pluginManager.registerEvents(garage, this)
 
-        val command = VehicleCommand(selections, seats, previews, vehicles, settings)
+        val command = VehicleCommand(selections, seats, previews, vehicles, garage, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(command.build(), VehicleCommand.DESCRIPTION)
         }
@@ -43,5 +53,6 @@ class Man10Vehicle : JavaPlugin() {
     override fun onDisable() {
         previews.clearAll()
         vehicles?.removeAll()
+        database.close()
     }
 }

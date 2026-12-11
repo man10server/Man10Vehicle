@@ -7,3 +7,6 @@ permissions:
   man10vehicle.build:
     description: Allows building vehicle bodies with /vehicle
     default: op
+  man10vehicle.admin:
+    description: Allows listing registered vehicles and reissuing their keys with /vehicle admin
+    default: op

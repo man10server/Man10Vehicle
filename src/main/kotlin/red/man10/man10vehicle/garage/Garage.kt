@@ -1,0 +1,247 @@
+package red.man10.man10vehicle.garage
+
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.OfflinePlayer
+import org.bukkit.block.BlockFace
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.block.Action
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.body.BodyDesign
+import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.selection.Region
+import red.man10.man10vehicle.storage.VehicleRecord
+import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.VehicleManager
+import java.time.LocalDateTime
+import java.util.UUID
+import java.util.logging.Level
+
+/**
+ * Registered vehicles: turning a build into one, handing out the key that stands for it,
+ * and bringing the vehicle out and putting it away when that key is used.
+ */
+class Garage(
+    private val plugin: Plugin,
+    private val repository: VehicleRepository,
+    private val keys: VehicleKeys,
+    private val vehicles: VehicleManager,
+    private val settings: Settings,
+) : Listener {
+
+    // Vehicles being looked up, so that a second click does not bring out a second one.
+    private val loading = HashSet<UUID>()
+
+    // Server tick of each player's last use of a key.
+    private val lastUse = HashMap<UUID, Int>()
+
+    /**
+     * Registers [design], built in [region], as a vehicle called [name] and gives [player] its key.
+     * The blocks of the build are taken in exchange, once the vehicle is safely stored.
+     * [onRegistered] runs after that, and not at all when the vehicle could not be stored.
+     */
+    fun register(player: Player, region: Region, design: BodyDesign, name: String, onRegistered: () -> Unit) {
+        val id = UUID.randomUUID()
+        val bytes = design.toBytes()
+        val creator = player.uniqueId
+        inBackground({ repository.insert(id, name, design.type, bytes, creator, LocalDateTime.now()) }) { result ->
+            val record = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "could not store vehicle $id", e)
+                player.sendMessage(
+                    Component.text("データベースに保存できなかったため、車は登録されていません。", NamedTextColor.RED),
+                )
+                return@inBackground
+            }
+            clear(region)
+            give(player, region, record)
+            player.sendMessage(
+                Component.text(
+                    "「${record.name}」をナンバー ${record.plate} で登録し、鍵を渡しました。" +
+                        "鍵を持って右クリックすると車が出ます。",
+                    NamedTextColor.GREEN,
+                ),
+            )
+            onRegistered()
+        }
+    }
+
+    /** Shows [viewer] the vehicles [creator] registered, each with a button that reissues its key. */
+    fun list(viewer: Player, creator: OfflinePlayer) {
+        inBackground({ repository.listByCreator(creator.uniqueId) }) { result ->
+            val vehicles = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "could not list the vehicles of ${creator.uniqueId}", e)
+                viewer.sendMessage(Component.text("データベースに接続できません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            val name = creator.name ?: creator.uniqueId.toString()
+            if (vehicles.isEmpty()) {
+                viewer.sendMessage(Component.text("$name が登録した車はありません。", NamedTextColor.YELLOW))
+                return@inBackground
+            }
+            viewer.sendMessage(Component.text("$name が登録した車 (${vehicles.size} 台)", NamedTextColor.GOLD))
+            for (vehicle in vehicles) {
+                viewer.sendMessage(
+                    Component.text(
+                        "- ${vehicle.name} (${vehicle.type.displayName}車 / ${vehicle.plate} / 鍵 ${vehicle.keyVersion} 本目) ",
+                        NamedTextColor.WHITE,
+                    ).append(
+                        Component.text("[鍵を再発行]", NamedTextColor.AQUA)
+                            .clickEvent(ClickEvent.suggestCommand("/vehicle admin rekey $name ${vehicle.plate}")),
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Gives [admin] a new key for the vehicle [creator] registered under [number], and makes every key issued
+     * before stop working. The vehicle is put away if it is out, since it was brought out with one of those.
+     */
+    fun reissueKey(admin: Player, creator: OfflinePlayer, number: Int) {
+        inBackground({ repository.reissueKey(creator.uniqueId, number) }) { result ->
+            val record = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $number of ${creator.uniqueId}", e)
+                admin.sendMessage(Component.text("データベースに接続できません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            if (record == null) {
+                admin.sendMessage(Component.text("その作成者とナンバーの車は登録されていません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            vehicles.putAway(record.id)
+            val key = keys.create(record, creator.name ?: creator.uniqueId.toString())
+            val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
+            left.forEach { admin.world.dropItem(admin.location, it) }
+            admin.sendMessage(
+                Component.text(
+                    "「${record.name}」(${record.plate}) の鍵を再発行しました (${record.keyVersion} 本目)。" +
+                        "これまでの鍵は使えなくなります。",
+                    NamedTextColor.GREEN,
+                ),
+            )
+        }
+    }
+
+    @EventHandler
+    fun onUse(event: PlayerInteractEvent) {
+        if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
+        val key = keys.read(event.item) ?: return
+        // A key is a tripwire hook, which the click would otherwise place.
+        event.isCancelled = true
+        if (event.hand != EquipmentSlot.HAND) return
+        val player = event.player
+        // One click on a block can arrive twice, as a click on the block and as a click in the air.
+        val now = plugin.server.currentTick
+        val last = lastUse.put(player.uniqueId, now)
+        if (last != null && now - last < USE_COOLDOWN_TICKS) return
+
+        val out = vehicles.keyOf(key.vehicleId)
+        if (out != null) {
+            if (out != key) {
+                player.sendMessage(Component.text("この鍵は無効になっています。", NamedTextColor.RED))
+            } else {
+                vehicles.putAway(key.vehicleId)
+                player.sendMessage(Component.text("車をしまいました。", NamedTextColor.GREEN))
+            }
+            return
+        }
+        val clicked = event.interactionPoint.takeIf { event.blockFace == BlockFace.UP }
+        bringOut(player, key, clicked)
+    }
+
+    @EventHandler
+    fun onQuit(event: PlayerQuitEvent) {
+        lastUse.remove(event.player.uniqueId)
+    }
+
+    /** Brings out the vehicle [key] opens: onto [clicked], or where [player] stands when they clicked no ground. */
+    private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
+        if (!loading.add(key.vehicleId)) return
+        inBackground({ repository.find(key.vehicleId) }) { result ->
+            loading.remove(key.vehicleId)
+            if (!player.isOnline) return@inBackground
+            val record = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", e)
+                player.sendMessage(Component.text("データベースに接続できないため、車を出せません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            if (record == null) {
+                player.sendMessage(Component.text("この鍵の車は登録されていません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            if (record.keyVersion != key.version) {
+                player.sendMessage(Component.text("この鍵は無効になっています。", NamedTextColor.RED))
+                return@inBackground
+            }
+            val design = try {
+                BodyDesign.load(record.type, record.design)
+            } catch (e: IllegalArgumentException) {
+                plugin.logger.log(Level.SEVERE, "vehicle ${record.id} has an unreadable design", e)
+                player.sendMessage(Component.text("車のデータを読み込めませんでした。", NamedTextColor.RED))
+                return@inBackground
+            }
+            vehicles.bringOut(
+                key,
+                design,
+                settings.body(record.type).scale,
+                clicked ?: player.location,
+                player.location.yaw,
+                settings.idleSeconds,
+            )
+            player.sendMessage(
+                Component.text(
+                    "「${record.name}」を出しました。車体を右クリックで乗れます。もう一度鍵を使うとしまえます。",
+                    NamedTextColor.GREEN,
+                ),
+            )
+        }
+    }
+
+    /** Takes the build away. Nothing drops, and neighbouring blocks are left as they are. */
+    private fun clear(region: Region) {
+        for (x in region.minX..region.maxX) for (y in region.minY..region.maxY) for (z in region.minZ..region.maxZ) {
+            region.world.getBlockAt(x, y, z).setType(Material.AIR, false)
+        }
+    }
+
+    /** Hands [player] the key, or leaves it where the build stood when they cannot take it. */
+    private fun give(player: Player, region: Region, record: VehicleRecord) {
+        val key = keys.create(record, player.name)
+        val left = if (player.isOnline) player.inventory.addItem(key).values else listOf(key)
+        if (left.isEmpty()) return
+        val site = Location(
+            region.world,
+            (region.minX + region.maxX + 1) / 2.0,
+            region.minY.toDouble(),
+            (region.minZ + region.maxZ + 1) / 2.0,
+        )
+        left.forEach { region.world.dropItem(site, it) }
+        if (player.isOnline) {
+            player.sendMessage(Component.text("持ち物がいっぱいなので、鍵は建築のあった場所に落としました。", NamedTextColor.YELLOW))
+        }
+    }
+
+    /** Runs [work] off the server thread and hands its outcome to [then] back on it. */
+    private fun <T> inBackground(work: () -> T, then: (Result<T>) -> Unit) {
+        val scheduler = plugin.server.scheduler
+        scheduler.runTaskAsynchronously(
+            plugin,
+            Runnable {
+                val result = runCatching(work)
+                scheduler.runTask(plugin, Runnable { then(result) })
+            },
+        )
+    }
+
+    private companion object {
+        const val USE_COOLDOWN_TICKS = 5
+    }
+}

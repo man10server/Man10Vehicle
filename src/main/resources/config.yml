@@ -1,3 +1,16 @@
+# Where registered vehicles are kept. Without a reachable database, vehicles can still be previewed
+# and taken for a test drive, but not registered or brought out with a key.
+mysql:
+  host: localhost
+  port: 3306
+  database: man10_vehicle
+  user: root
+  password: ''
+
+# How long a vehicle brought out with its key stays out with nobody riding it, in seconds.
+# After that it is put away, and its key brings it out again.
+idle_seconds: 300
+
 # Whether players shrink to the scale of the body while they ride it, so that they fit a cabin built
 # to the proportions of a full-size player. They get their own size back when they get out.
 shrink_riders: false

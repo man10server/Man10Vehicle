@@ -13,6 +13,12 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
+
+    // The MySQL driver itself is not bundled: the server ships one, and that is the one that gets loaded.
+    implementation("com.zaxxer:HikariCP:7.1.0") {
+        // The server already provides SLF4J; a second copy in the jar would log nowhere.
+        exclude(group = "org.slf4j")
+    }
 }
 
 kotlin {

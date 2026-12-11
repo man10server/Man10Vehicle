@@ -62,10 +62,13 @@ class Vehicle private constructor(
 
     fun seatOn(carrier: Entity): Seat? = seats.find { it.carrier == carrier }
 
-    /** Seats [player] in the free seat closest to them and returns it, or null when every seat is taken. */
-    fun board(player: Player): Seat? {
+    /**
+     * Seats [player] in the free seat closest to them and returns it, or null when there is none for them.
+     * Without [mayDrive] the driver's seat is not theirs to take.
+     */
+    fun board(player: Player, mayDrive: Boolean): Seat? {
         val from = player.location
-        val seat = seats.filter { it.rider == null }
+        val seat = seats.filter { it.rider == null && (mayDrive || it !== seats.first()) }
             .minByOrNull { it.carrier.location.distanceSquared(from) }
             ?: return null
         return if (seat.carrier.addPassenger(player)) seat else null
