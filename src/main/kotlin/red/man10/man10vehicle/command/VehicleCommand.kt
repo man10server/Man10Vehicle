@@ -13,6 +13,7 @@ import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 
 object VehicleCommand {
@@ -23,6 +24,7 @@ object VehicleCommand {
 
     fun create(
         selections: SelectionManager,
+        seats: SeatManager,
         previews: PreviewManager,
         settings: Settings,
     ): LiteralCommandNode<CommandSourceStack> {
@@ -55,6 +57,31 @@ object VehicleCommand {
                 Commands.literal("pos2").executes(
                     playerOnly { player, _ -> selections.setPos2(player, player.location.block) },
                 ),
+            )
+            .then(
+                Commands.literal("seat")
+                    .executes(
+                        playerOnly { player, _ ->
+                            player.inventory.addItem(seats.createTool())
+                            player.sendMessage(
+                                Component.text(
+                                    "座席ツールを渡しました。座らせたい面を右クリックで座席、左クリックで取り消しです。" +
+                                        "最初の座席が運転席になります。",
+                                    NamedTextColor.GREEN,
+                                ),
+                            )
+                        },
+                    )
+                    .then(
+                        Commands.literal("clear").executes(
+                            playerOnly { player, _ ->
+                                val cleared = seats.clear(player)
+                                player.sendMessage(
+                                    Component.text("座席の指定をすべて消しました。($cleared 席)", NamedTextColor.GREEN),
+                                )
+                            },
+                        ),
+                    ),
             )
             .then(preview)
             .build()
