@@ -34,6 +34,7 @@ class Vehicle private constructor(
     private val pieces: List<Display>,
     val hitbox: Interaction,
     val seats: List<Seat>,
+    private val performance: Performance,
     heading: Float,
 ) {
     /** One seat of the vehicle. The first seat of a vehicle is the driver's. */
@@ -106,35 +107,48 @@ class Vehicle private constructor(
         val input = driver?.currentInput
         val throttle = if (input == null) 0 else axis(input.isForward, input.isBackward)
         val steer = if (input == null) 0 else axis(input.isRight, input.isLeft)
-
-        speed = when {
-            throttle > 0 -> min(speed + ACCELERATION, MAX_SPEED)
-            throttle < 0 -> max(speed - ACCELERATION, -MAX_REVERSE_SPEED)
-            abs(speed) < STOP_SPEED -> 0.0
-            else -> speed * FRICTION
-        }
+        speed = accelerate(throttle, brake = input?.isJump == true)
 
         val from = root.location
         val world = from.world
         val previousHeading = heading
-        var x = from.x
-        var z = from.z
-        var y: Double? = null
-        if (speed != 0.0) {
-            // Steering scales with speed like a car: no turning on the spot, mirrored in reverse.
-            if (steer != 0) heading = Location.normalizeYaw(heading + (steer * TURN_RATE * speed / MAX_SPEED).toFloat())
-            val radians = Math.toRadians(heading.toDouble())
-            x = from.x - sin(radians) * speed
-            z = from.z + cos(radians) * speed
-            y = settle(world, x, from.y, z)
+        // Steering scales with speed like a car: no turning on the spot, mirrored in reverse.
+        if (steer != 0 && speed != 0.0) {
+            val turn = steer * performance.turnRate * speed / performance.maxSpeed
+            heading = Location.normalizeYaw(heading + turn.toFloat())
         }
-        if (y == null) {
-            // Standing still, or stopped by something the move or the turn would run into.
-            speed = 0.0
-            heading = previousHeading
-            x = from.x
-            z = from.z
-            y = settle(world, x, from.y, z) ?: from.y
+
+        var x = from.x
+        var y = from.y
+        var z = from.z
+        if (speed != 0.0) {
+            // A fast vehicle moves in several short steps, so that it cannot jump over a wall thinner than its stride.
+            val steps = ceil(abs(speed) / MAX_STRIDE).toInt()
+            val radians = Math.toRadians(heading.toDouble())
+            val strideX = -sin(radians) * speed / steps
+            val strideZ = cos(radians) * speed / steps
+            for (step in 1..steps) {
+                val ground = probe(world, x + strideX, y, z + strideZ, 0.0)
+                if (ground == null) {
+                    speed = 0.0
+                    // A turn that could not be made without moving is not made at all.
+                    if (step == 1) heading = previousHeading
+                    break
+                }
+                x += strideX
+                z += strideZ
+                if (!ground.isNaN()) y = ground
+            }
+        }
+        // Where it has got to, the vehicle rests on the ground or goes on falling.
+        val drop = fallSpeed + GRAVITY
+        val ground = probe(world, x, y, z, drop)
+        if (ground != null && ground.isNaN()) {
+            fallSpeed = drop
+            y = max(y - drop, world.minHeight.toDouble())
+        } else {
+            fallSpeed = 0.0
+            if (ground != null) y = ground
         }
 
         val to = Location(world, x, y, z)
@@ -172,18 +186,32 @@ class Vehicle private constructor(
 
     private fun axis(positive: Boolean, negative: Boolean): Int = (if (positive) 1 else 0) - (if (negative) 1 else 0)
 
+    /** The speed after one tick of [throttle], which is -1, 0 or 1, or of braking. */
+    private fun accelerate(throttle: Int, brake: Boolean): Double {
+        val slowed = if (speed > 0) max(speed - performance.braking, 0.0) else min(speed + performance.braking, 0.0)
+        return when {
+            brake -> slowed
+            // Steering against the way the vehicle is going brakes it first.
+            throttle > 0 -> if (speed < 0) slowed else min(speed + performance.acceleration, performance.maxSpeed)
+            throttle < 0 ->
+                if (speed > 0) slowed else max(speed - performance.acceleration, -performance.maxSpeed * REVERSE_RATIO)
+            abs(speed) < STOP_SPEED -> 0.0
+            else -> speed * FRICTION
+        }
+    }
+
     /**
-     * Height the bottom of the body ends up at when its center moves to [x], [z] from height [base], facing
-     * the way it now does: up a step, down by this tick's fall, or resting on the highest ground under its footprint.
-     * Null when part of the footprint would end up inside something taller than a step.
+     * The ground the body would stand on with its center at [x], [z], coming from height [base] and facing
+     * the way it now does: the highest there is under its footprint, from a step up to [reach] below [base].
+     * NaN when there is none in that range, and null when part of the footprint would be inside something
+     * taller than a step.
      */
-    private fun settle(world: World, x: Double, base: Double, z: Double): Double? {
+    private fun probe(world: World, x: Double, base: Double, z: Double, reach: Double): Double? {
         val radians = Math.toRadians((heading - design.front).toDouble())
         val cos = cos(radians)
         val sin = sin(radians)
-        val drop = fallSpeed + GRAVITY
         val top = base + STEP_HEIGHT + PROBE_MARGIN
-        var ground = Double.NEGATIVE_INFINITY
+        var ground = Double.NaN
         for (probe in probes) {
             val probeX = x + probe.x * cos - probe.z * sin
             val probeZ = z + probe.x * sin + probe.z * cos
@@ -191,20 +219,15 @@ class Vehicle private constructor(
             val hit = world.rayTraceBlocks(
                 Location(world, probeX, top, probeZ),
                 DOWN,
-                STEP_HEIGHT + PROBE_MARGIN + drop,
+                STEP_HEIGHT + PROBE_MARGIN * 2 + reach,
                 FluidCollisionMode.NEVER,
                 true,
             ) ?: continue
             // A probe that starts inside a block reports a hit at its own height, which lands above the step limit.
             val height = hit.hitPosition.y
             if (height > base + STEP_HEIGHT) return null
-            ground = max(ground, height)
+            if (ground.isNaN() || height > ground) ground = height
         }
-        if (ground == Double.NEGATIVE_INFINITY) {
-            fallSpeed = drop
-            return max(base - drop, world.minHeight.toDouble())
-        }
-        fallSpeed = 0.0
         return ground
     }
 
@@ -222,16 +245,18 @@ class Vehicle private constructor(
     }
 
     companion object {
-        // Blocks per tick, and blocks per tick squared.
-        private const val MAX_SPEED = 0.4
-        private const val MAX_REVERSE_SPEED = 0.15
-        private const val ACCELERATION = 0.02
+        // Top speed in reverse, as a share of the top speed forward.
+        private const val REVERSE_RATIO = 0.375
+
+        // Share of its speed a vehicle keeps each tick while nobody touches the controls.
         private const val FRICTION = 0.9
+
+        // Blocks per tick, and blocks per tick squared.
         private const val STOP_SPEED = 0.005
         private const val GRAVITY = 0.08
 
-        // Degrees per tick at full speed.
-        private const val TURN_RATE = 5.0
+        // The farthest a vehicle moves between two looks at what is in its way, in blocks.
+        private const val MAX_STRIDE = 0.4
 
         private const val STEP_HEIGHT = 1.0
         private const val PROBE_MARGIN = 0.01
@@ -253,8 +278,8 @@ class Vehicle private constructor(
 
         private val DOWN = Vector(0, -1, 0)
 
-        /** Spawns [design] at [scale] standing on [ground] with its front pointing at [heading]. */
-        fun spawn(design: BodyDesign, scale: Float, ground: Location, heading: Float): Vehicle {
+        /** Spawns [design] at [scale] standing on [ground] with its front pointing at [heading], to drive as [performance] says. */
+        fun spawn(design: BodyDesign, scale: Float, performance: Performance, ground: Location, heading: Float): Vehicle {
             val base = ground.clone().apply {
                 yaw = 0f
                 pitch = 0f
@@ -285,7 +310,7 @@ class Vehicle private constructor(
                 }
                 Seat(seat, carrier)
             }
-            return Vehicle(design, scale, root, pieces, hitbox, seats, heading)
+            return Vehicle(design, scale, root, pieces, hitbox, seats, performance, heading)
         }
     }
 }

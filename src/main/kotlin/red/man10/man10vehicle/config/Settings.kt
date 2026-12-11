@@ -3,6 +3,7 @@ package red.man10.man10vehicle.config
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
+import red.man10.man10vehicle.vehicle.Performance
 
 data class MysqlSettings(
     val host: String,
@@ -41,12 +42,23 @@ data class Settings(
                     height = config.getInt("$path.height"),
                     displayWidth = config.getDouble("$path.display_width"),
                     seats = config.getInt("$path.seats"),
+                    performance = Performance(
+                        maxSpeed = config.getDouble("$path.performance.max_speed"),
+                        acceleration = config.getDouble("$path.performance.acceleration"),
+                        turnRate = config.getDouble("$path.performance.turn_rate"),
+                        braking = config.getDouble("$path.performance.braking"),
+                    ),
                 )
                 require(spec.width in 1..MAX_SIZE && spec.length in 1..MAX_SIZE && spec.height in 1..MAX_SIZE) {
                     "$path: width, length and height must be between 1 and $MAX_SIZE"
                 }
                 require(spec.displayWidth > 0.0) { "$path.display_width must be more than 0, got ${spec.displayWidth}" }
                 require(spec.seats >= 1) { "$path.seats must be 1 or more, got ${spec.seats}" }
+                val performance = spec.performance
+                require(
+                    performance.maxSpeed > 0.0 && performance.acceleration > 0.0 &&
+                        performance.turnRate > 0.0 && performance.braking > 0.0,
+                ) { "$path.performance: max_speed, acceleration, turn_rate and braking must all be more than 0" }
                 spec
             }
             val mysql = MysqlSettings(

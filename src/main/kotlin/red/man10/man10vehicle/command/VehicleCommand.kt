@@ -200,7 +200,7 @@ class VehicleCommand(
             )
             return
         }
-        vehicles.testDrive(player, design, settings.body(type).scale)
+        vehicles.testDrive(player, design, settings.body(type))
         player.sendMessage(
             Component.text(
                 "${type.displayName}の試乗車を出しました。(${describe(design, settings.body(type))}) " +
