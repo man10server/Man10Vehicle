@@ -142,9 +142,20 @@ class Vehicle private constructor(
                 val ground = probe(world, x + strideX, y, z + strideZ, 0.0)
                 if (ground == null) {
                     impact = abs(speed) / performance.maxSpeed
+                    // Closes in on what is in the way, so that the next push on the throttle does not hit it again.
+                    var part = 0.5
+                    while (abs(speed) / steps * part >= CONTACT_GAP) {
+                        val closer = probe(world, x + strideX * part, y, z + strideZ * part, 0.0)
+                        if (closer != null) {
+                            x += strideX * part
+                            z += strideZ * part
+                            if (!closer.isNaN()) y = closer
+                        }
+                        part /= 2
+                    }
                     speed = 0.0
                     // A turn that could not be made without moving is not made at all.
-                    if (step == 1) heading = previousHeading
+                    if (x == from.x && z == from.z) heading = previousHeading
                     break
                 }
                 x += strideX
@@ -270,6 +281,9 @@ class Vehicle private constructor(
 
         // The farthest a vehicle moves between two looks at what is in its way, in blocks.
         private const val MAX_STRIDE = 0.4
+
+        // How close a vehicle that is stopped by something gets to it before it gives up, in blocks.
+        private const val CONTACT_GAP = 0.03
 
         private const val STEP_HEIGHT = 1.0
         private const val PROBE_MARGIN = 0.01
