@@ -14,8 +14,9 @@ enum class BodyType(val displayName: String) {
 /**
  * Limits and display size of one body class. [width], [length] and [height] are the largest build
  * allowed, in blocks; [displayWidth] is how wide a build of full width appears in the world, in blocks.
+ * [seats] is how many players the body carries, the driver included.
  */
-data class BodySpec(val width: Int, val length: Int, val height: Int, val displayWidth: Double) {
+data class BodySpec(val width: Int, val length: Int, val height: Int, val displayWidth: Double, val seats: Int) {
 
     /** Size of one block of the build once displayed. */
     val scale: Float get() = (displayWidth / width).toFloat()

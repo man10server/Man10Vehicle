@@ -5,6 +5,8 @@ import org.bukkit.entity.BlockDisplay
 import org.bukkit.util.Transformation
 import org.joml.Quaternionf
 import org.joml.Vector3f
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Turns a [BodyDesign] into block displays, one per piece. */
 object BodySpawner {
@@ -37,5 +39,18 @@ object BodySpawner {
                 display.isPersistent = false
             }
         }
+    }
+
+    /** Where [seat] is in the world when [design] stands on [ground] with its front pointing at [heading]. */
+    fun seatLocation(design: BodyDesign, seat: BodyDesign.Seat, scale: Float, ground: Location, heading: Float): Location {
+        val x = (seat.x - design.sizeX / 2f) * scale
+        val z = (seat.z - design.sizeZ / 2f) * scale
+        val radians = Math.toRadians((heading - design.front).toDouble())
+        return Location(
+            ground.world,
+            ground.x + x * cos(radians) - z * sin(radians),
+            ground.y + seat.y * scale,
+            ground.z + x * sin(radians) + z * cos(radians),
+        )
     }
 }
