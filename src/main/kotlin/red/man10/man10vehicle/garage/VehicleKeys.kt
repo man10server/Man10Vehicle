@@ -5,6 +5,7 @@ import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
+import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
@@ -51,6 +52,9 @@ class VehicleKeys(plugin: Plugin) {
             null
         }
     }
+
+    /** Whether [player] carries the key [key] anywhere on them. */
+    fun holds(player: Player, key: KeyData): Boolean = player.inventory.contents.any { read(it) == key }
 
     // Item names and lore are italic unless told otherwise.
     private fun plain(text: String, color: NamedTextColor): Component =

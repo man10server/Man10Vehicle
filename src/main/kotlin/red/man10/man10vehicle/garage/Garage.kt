@@ -4,22 +4,42 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.block.BlockFace
 import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.block.Action
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.body.BodyDesign
+import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.selection.Region
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.VehicleManager
 import java.time.LocalDateTime
 import java.util.UUID
 import java.util.logging.Level
 
-/** Registered vehicles: turning a build into one, and handing out the key that stands for it. */
+/**
+ * Registered vehicles: turning a build into one, handing out the key that stands for it,
+ * and bringing the vehicle out and putting it away when that key is used.
+ */
 class Garage(
     private val plugin: Plugin,
     private val repository: VehicleRepository,
     private val keys: VehicleKeys,
-) {
+    private val vehicles: VehicleManager,
+    private val settings: Settings,
+) : Listener {
+
+    // Vehicles being looked up, so that a second click does not bring out a second one.
+    private val loading = HashSet<UUID>()
+
+    // Server tick of each player's last use of a key.
+    private val lastUse = HashMap<UUID, Int>()
 
     /**
      * Registers [design], built in [region], as a vehicle called [name] and gives [player] its key.
@@ -52,6 +72,81 @@ class Garage(
                 ),
             )
             onRegistered()
+        }
+    }
+
+    @EventHandler
+    fun onUse(event: PlayerInteractEvent) {
+        if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
+        val key = keys.read(event.item) ?: return
+        // A key is a tripwire hook, which the click would otherwise place.
+        event.isCancelled = true
+        if (event.hand != EquipmentSlot.HAND) return
+        val player = event.player
+        // One click on a block can arrive twice, as a click on the block and as a click in the air.
+        val now = plugin.server.currentTick
+        val last = lastUse.put(player.uniqueId, now)
+        if (last != null && now - last < USE_COOLDOWN_TICKS) return
+
+        val out = vehicles.keyOf(key.vehicleId)
+        if (out != null) {
+            if (out != key) {
+                player.sendMessage(Component.text("この鍵は無効になっています。", NamedTextColor.RED))
+            } else {
+                vehicles.putAway(key.vehicleId)
+                player.sendMessage(Component.text("車をしまいました。", NamedTextColor.GREEN))
+            }
+            return
+        }
+        val clicked = event.interactionPoint.takeIf { event.blockFace == BlockFace.UP }
+        bringOut(player, key, clicked)
+    }
+
+    @EventHandler
+    fun onQuit(event: PlayerQuitEvent) {
+        lastUse.remove(event.player.uniqueId)
+    }
+
+    /** Brings out the vehicle [key] opens: onto [clicked], or where [player] stands when they clicked no ground. */
+    private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
+        if (!loading.add(key.vehicleId)) return
+        inBackground({ repository.find(key.vehicleId) }) { result ->
+            loading.remove(key.vehicleId)
+            if (!player.isOnline) return@inBackground
+            val record = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", e)
+                player.sendMessage(Component.text("データベースに接続できないため、車を出せません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            if (record == null) {
+                player.sendMessage(Component.text("この鍵の車は登録されていません。", NamedTextColor.RED))
+                return@inBackground
+            }
+            if (record.keyVersion != key.version) {
+                player.sendMessage(Component.text("この鍵は無効になっています。", NamedTextColor.RED))
+                return@inBackground
+            }
+            val design = try {
+                BodyDesign.load(record.type, record.design)
+            } catch (e: IllegalArgumentException) {
+                plugin.logger.log(Level.SEVERE, "vehicle ${record.id} has an unreadable design", e)
+                player.sendMessage(Component.text("車のデータを読み込めませんでした。", NamedTextColor.RED))
+                return@inBackground
+            }
+            vehicles.bringOut(
+                key,
+                design,
+                settings.body(record.type).scale,
+                clicked ?: player.location,
+                player.location.yaw,
+                settings.idleSeconds,
+            )
+            player.sendMessage(
+                Component.text(
+                    "「${record.name}」を出しました。車体を右クリックで乗れます。もう一度鍵を使うとしまえます。",
+                    NamedTextColor.GREEN,
+                ),
+            )
         }
     }
 
@@ -89,5 +184,9 @@ class Garage(
                 scheduler.runTask(plugin, Runnable { then(result) })
             },
         )
+    }
+
+    private companion object {
+        const val USE_COOLDOWN_TICKS = 5
     }
 }

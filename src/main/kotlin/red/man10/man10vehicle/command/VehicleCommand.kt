@@ -163,7 +163,7 @@ class VehicleCommand(
             Component.text(
                 "${type.displayName}の試乗車を出しました。(${describe(design, settings.body(type))}) " +
                     "${VehicleManager.DRIVING_HELP}車体を右クリックで乗れます。" +
-                    "誰も乗っていない状態が ${VehicleManager.IDLE_SECONDS} 秒続くと消えます。",
+                    "誰も乗っていない状態が ${VehicleManager.TEST_DRIVE_IDLE_SECONDS} 秒続くと消えます。",
                 NamedTextColor.GREEN,
             ),
         )

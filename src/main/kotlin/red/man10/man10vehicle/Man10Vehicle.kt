@@ -35,13 +35,15 @@ class Man10Vehicle : JavaPlugin() {
 
         val selections = SelectionManager(this)
         val seats = SeatManager(this, settings.maxSeats)
-        val vehicles = VehicleManager(this, settings.shrinkRiders).also { vehicles = it }
+        val keys = VehicleKeys(this)
+        val vehicles = VehicleManager(this, keys, settings.shrinkRiders).also { vehicles = it }
+        val garage = Garage(this, VehicleRepository(database), keys, vehicles, settings)
         server.pluginManager.registerEvents(selections, this)
         server.pluginManager.registerEvents(seats, this)
         server.pluginManager.registerEvents(previews, this)
         server.pluginManager.registerEvents(vehicles, this)
+        server.pluginManager.registerEvents(garage, this)
 
-        val garage = Garage(this, VehicleRepository(database), VehicleKeys(this))
         val command = VehicleCommand(selections, seats, previews, vehicles, garage, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(command.build(), VehicleCommand.DESCRIPTION)

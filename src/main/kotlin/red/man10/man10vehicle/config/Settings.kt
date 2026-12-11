@@ -18,6 +18,8 @@ data class MysqlSettings(
 
 data class Settings(
     val mysql: MysqlSettings,
+    /** How long a registered vehicle stays out with nobody riding it, in seconds. */
+    val idleSeconds: Int,
     /** Whether players shrink to the scale of the body while they ride it. */
     val shrinkRiders: Boolean,
     private val bodies: Map<BodyType, BodySpec>,
@@ -54,7 +56,9 @@ data class Settings(
                 user = config.getString("mysql.user") ?: "root",
                 password = config.getString("mysql.password") ?: "",
             )
-            return Settings(mysql, config.getBoolean("shrink_riders"), bodies)
+            val idleSeconds = config.getInt("idle_seconds")
+            require(idleSeconds >= 1) { "idle_seconds must be 1 or more, got $idleSeconds" }
+            return Settings(mysql, idleSeconds, config.getBoolean("shrink_riders"), bodies)
         }
 
         // Far beyond any sensible vehicle; only keeps a typo from turning a capture into a huge scan.
