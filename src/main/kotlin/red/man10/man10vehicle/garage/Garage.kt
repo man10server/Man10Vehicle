@@ -23,6 +23,7 @@ import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.upgrade.Cost
 import red.man10.man10vehicle.upgrade.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
+import red.man10.man10vehicle.vehicle.Condition
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.time.LocalDateTime
 import java.util.UUID
@@ -44,11 +45,21 @@ class Garage(
     // Vehicles being looked up, so that a second click does not bring out a second one.
     private val loading = HashSet<UUID>()
 
-    // Vehicles an upgrade is being bought for, so that one price cannot buy two levels.
+    // Vehicles an upgrade or a repair is being bought for, so that one price cannot buy two.
     private val upgrading = HashSet<UUID>()
 
     // Server tick of each player's last use of a key.
     private val lastUse = HashMap<UUID, Int>()
+
+    init {
+        vehicles.onDamaged = { id, damage ->
+            inBackground({ repository.setDamage(id, damage) }) { result ->
+                result.exceptionOrNull()?.let { e ->
+                    plugin.logger.log(Level.SEVERE, "could not store the damage to vehicle $id", e)
+                }
+            }
+        }
+    }
 
     /**
      * Registers [design], built in [region], as a vehicle called [name] and gives [player] its key.
@@ -187,6 +198,7 @@ class Garage(
                 design,
                 settings.body(record.type).scale,
                 settings.performance(record.type, record.tuning),
+                Condition(settings.body(record.type).durability, record.damage, settings.toughness(record.tuning)),
                 clicked ?: player.location,
                 player.location.yaw,
                 settings.idleSeconds,
@@ -207,6 +219,24 @@ class Garage(
             if (record == null) return@lookUp
             player.sendMessage(
                 Component.text("「${record.name}」(${record.type.displayName}車 / ${record.plate})", NamedTextColor.GOLD),
+            )
+            val durability = settings.body(record.type).durability
+            val health = Component.text(
+                "- 耐久力 ${(durability - record.damage).coerceAtLeast(0)}/$durability",
+                NamedTextColor.WHITE,
+            )
+            player.sendMessage(
+                if (record.damage == 0) {
+                    health
+                } else {
+                    health.append(Component.text("  修理: ", NamedTextColor.GRAY))
+                        .append(payments.describe(settings.repairCost).color(NamedTextColor.GRAY))
+                        .append(Component.text(" "))
+                        .append(
+                            Component.text("[修理する]", NamedTextColor.AQUA)
+                                .clickEvent(ClickEvent.runCommand("/vehicle repair")),
+                        )
+                },
             )
             for (upgrade in Upgrade.entries) {
                 val spec = settings.upgrade(upgrade)
@@ -243,7 +273,8 @@ class Garage(
             inBackground({ repository.raise(record.id, upgrade, level) }) { result ->
                 upgrading.remove(record.id)
                 if (result.getOrDefault(false)) {
-                    vehicles.retune(record.id, settings.performance(record.type, record.tuning.with(upgrade, level + 1)))
+                    val tuning = record.tuning.with(upgrade, level + 1)
+                    vehicles.retune(record.id, settings.performance(record.type, tuning), settings.toughness(tuning))
                     player.sendMessage(
                         Component.text(
                             "「${record.name}」の${upgrade.displayName}を Lv${level + 1} にしました。",
@@ -256,6 +287,37 @@ class Garage(
                     }
                     payments.refund(player, cost)
                     player.sendMessage(Component.text("強化を保存できなかったため、費用はお返ししました。", NamedTextColor.RED))
+                }
+            }
+        }
+    }
+
+    /** Undoes all the damage to the vehicle whose key [player] holds, for what a repair costs. */
+    fun repair(player: Player) {
+        val key = heldKey(player) ?: return
+        if (!upgrading.add(key.vehicleId)) return
+        lookUp(player, key) { record ->
+            val cost = settings.repairCost
+            val refusal = when {
+                record == null -> null
+                record.damage == 0 -> Component.text("この車は傷んでいません。", NamedTextColor.YELLOW)
+                else -> payments.refusal(player, cost)?.append(Component.text(" 必要: ", NamedTextColor.GRAY))
+                    ?.append(payments.describe(cost).color(NamedTextColor.GRAY))
+            }
+            refusal?.let(player::sendMessage)
+            if (record == null || refusal != null || !payments.charge(player, cost)) {
+                upgrading.remove(key.vehicleId)
+                return@lookUp
+            }
+            inBackground({ repository.setDamage(record.id, 0) }) { result ->
+                upgrading.remove(record.id)
+                if (result.isSuccess) {
+                    vehicles.repair(record.id)
+                    player.sendMessage(Component.text("「${record.name}」を修理しました。", NamedTextColor.GREEN))
+                } else {
+                    plugin.logger.log(Level.SEVERE, "could not repair vehicle ${record.id}", result.exceptionOrNull())
+                    payments.refund(player, cost)
+                    player.sendMessage(Component.text("修理を保存できなかったため、費用はお返ししました。", NamedTextColor.RED))
                 }
             }
         }

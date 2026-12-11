@@ -58,7 +58,13 @@ class Vehicle private constructor(
 
     private val probes = footprint()
 
+    /** A broken vehicle does not answer to the throttle. It still steers, brakes and rolls to a stop. */
+    var broken = false
+
     val isValid: Boolean get() = root.isValid
+
+    /** Where the center of the bottom of the body is. */
+    val location: Location get() = root.location
 
     val hasRiders: Boolean get() = seats.any { it.rider != null }
 
@@ -100,13 +106,16 @@ class Vehicle private constructor(
         return if (feet.isPassable && feet.getRelative(BlockFace.UP).isPassable) exit else null
     }
 
-    /** Moves the vehicle by one tick of what its driver asks for. Without a driver it rolls to a stop. */
-    fun tick() {
-        if (!root.isValid) return
+    /**
+     * Moves the vehicle by one tick of what its driver asks for. Without a driver it rolls to a stop.
+     * Returns how hard it ran into something on the way, as a share of its top speed, or 0 when it did not.
+     */
+    fun tick(): Double {
+        if (!root.isValid) return 0.0
         val driver = seats.first().rider
-        if (driver == null && speed == 0.0 && fallSpeed == 0.0) return
+        if (driver == null && speed == 0.0 && fallSpeed == 0.0) return 0.0
         val input = driver?.currentInput
-        val throttle = if (input == null) 0 else axis(input.isForward, input.isBackward)
+        val throttle = if (input == null || broken) 0 else axis(input.isForward, input.isBackward)
         val steer = if (input == null) 0 else axis(input.isRight, input.isLeft)
         speed = accelerate(throttle, brake = input?.isJump == true)
 
@@ -122,6 +131,7 @@ class Vehicle private constructor(
         var x = from.x
         var y = from.y
         var z = from.z
+        var impact = 0.0
         if (speed != 0.0) {
             // A fast vehicle moves in several short steps, so that it cannot jump over a wall thinner than its stride.
             val steps = ceil(abs(speed) / MAX_STRIDE).toInt()
@@ -131,6 +141,7 @@ class Vehicle private constructor(
             for (step in 1..steps) {
                 val ground = probe(world, x + strideX, y, z + strideZ, 0.0)
                 if (ground == null) {
+                    impact = abs(speed) / performance.maxSpeed
                     speed = 0.0
                     // A turn that could not be made without moving is not made at all.
                     if (step == 1) heading = previousHeading
@@ -175,6 +186,7 @@ class Vehicle private constructor(
                 seat.carrier.teleport(at, TeleportFlag.EntityState.RETAIN_PASSENGERS)
             }
         }
+        return impact
     }
 
     /** Removes the vehicle from the world. Anyone riding it is left where their seat was. */

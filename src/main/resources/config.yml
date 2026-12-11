@@ -44,6 +44,22 @@ upgrades:
       - { money: 10000 }
       - { money: 30000 }
       - { money: 100000 }
+  # For toughness the effect is the chance, from 0 to 1, that a crash does the body no damage.
+  toughness:
+    effects: [0.0, 0.25, 0.5, 0.75]
+    costs:
+      - { money: 10000 }
+      - { money: 30000 }
+      - { money: 100000 }
+
+# A vehicle that runs into something at this share of its top speed or more takes one point of damage.
+# One that has taken as many as its class's durability stops driving until it is repaired.
+crash:
+  damage_speed: 0.9
+
+# What /vehicle repair costs. It undoes all the damage at once. Written like the prices of upgrades.
+repair:
+  cost: { money: 5000 }
 
 # Body classes.
 #   width / length / height: the largest build allowed, in blocks. Length runs along the front of the vehicle.
@@ -54,6 +70,7 @@ upgrades:
 #     acceleration: speed gained per tick while the driver holds forward.
 #     turn_rate: degrees turned per tick at top speed.
 #     braking: speed lost per tick while the driver brakes.
+#   durability: how many damaging crashes the body takes before it stops driving.
 # The most blocks a body may show is (width x length x height) x (display_width / width), rounded down.
 bodies:
   small:
@@ -67,6 +84,7 @@ bodies:
       acceleration: 0.02
       turn_rate: 5.0
       braking: 0.04
+    durability: 10
   medium:
     width: 5
     length: 7
@@ -78,6 +96,7 @@ bodies:
       acceleration: 0.03
       turn_rate: 7.5
       braking: 0.06
+    durability: 15
   large:
     width: 7
     length: 9
@@ -89,3 +108,4 @@ bodies:
       acceleration: 0.04
       turn_rate: 10.0
       braking: 0.08
+    durability: 20

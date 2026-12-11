@@ -71,7 +71,8 @@ class Database(private val logger: Logger) {
         /**
          * number is 0 to 9999 and what players tell a creator's vehicles apart by. design is the body
          * as BodyDesign.toBytes makes it. A key opens the vehicle only while its version matches.
-         * The _level columns are named after Upgrade.key.
+         * The _level columns are named after Upgrade.key. damage counts the crashes the body has taken
+         * since it was last repaired.
          */
         const val CREATE_VEHICLE_TABLE = """
             CREATE TABLE IF NOT EXISTS vehicle (
@@ -85,6 +86,8 @@ class Database(private val logger: Logger) {
                 acceleration_level TINYINT NOT NULL DEFAULT 0,
                 handling_level     TINYINT NOT NULL DEFAULT 0,
                 braking_level      TINYINT NOT NULL DEFAULT 0,
+                toughness_level    TINYINT NOT NULL DEFAULT 0,
+                damage      INT         NOT NULL DEFAULT 0,
                 created_by  CHAR(36)    NOT NULL,
                 created_at  DATETIME    NOT NULL,
                 UNIQUE KEY uq_creator_number (created_by, number)
