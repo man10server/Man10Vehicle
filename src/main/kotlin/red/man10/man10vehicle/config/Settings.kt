@@ -3,6 +3,10 @@ package red.man10.man10vehicle.config
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
+import red.man10.man10vehicle.upgrade.Cost
+import red.man10.man10vehicle.upgrade.Tuning
+import red.man10.man10vehicle.upgrade.Upgrade
+import red.man10.man10vehicle.upgrade.UpgradeSpec
 import red.man10.man10vehicle.vehicle.Performance
 
 data class MysqlSettings(
@@ -24,9 +28,24 @@ data class Settings(
     /** Whether players shrink to the scale of the body while they ride it. */
     val shrinkRiders: Boolean,
     private val bodies: Map<BodyType, BodySpec>,
+    private val upgrades: Map<Upgrade, UpgradeSpec>,
 ) {
 
     fun body(type: BodyType): BodySpec = bodies.getValue(type)
+
+    fun upgrade(upgrade: Upgrade): UpgradeSpec = upgrades.getValue(upgrade)
+
+    /** How a body of class [type] drives once [tuning] has been done to it. */
+    fun performance(type: BodyType, tuning: Tuning): Performance {
+        fun effect(upgrade: Upgrade) = upgrade(upgrade).effect(tuning.level(upgrade))
+        val stock = body(type).performance
+        return Performance(
+            maxSpeed = stock.maxSpeed * effect(Upgrade.SPEED),
+            acceleration = stock.acceleration * effect(Upgrade.ACCELERATION),
+            turnRate = stock.turnRate * effect(Upgrade.HANDLING),
+            braking = stock.braking * effect(Upgrade.BRAKING),
+        )
+    }
 
     /** Seats of the roomiest body class. */
     val maxSeats: Int get() = bodies.values.maxOf { it.seats }
@@ -70,7 +89,21 @@ data class Settings(
             )
             val idleSeconds = config.getInt("idle_seconds")
             require(idleSeconds >= 1) { "idle_seconds must be 1 or more, got $idleSeconds" }
-            return Settings(mysql, idleSeconds, config.getBoolean("shrink_riders"), bodies)
+            val upgrades = Upgrade.entries.associateWith { upgrade ->
+                val path = "upgrades.${upgrade.key}"
+                val effects = config.getDoubleList("$path.effects")
+                require(effects.isNotEmpty() && effects.all { it > 0.0 }) {
+                    "$path.effects must list a value above 0 for every level, starting with level 0"
+                }
+                val costs = config.getMapList("$path.costs").mapIndexed { index, map ->
+                    Cost.parse(map, "$path.costs[$index]")
+                }
+                require(costs.size == effects.size - 1) {
+                    "$path.costs must list a price for each of the ${effects.size - 1} levels above 0, got ${costs.size}"
+                }
+                UpgradeSpec(effects, costs)
+            }
+            return Settings(mysql, idleSeconds, config.getBoolean("shrink_riders"), bodies, upgrades)
         }
 
         // Far beyond any sensible vehicle; only keeps a typo from turning a capture into a huge scan.

@@ -72,13 +72,26 @@ class VehicleManager(
     fun keyOf(id: UUID): KeyData? = registered[id]?.key
 
     /**
-     * Brings the registered vehicle that [key] opens out onto [ground], its front pointing at [heading].
-     * Only holders of [key] may drive it, and it is put away once nobody has ridden it for [idleSeconds].
+     * Brings the registered vehicle that [key] opens out onto [ground], its front pointing at [heading],
+     * to drive as [performance] says. Only holders of [key] may drive it, and it is put away once nobody
+     * has ridden it for [idleSeconds].
      */
-    fun bringOut(key: KeyData, design: BodyDesign, spec: BodySpec, ground: Location, heading: Float, idleSeconds: Int) {
+    fun bringOut(
+        key: KeyData,
+        design: BodyDesign,
+        scale: Float,
+        performance: Performance,
+        ground: Location,
+        heading: Float,
+        idleSeconds: Int,
+    ) {
         registered.remove(key.vehicleId)?.let(::remove)
-        val vehicle = Vehicle.spawn(design, spec.scale, spec.performance, ground, heading)
-        registered[key.vehicleId] = add(vehicle, key, idleSeconds)
+        registered[key.vehicleId] = add(Vehicle.spawn(design, scale, performance, ground, heading), key, idleSeconds)
+    }
+
+    /** Makes the registered vehicle [id] drive as [performance] says from now on, if it is out. */
+    fun retune(id: UUID, performance: Performance) {
+        registered[id]?.vehicle?.performance = performance
     }
 
     /** Puts the registered vehicle [id] away. False when it was not out. */

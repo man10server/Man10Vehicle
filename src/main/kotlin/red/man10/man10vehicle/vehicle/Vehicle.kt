@@ -34,7 +34,8 @@ class Vehicle private constructor(
     private val pieces: List<Display>,
     val hitbox: Interaction,
     val seats: List<Seat>,
-    private val performance: Performance,
+    /** How the vehicle drives. It may change while the vehicle is out, as when it is upgraded. */
+    var performance: Performance,
     heading: Float,
 ) {
     /** One seat of the vehicle. The first seat of a vehicle is the driver's. */

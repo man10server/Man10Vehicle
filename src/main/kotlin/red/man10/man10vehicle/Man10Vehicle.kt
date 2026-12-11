@@ -11,6 +11,7 @@ import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.Database
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.upgrade.Payments
 import red.man10.man10vehicle.vehicle.VehicleManager
 
 class Man10Vehicle : JavaPlugin() {
@@ -37,7 +38,7 @@ class Man10Vehicle : JavaPlugin() {
         val seats = SeatManager(this, settings.maxSeats)
         val keys = VehicleKeys(this)
         val vehicles = VehicleManager(this, keys, settings.shrinkRiders).also { vehicles = it }
-        val garage = Garage(this, VehicleRepository(database), keys, vehicles, settings)
+        val garage = Garage(this, VehicleRepository(database), keys, vehicles, Payments(this), settings)
         server.pluginManager.registerEvents(selections, this)
         server.pluginManager.registerEvents(seats, this)
         server.pluginManager.registerEvents(previews, this)

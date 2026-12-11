@@ -1,6 +1,8 @@
 package red.man10.man10vehicle.storage
 
 import red.man10.man10vehicle.body.BodyType
+import red.man10.man10vehicle.upgrade.Tuning
+import red.man10.man10vehicle.upgrade.Upgrade
 import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
@@ -19,6 +21,7 @@ class VehicleRecord(
     /** Keys issued for the vehicle carry this count, and only those that still match it work. */
     val keyVersion: Int,
     val createdBy: UUID,
+    val tuning: Tuning,
 ) {
     /** [number] the way players see it, always four digits. */
     val plate: String get() = formatPlate(number)
@@ -50,7 +53,7 @@ class VehicleRepository(private val db: Database) {
             val taken = numbersOf(connection, createdBy)
             val free = (0 until NUMBERS).filter { it !in taken }
             if (free.isEmpty()) throw SQLException("$createdBy has a vehicle with every number already")
-            val record = VehicleRecord(id, free.random(), name, type, design, FIRST_KEY_VERSION, createdBy)
+            val record = VehicleRecord(id, free.random(), name, type, design, FIRST_KEY_VERSION, createdBy, Tuning.STOCK)
             try {
                 connection.prepareStatement(INSERT).use { statement ->
                     statement.setString(1, record.id.toString())
@@ -117,6 +120,20 @@ class VehicleRepository(private val db: Database) {
         }
     }
 
+    /**
+     * Raises [upgrade] of vehicle [id] from level [from] to the next. False when the vehicle is not
+     * at that level any more, as when the same upgrade was bought twice at once.
+     */
+    fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean = db.withConnection { connection ->
+        val column = levelColumn(upgrade)
+        connection.prepareStatement("UPDATE vehicle SET $column = ? WHERE id = ? AND $column = ?").use { statement ->
+            statement.setInt(1, from + 1)
+            statement.setString(2, id.toString())
+            statement.setInt(3, from)
+            statement.executeUpdate() == 1
+        }
+    }
+
     private fun numbersOf(connection: Connection, creator: UUID): Set<Int> =
         connection.prepareStatement("SELECT number FROM vehicle WHERE created_by = ?").use { statement ->
             statement.setString(1, creator.toString())
@@ -135,7 +152,10 @@ class VehicleRepository(private val db: Database) {
         design = getBytes("design"),
         keyVersion = getInt("key_version"),
         createdBy = UUID.fromString(getString("created_by")),
+        tuning = Tuning(Upgrade.entries.associateWith { getInt(levelColumn(it)) }),
     )
+
+    private fun levelColumn(upgrade: Upgrade): String = "${upgrade.key}_level"
 
     companion object {
         /** Vehicle numbers run from 0 to one less than this. */
@@ -149,7 +169,7 @@ class VehicleRepository(private val db: Database) {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
 
-        private const val SELECT_RECORD = "SELECT id, number, name, body_type, design, key_version, created_by FROM vehicle"
+        private const val SELECT_RECORD = "SELECT * FROM vehicle"
 
         private const val BUMP_KEY_VERSION = "UPDATE vehicle SET key_version = key_version + 1 WHERE created_by = ? AND number = ?"
 
