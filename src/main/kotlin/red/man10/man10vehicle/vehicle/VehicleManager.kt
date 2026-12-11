@@ -17,6 +17,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.body.BodyDesign
+import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.VehicleKeys
 import java.util.UUID
@@ -59,9 +60,10 @@ class VehicleManager(
      * Puts a temporary vehicle built from [design] where [player] stands, with them in the driver's seat.
      * It replaces their previous one, and goes away once nobody has been riding it for a while.
      */
-    fun testDrive(player: Player, design: BodyDesign, scale: Float) {
+    fun testDrive(player: Player, design: BodyDesign, spec: BodySpec) {
         testDrives.remove(player.uniqueId)?.let(::remove)
-        val entry = add(Vehicle.spawn(design, scale, player.location, design.front), null, TEST_DRIVE_IDLE_SECONDS)
+        val vehicle = Vehicle.spawn(design, spec.scale, spec.performance, player.location, design.front)
+        val entry = add(vehicle, null, TEST_DRIVE_IDLE_SECONDS)
         testDrives[player.uniqueId] = entry
         entry.vehicle.boardDriver(player)
     }
@@ -73,9 +75,10 @@ class VehicleManager(
      * Brings the registered vehicle that [key] opens out onto [ground], its front pointing at [heading].
      * Only holders of [key] may drive it, and it is put away once nobody has ridden it for [idleSeconds].
      */
-    fun bringOut(key: KeyData, design: BodyDesign, scale: Float, ground: Location, heading: Float, idleSeconds: Int) {
+    fun bringOut(key: KeyData, design: BodyDesign, spec: BodySpec, ground: Location, heading: Float, idleSeconds: Int) {
         registered.remove(key.vehicleId)?.let(::remove)
-        registered[key.vehicleId] = add(Vehicle.spawn(design, scale, ground, heading), key, idleSeconds)
+        val vehicle = Vehicle.spawn(design, spec.scale, spec.performance, ground, heading)
+        registered[key.vehicleId] = add(vehicle, key, idleSeconds)
     }
 
     /** Puts the registered vehicle [id] away. False when it was not out. */
@@ -188,6 +191,6 @@ class VehicleManager(
         // How far from the seat the server may put someone who simply got out, in blocks.
         private const val GOT_OUT_RANGE = 3.0
 
-        const val DRIVING_HELP = "W/S で前後、A/D で旋回、スニークで降ります。"
+        const val DRIVING_HELP = "W/S で前後、A/D で旋回、スペースでブレーキ、スニークで降ります。"
     }
 }

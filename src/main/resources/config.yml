@@ -19,6 +19,11 @@ shrink_riders: false
 #   width / length / height: the largest build allowed, in blocks. Length runs along the front of the vehicle.
 #   display_width: how wide a build of full width appears in the world, in blocks. Sets the scale of the body.
 #   seats: how many players the body carries, the driver included.
+#   performance: how a body of the class drives.
+#     max_speed: top speed, in blocks per tick (0.4 is 8 blocks per second).
+#     acceleration: speed gained per tick while the driver holds forward.
+#     turn_rate: degrees turned per tick at top speed.
+#     braking: speed lost per tick while the driver brakes.
 # The most blocks a body may show is (width x length x height) x (display_width / width), rounded down.
 bodies:
   small:
@@ -27,15 +32,30 @@ bodies:
     height: 4
     display_width: 2.0
     seats: 1
+    performance:
+      max_speed: 0.4
+      acceleration: 0.02
+      turn_rate: 5.0
+      braking: 0.04
   medium:
     width: 5
     length: 7
     height: 5
     display_width: 2.5
     seats: 2
+    performance:
+      max_speed: 0.6
+      acceleration: 0.03
+      turn_rate: 7.5
+      braking: 0.06
   large:
     width: 7
     length: 9
     height: 7
     display_width: 3.0
     seats: 4
+    performance:
+      max_speed: 0.8
+      acceleration: 0.04
+      turn_rate: 10.0
+      braking: 0.08
