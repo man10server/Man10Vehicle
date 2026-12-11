@@ -10,11 +10,11 @@ bodies:
     display_width: 2.0
   medium:
     width: 5
-    length: 10
+    length: 7
     height: 5
     display_width: 2.5
   large:
     width: 7
-    length: 12
+    length: 9
     height: 7
     display_width: 3.0
