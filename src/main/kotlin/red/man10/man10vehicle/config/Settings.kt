@@ -39,6 +39,10 @@ data class Settings(
 
     fun upgrade(upgrade: Upgrade): UpgradeSpec = upgrades.getValue(upgrade)
 
+    /** What it costs a body of class [type] to take [upgrade] from [level] to the next. */
+    fun upgradeCost(type: BodyType, upgrade: Upgrade, level: Int): Cost =
+        upgrade(upgrade).costAfter(level) * body(type).priceMultiplier
+
     /** How a body of class [type] drives once [tuning] has been done to it. */
     fun performance(type: BodyType, tuning: Tuning): Performance {
         fun effect(upgrade: Upgrade) = upgrade(upgrade).effect(tuning.level(upgrade))
@@ -75,7 +79,9 @@ data class Settings(
                         braking = config.getDouble("$path.performance.braking"),
                     ),
                     durability = config.getInt("$path.durability"),
+                    priceMultiplier = config.getDouble("$path.price_multiplier"),
                 )
+                require(spec.priceMultiplier > 0.0) { "$path.price_multiplier must be more than 0, got ${spec.priceMultiplier}" }
                 require(spec.durability >= 1) { "$path.durability must be 1 or more, got ${spec.durability}" }
                 require(spec.width in 1..MAX_SIZE && spec.length in 1..MAX_SIZE && spec.height in 1..MAX_SIZE) {
                     "$path: width, length and height must be between 1 and $MAX_SIZE"

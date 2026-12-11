@@ -3,9 +3,13 @@ package red.man10.man10vehicle.upgrade
 import net.kyori.adventure.text.Component
 import org.bukkit.Material
 import org.bukkit.entity.Player
+import kotlin.math.ceil
 
 /** A price: money, an amount of an item, or both. */
 data class Cost(val money: Double, val item: Material?, val amount: Int) {
+
+    /** This price [multiplier] times over, rounded up to whole money and whole items. */
+    operator fun times(multiplier: Double): Cost = Cost(ceil(money * multiplier), item, ceil(amount * multiplier).toInt())
 
     companion object {
         /**
