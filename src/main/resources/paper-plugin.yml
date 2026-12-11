@@ -1,0 +1,5 @@
+name: Man10Vehicle
+version: '${version}'
+main: red.man10.man10vehicle.Man10Vehicle
+api-version: '1.21.8'
+authors: [forest611]
