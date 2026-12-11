@@ -28,7 +28,7 @@ class Man10Vehicle : JavaPlugin() {
 
         val selections = SelectionManager(this)
         val seats = SeatManager(this, settings.maxSeats)
-        val vehicles = VehicleManager(this).also { vehicles = it }
+        val vehicles = VehicleManager(this, settings.shrinkRiders).also { vehicles = it }
         server.pluginManager.registerEvents(selections, this)
         server.pluginManager.registerEvents(seats, this)
         server.pluginManager.registerEvents(previews, this)

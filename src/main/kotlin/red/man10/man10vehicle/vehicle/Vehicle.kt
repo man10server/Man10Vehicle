@@ -28,7 +28,8 @@ import kotlin.math.sin
  */
 class Vehicle private constructor(
     private val design: BodyDesign,
-    private val scale: Float,
+    /** Size of one block of the build in the world. */
+    val scale: Float,
     private val root: Display,
     private val pieces: List<Display>,
     val hitbox: Interaction,

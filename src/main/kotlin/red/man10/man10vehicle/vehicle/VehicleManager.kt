@@ -2,10 +2,15 @@ package red.man10.man10vehicle.vehicle
 
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
+import org.bukkit.NamespacedKey
+import org.bukkit.attribute.Attribute
+import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDismountEvent
+import org.bukkit.event.entity.EntityMountEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.inventory.EquipmentSlot
@@ -13,8 +18,13 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.body.BodyDesign
 import java.util.UUID
 
-/** Keeps track of the vehicles in the world: who gets in and out of them, and when they are put away. */
-class VehicleManager(private val plugin: Plugin) : Listener {
+/**
+ * Keeps track of the vehicles in the world: who gets in and out of them, and when they are put away.
+ * With [shrinkRiders], players are scaled down like the body for as long as they ride one.
+ */
+class VehicleManager(private val plugin: Plugin, private val shrinkRiders: Boolean) : Listener {
+
+    private val riderScaleKey = NamespacedKey(plugin, "rider_scale")
 
     private class Entry(val vehicle: Vehicle) {
         var idleSeconds = 0
@@ -67,11 +77,26 @@ class VehicleManager(private val plugin: Plugin) : Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onMount(event: EntityMountEvent) {
+        if (!shrinkRiders) return
+        val player = event.entity as? Player ?: return
+        val vehicle = byEntity[event.mount.uniqueId] ?: return
+        val size = player.getAttribute(Attribute.SCALE) ?: return
+        size.removeModifier(riderScaleKey)
+        // Transient, so that a crash cannot leave anyone small: the modifier is not saved with the player.
+        size.addTransientModifier(
+            AttributeModifier(riderScaleKey, vehicle.scale - 1.0, AttributeModifier.Operation.MULTIPLY_SCALAR_1),
+        )
+    }
+
     @EventHandler(ignoreCancelled = true)
     fun onDismount(event: EntityDismountEvent) {
+        val player = event.entity as? Player ?: return
+        // Whatever was left, and however: a vehicle being put away is no longer known here when its riders come off.
+        player.getAttribute(Attribute.SCALE)?.removeModifier(riderScaleKey)
         // Putting the vehicles away on disable also gets everyone out, when no task can be scheduled any more.
         if (!plugin.isEnabled) return
-        val player = event.entity as? Player ?: return
         val vehicle = byEntity[event.dismounted.uniqueId] ?: return
         val seat = vehicle.seatOn(event.dismounted) ?: return
         val exit = vehicle.exitLocation(seat) ?: return
