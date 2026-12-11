@@ -116,8 +116,11 @@ data class Settings(
             }
             val crashSpeed = config.getDouble("crash.damage_speed")
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed must be above 0 and at most 1, got $crashSpeed" }
+            // A section's own values leave out the defaults bundled with the plugin, so a config.yml without
+            // the price has to be read from those; mixing the two would add the bundled money to an item price.
+            val repair = if (config.isSet("repair.cost")) config else config.defaultSection
             val repairCost = Cost.parse(
-                requireNotNull(config.getConfigurationSection("repair.cost")) { "repair.cost is missing" }.getValues(false),
+                requireNotNull(repair?.getConfigurationSection("repair.cost")) { "repair.cost is missing" }.getValues(false),
                 "repair.cost",
             )
             return Settings(
