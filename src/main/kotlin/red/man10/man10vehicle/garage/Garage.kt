@@ -247,7 +247,7 @@ class Garage(
                         line
                     } else {
                         line.append(Component.text("  次のレベル: ", NamedTextColor.GRAY))
-                            .append(payments.describe(spec.costAfter(level)).color(NamedTextColor.GRAY))
+                            .append(payments.describe(settings.upgradeCost(record.type, upgrade, level)).color(NamedTextColor.GRAY))
                             .append(Component.text(" "))
                             .append(
                                 Component.text("[強化する]", NamedTextColor.AQUA)
@@ -331,7 +331,7 @@ class Garage(
             player.sendMessage(Component.text("${upgrade.displayName}はこれ以上強化できません。", NamedTextColor.RED))
             return null
         }
-        val cost = spec.costAfter(level)
+        val cost = settings.upgradeCost(record.type, upgrade, level)
         val refusal = payments.refusal(player, cost) ?: return cost
         player.sendMessage(
             refusal.append(Component.text(" 必要: ", NamedTextColor.GRAY)).append(payments.describe(cost).color(NamedTextColor.GRAY)),

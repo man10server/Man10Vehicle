@@ -17,7 +17,8 @@ shrink_riders: false
 
 # Upgrades the holder of a vehicle's key can buy for it, one level at a time.
 #   effects: what each level does, starting with level 0: a multiplier on what the vehicle's class does by itself.
-#   costs: the price of level 1, level 2 and so on. A price is money (which needs Vault and an economy plugin),
+#   costs: the base price of level 1, level 2 and so on, which each body class multiplies by its
+#          price_multiplier below. A price is money (which needs Vault and an economy plugin),
 #          an item with an amount, or both: { money: 1000 }, { item: DIAMOND, amount: 8 }.
 upgrades:
   speed:
@@ -71,6 +72,7 @@ repair:
 #     turn_rate: degrees turned per tick at top speed.
 #     braking: speed lost per tick while the driver brakes.
 #   durability: how many damaging crashes the body takes before it stops driving.
+#   price_multiplier: what upgrades cost a body of the class, as a multiple of their base prices above.
 # The most blocks a body may show is (width x length x height) x (display_width / width), rounded down.
 bodies:
   small:
@@ -85,6 +87,7 @@ bodies:
       turn_rate: 5.0
       braking: 0.04
     durability: 10
+    price_multiplier: 1.0
   medium:
     width: 5
     length: 7
@@ -97,6 +100,7 @@ bodies:
       turn_rate: 7.5
       braking: 0.06
     durability: 15
+    price_multiplier: 1.5
   large:
     width: 7
     length: 9
@@ -109,3 +113,4 @@ bodies:
       turn_rate: 10.0
       braking: 0.08
     durability: 20
+    price_multiplier: 2.0
