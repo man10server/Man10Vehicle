@@ -14,6 +14,7 @@ import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
+import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodySpec
@@ -46,6 +47,7 @@ class VehicleCommand(
 
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
+            .executes(::help)
             .then(
                 builderOnly("wand").executes(
                     playerOnly { player ->
@@ -146,6 +148,62 @@ class VehicleCommand(
                     ),
             )
             .build()
+
+    /** `/vehicle` by itself: the subcommands the sender may use, each with what it does. */
+    private fun help(context: CommandContext<CommandSourceStack>): Int {
+        val sender = context.source.sender
+        val classes = BodyType.entries.joinToString("|") { it.key }
+        val upgrades = Upgrade.entries.joinToString("|") { it.key }
+        sender.sendMessage(Component.text("Man10Vehicle のコマンド", NamedTextColor.GOLD))
+        if (sender.hasPermission(BUILD_PERMISSION)) {
+            helpSection(
+                sender,
+                "車を作る",
+                "wand" to "範囲選択ワンドを受け取る (左クリックで始点、右クリックで終点)",
+                "pos1" to "いま立っているブロックを始点にする",
+                "pos2" to "いま立っているブロックを終点にする",
+                "seat" to "座席ツールを受け取る (最初に指定した座席が運転席)",
+                "seat clear" to "座席の指定をすべて消す",
+                "testdrive <$classes>" to "登録せずに試乗する",
+                "create <$classes> [名前]" to "プレビューを出して、登録の確認をする (向いている方向が車の前)",
+                "confirm" to "プレビュー中の車を登録する",
+                "cancel" to "車の作成を取り消す",
+            )
+        }
+        helpSection(
+            sender,
+            "車を使う (鍵を手に持って)",
+            "tune" to "カスタマイズ画面を開く (スニーク + 右クリックでも開く)",
+            "status" to "車の状態を見る",
+            "upgrade <$upgrades>" to "強化する",
+            "repair" to "修理する",
+        )
+        if (sender.hasPermission(ADMIN_PERMISSION)) {
+            helpSection(
+                sender,
+                "管理",
+                "admin list <作成者>" to "作成者が登録した車を一覧する",
+                "admin rekey <作成者> <ナンバー>" to "鍵を再発行する (これまでの鍵は無効になる)",
+                "admin ticket <プレイヤー> [枚数]" to "${tickets.name}を渡す",
+                "admin reload" to "config.yml を読み込み直す",
+            )
+        }
+        return Command.SINGLE_SUCCESS
+    }
+
+    /** Lines of help under [title]: each entry is a subcommand with its arguments, and what it does. */
+    private fun helpSection(sender: CommandSender, title: String, vararg entries: Pair<String, String>) {
+        sender.sendMessage(Component.text(title, NamedTextColor.YELLOW))
+        for ((usage, description) in entries) {
+            // Clicking a line puts the command in the chat box, up to where its arguments begin.
+            val typed = "/vehicle " + usage.takeWhile { it != '<' && it != '[' }
+            sender.sendMessage(
+                Component.empty()
+                    .append(Component.text("  /vehicle $usage", NamedTextColor.AQUA).clickEvent(ClickEvent.suggestCommand(typed)))
+                    .append(Component.text(" - $description", NamedTextColor.GRAY)),
+            )
+        }
+    }
 
     /** A subcommand for those who may build vehicles. Anyone holding a key may use the others. */
     private fun builderOnly(name: String): LiteralArgumentBuilder<CommandSourceStack> =
