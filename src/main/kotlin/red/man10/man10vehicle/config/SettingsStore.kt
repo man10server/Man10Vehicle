@@ -13,6 +13,9 @@ import java.io.InputStreamReader
  */
 class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
 
+    /** The settings the plugin was enabled with. What is only used then, like the database, stays as these say. */
+    val atStartup: Settings = initial
+
     var current: Settings = initial
         private set
 
