@@ -72,6 +72,9 @@ class VehicleManager(
     // Registered vehicles, by their own id.
     private val registered = HashMap<UUID, Entry>()
 
+    // Previews, by the unique id of the player they are shown to.
+    private val previews = HashMap<UUID, Entry>()
+
     private var ticks = 0
 
     init {
@@ -88,6 +91,23 @@ class VehicleManager(
         val entry = add(vehicle, null, null, TEST_DRIVE_IDLE_SECONDS)
         testDrives[player.uniqueId] = entry
         entry.vehicle.boardDriver(player)
+    }
+
+    /**
+     * Stands the vehicle [design] would be where [player] is, facing the way it was built, for them to look at
+     * and sit in before it is registered. It cannot be driven, and stays until [endPreview] takes it away;
+     * it replaces their previous one.
+     */
+    fun preview(player: Player, design: BodyDesign, spec: BodySpec) {
+        endPreview(player.uniqueId)
+        val vehicle = Vehicle.spawn(design, spec.scale, spec.performance, player.location, design.front)
+        vehicle.immobile = true
+        previews[player.uniqueId] = add(vehicle, null, null, NEVER)
+    }
+
+    /** Takes away the preview shown to the player [playerId], if there is one. */
+    fun endPreview(playerId: UUID) {
+        previews.remove(playerId)?.let(::remove)
     }
 
     /** The key the registered vehicle [id] was brought out with, or null when it is not out. */
@@ -152,10 +172,11 @@ class VehicleManager(
         val mayDrive = entry.key == null || keys.holds(player, entry.key)
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
-            if (entry.condition?.isBroken == true) {
-                player.sendMessage(Component.text(BROKEN_HELP, NamedTextColor.RED))
-            } else {
-                player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
+            when {
+                entry.condition?.isBroken == true -> player.sendMessage(Component.text(BROKEN_HELP, NamedTextColor.RED))
+                // Not broken and still unable to drive: a preview.
+                vehicle.immobile -> player.sendActionBar(Component.text(PREVIEW_HELP, NamedTextColor.YELLOW))
+                else -> player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
             }
         } else if (seat == null) {
             val message = if (!mayDrive && vehicle.seats.first().rider == null) {
@@ -274,6 +295,7 @@ class VehicleManager(
         entries.remove(entry)
         byEntity.values.removeIf { it === entry }
         testDrives.values.removeIf { it === entry }
+        previews.values.removeIf { it === entry }
         registered.values.removeIf { it === entry }
         entry.vehicle.remove()
     }
@@ -286,6 +308,11 @@ class VehicleManager(
         private const val GOT_OUT_RANGE = 3.0
 
         const val DRIVING_HELP = "W/S で前後、A/D で旋回、スペースでブレーキ、スニークで降ります。"
+
+        private const val PREVIEW_HELP = "プレビュー中の車は走れません。スニークで降ります。"
+
+        // The idle limit of a vehicle that stays out however long nobody rides it.
+        private const val NEVER = Int.MAX_VALUE
 
         private const val BROKEN_HELP = "鍵を手に持って /vehicle repair で修理できます。"
 
