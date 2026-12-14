@@ -15,6 +15,7 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.message.Messages
 import java.util.UUID
 
 /** Tracks each player's two selection corners, set by command or by clicking with the wand. */
@@ -84,16 +85,14 @@ class SelectionManager(plugin: Plugin) : Listener {
         selections.getOrPut(player.uniqueId) { Selection() }
 
     private fun announce(player: Player, label: String, block: Block) {
-        val message = Component.text("${label}を (${block.x}, ${block.y}, ${block.z}) に設定しました。", NamedTextColor.GREEN)
+        val message = Messages.success("${label}を (${block.x}, ${block.y}, ${block.z}) に設定しました。")
         val region = regionOf(player)
         if (region == null) {
             player.sendMessage(message)
             return
         }
         player.sendMessage(
-            message.append(
-                Component.text(" 範囲: ${region.sizeX} x ${region.sizeY} x ${region.sizeZ}", NamedTextColor.GRAY),
-            ),
+            message.append(Messages.note(" (範囲 ${region.sizeX} x ${region.sizeY} x ${region.sizeZ})")),
         )
     }
 }

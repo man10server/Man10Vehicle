@@ -6,6 +6,7 @@ import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import java.text.DecimalFormat
+import red.man10.man10vehicle.message.Messages
 
 /** Takes what things cost from players: money through Vault where there is an economy, and car tickets from their inventory. */
 class Payments(private val plugin: Plugin, private val tickets: Tickets) {
@@ -30,11 +31,11 @@ class Payments(private val plugin: Plugin, private val tickets: Tickets) {
     fun refusal(player: Player, cost: Cost): Component? {
         if (cost.money > 0.0) {
             val money = money
-                ?: return Component.text("このサーバーではお金での支払いが使えません。", NamedTextColor.RED)
-            if (!money.has(player, cost.money)) return Component.text("お金が足りません。", NamedTextColor.RED)
+                ?: return Messages.error("このサーバーではお金での支払いが使えません。")
+            if (!money.has(player, cost.money)) return Messages.error("お金が足りません。")
         }
         if (tickets.count(player) < cost.tickets) {
-            return Component.text("${tickets.name}が足りません。", NamedTextColor.RED)
+            return Messages.error("${tickets.name}が足りません。")
         }
         return null
     }

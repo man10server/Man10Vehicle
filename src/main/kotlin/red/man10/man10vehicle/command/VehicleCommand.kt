@@ -11,6 +11,7 @@ import io.papermc.paper.command.brigadier.Commands
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.JoinConfiguration
 import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
@@ -25,6 +26,7 @@ import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.PendingCreations
 import red.man10.man10vehicle.garage.TuningMenus
+import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
@@ -52,9 +54,8 @@ class VehicleCommand(
                 builderOnly("wand").executes(
                     playerOnly { player ->
                         player.inventory.addItem(selections.createWand())
-                        player.sendMessage(
-                            Component.text("範囲選択ワンドを渡しました。左クリックで始点、右クリックで終点です。", NamedTextColor.GREEN),
-                        )
+                        player.sendMessage(Messages.success("範囲選択ワンドを渡しました。"))
+                        player.sendMessage(Messages.detail("左クリックで始点、右クリックで終点を指定します。"))
                     },
                 ),
             )
@@ -73,14 +74,9 @@ class VehicleCommand(
                     .executes(
                         playerOnly { player ->
                             player.inventory.addItem(seats.createTool())
-                            player.sendMessage(
-                                Component.text(
-                                    "座席ツールを渡しました。座らせたい面を右クリックで座席、左クリックで取り消しです。" +
-                                        "最初の座席が運転席になります。" +
-                                        "スニークしながら右クリックで 0.1 ブロック下げ、左クリックで上げられます。",
-                                    NamedTextColor.GREEN,
-                                ),
-                            )
+                            player.sendMessage(Messages.success("座席ツールを渡しました。"))
+                            player.sendMessage(Messages.detail("座らせたい面を右クリックすると座席になります。"))
+                            player.sendMessage(Messages.detail("最初の座席が運転席です。高さはツールで調整できます。"))
                         },
                     )
                     .then(
@@ -88,7 +84,7 @@ class VehicleCommand(
                             playerOnly { player ->
                                 val cleared = seats.clear(player)
                                 player.sendMessage(
-                                    Component.text("座席の指定をすべて消しました。($cleared 席)", NamedTextColor.GREEN),
+                                    Messages.success("座席の指定をすべて消しました。($cleared 席)"),
                                 )
                             },
                         ),
@@ -152,55 +148,59 @@ class VehicleCommand(
     /** `/vehicle` by itself: the subcommands the sender may use, each with what it does. */
     private fun help(context: CommandContext<CommandSourceStack>): Int {
         val sender = context.source.sender
-        val classes = BodyType.entries.joinToString("|") { it.key }
-        val upgrades = Upgrade.entries.joinToString("|") { it.key }
-        sender.sendMessage(Component.text("Man10Vehicle のコマンド", NamedTextColor.GOLD))
+        sender.sendMessage(Messages.header("コマンド一覧"))
         if (sender.hasPermission(BUILD_PERMISSION)) {
             helpSection(
                 sender,
                 "車を作る",
-                "wand" to "範囲選択ワンドを受け取る (左クリックで始点、右クリックで終点)",
-                "pos1" to "いま立っているブロックを始点にする",
-                "pos2" to "いま立っているブロックを終点にする",
-                "seat" to "座席ツールを受け取る (最初に指定した座席が運転席)",
+                "wand" to "範囲選択ワンドを受け取る",
+                "pos1" to "立っている場所を始点にする",
+                "pos2" to "立っている場所を終点にする",
+                "seat" to "座席ツールを受け取る",
                 "seat clear" to "座席の指定をすべて消す",
-                "testdrive <$classes>" to "登録せずに試乗する",
-                "create <$classes> [名前]" to "プレビューを出して、登録の確認をする (向いている方向が車の前)",
+                "testdrive <クラス>" to "登録せずに試乗する",
+                "create <クラス> [名前]" to "プレビューして登録を確認",
                 "confirm" to "プレビュー中の車を登録する",
                 "cancel" to "車の作成を取り消す",
             )
+            val classes = BodyType.entries.joinToString(" / ") { "${it.key} (${it.displayName})" }
+            sender.sendMessage(Messages.note(" クラス: $classes"))
         }
         helpSection(
             sender,
-            "車を使う (鍵を手に持って)",
-            "tune" to "カスタマイズ画面を開く (スニーク + 右クリックでも開く)",
+            "車を使う (鍵を手に持って実行)",
+            "tune" to "カスタマイズ画面を開く",
             "status" to "車の状態を見る",
-            "upgrade <$upgrades>" to "強化する",
+            "upgrade <項目>" to "強化する",
             "repair" to "修理する",
         )
         if (sender.hasPermission(ADMIN_PERMISSION)) {
             helpSection(
                 sender,
                 "管理",
-                "admin list <作成者>" to "作成者が登録した車を一覧する",
-                "admin rekey <作成者> <ナンバー>" to "鍵を再発行する (これまでの鍵は無効になる)",
+                "admin list <作成者>" to "登録した車の一覧",
+                "admin rekey <作成者> <ナンバー>" to "鍵を再発行",
                 "admin ticket <プレイヤー> [枚数]" to "${tickets.name}を渡す",
-                "admin reload" to "config.yml を読み込み直す",
+                "admin reload" to "config.yml を読み直す",
             )
         }
         return Command.SINGLE_SUCCESS
     }
 
-    /** Lines of help under [title]: each entry is a subcommand with its arguments, and what it does. */
+    /**
+     * Lines of help under [title]: each entry is a subcommand with its arguments, and what it does.
+     * They go without the prefix, which would leave too little of a chat line for them.
+     */
     private fun helpSection(sender: CommandSender, title: String, vararg entries: Pair<String, String>) {
-        sender.sendMessage(Component.text(title, NamedTextColor.YELLOW))
+        sender.sendMessage(Component.text(" $title", NamedTextColor.YELLOW))
         for ((usage, description) in entries) {
             // Clicking a line puts the command in the chat box, up to where its arguments begin.
             val typed = "/vehicle " + usage.takeWhile { it != '<' && it != '[' }
             sender.sendMessage(
-                Component.empty()
-                    .append(Component.text("  /vehicle $usage", NamedTextColor.AQUA).clickEvent(ClickEvent.suggestCommand(typed)))
-                    .append(Component.text(" - $description", NamedTextColor.GRAY)),
+                Component.text(" /vehicle $usage", NamedTextColor.WHITE)
+                    .clickEvent(ClickEvent.suggestCommand(typed))
+                    .hoverEvent(HoverEvent.showText(Component.text("クリックで入力", NamedTextColor.GRAY)))
+                    .append(Messages.note(" $description")),
             )
         }
     }
@@ -253,45 +253,33 @@ class VehicleCommand(
         val name = givenName?.trim() ?: "${player.name}の${type.displayName}車"
         if (name.isEmpty() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() || it == '§' }) {
             player.sendMessage(
-                Component.text("車の名前は $MAX_NAME_LENGTH 文字以内で、装飾コードなしで指定してください。", NamedTextColor.RED),
+                Messages.error("車の名前は $MAX_NAME_LENGTH 文字以内にしてください。").append(Messages.note(" (装飾コードは使えません)")),
             )
             return
         }
         val design = capture(player, type) ?: return
         if (design.seats.isEmpty()) {
-            player.sendMessage(
-                Component.text("座席がありません。/vehicle seat で運転席を指定してください。", NamedTextColor.RED),
-            )
+            player.sendMessage(Messages.error("座席がありません。"))
+            player.sendMessage(Messages.detail("/vehicle seat で運転席を指定してください。"))
             return
         }
         val region = selections.regionOf(player) ?: return
         val spec = settings.body(type)
         creations.propose(player, region, design, spec, name) { seats.clear(player) }
+        player.sendMessage(Messages.success("「$name」(${type.displayName}車) のプレビューを出しました。"))
+        player.sendMessage(Messages.detail(describe(design, spec)))
+        player.sendMessage(Messages.detail("車体を右クリックで座れます。走行はできません。"))
         player.sendMessage(
-            Component.text(
-                "「$name」(${type.displayName}車) のプレビューを出しました。(${describe(design, spec)}) " +
-                    "車体を右クリックすると座れます。走らせることはできません。",
-                NamedTextColor.GREEN,
-            ),
+            Messages.info("登録費用: ")
+                .append(Messages.price(garage.describeRegistrationCost(type)))
+                .append(Messages.note(" (建築のブロックは消えます)")),
         )
         player.sendMessage(
-            Component.text("登録費用: ", NamedTextColor.GRAY)
-                .append(garage.describeRegistrationCost(type).color(NamedTextColor.WHITE))
-                .append(Component.text(" / 確定すると建築のブロックは消えます。", NamedTextColor.GRAY)),
-        )
-        // Joined as siblings: text appended to a button would be part of what clicking it does.
-        player.sendMessage(
-            Component.empty()
-                .append(Component.text("[確定する]", NamedTextColor.GREEN).clickEvent(ClickEvent.runCommand("/vehicle confirm")))
-                .append(Component.text("  "))
-                .append(Component.text("[やめる]", NamedTextColor.RED).clickEvent(ClickEvent.runCommand("/vehicle cancel")))
-                .append(
-                    Component.text(
-                        "  ${PendingCreations.TIMEOUT_SECONDS} 秒以内に確定しないと取り消されます。" +
-                            "(/vehicle confirm または /vehicle cancel)",
-                        NamedTextColor.GRAY,
-                    ),
-                ),
+            Messages.line(Messages.button("確定する", "/vehicle confirm", "この車を登録する", NamedTextColor.GREEN))
+                .append(Component.space())
+                .append(Messages.button("やめる", "/vehicle cancel", "車の作成を取り消す", NamedTextColor.RED))
+                // No space after the number: the client would break the line there.
+                .append(Messages.note(" ${PendingCreations.TIMEOUT_SECONDS}秒以内に選んでください")),
         )
     }
 
@@ -301,14 +289,14 @@ class VehicleCommand(
         val name = StringArgumentType.getString(context, "player")
         val receiver = Bukkit.getPlayerExact(name)
         if (receiver == null) {
-            sender.sendMessage(Component.text("$name はオンラインではありません。", NamedTextColor.RED))
+            sender.sendMessage(Messages.error("$name はオンラインではありません。"))
             return 0
         }
         tickets.give(receiver, amount)
-        receiver.sendMessage(Component.text("${tickets.name}を $amount 枚受け取りました。", NamedTextColor.GREEN))
+        receiver.sendMessage(Messages.success("${tickets.name}を $amount 枚受け取りました。"))
         if (sender != receiver) {
             sender.sendMessage(
-                Component.text("${receiver.name} に${tickets.name}を $amount 枚渡しました。", NamedTextColor.GREEN),
+                Messages.success("${receiver.name} に${tickets.name}を $amount 枚渡しました。"),
             )
         }
         return Command.SINGLE_SUCCESS
@@ -321,21 +309,15 @@ class VehicleCommand(
             store.reload()
         } catch (e: IllegalArgumentException) {
             sender.sendMessage(
-                Component.text("config.yml を読み込めませんでした。設定は前のままです: ${e.message}", NamedTextColor.RED),
+                Messages.error("config.yml を読み込めませんでした。設定は前のままです: ${e.message}"),
             )
             return 0
         }
-        sender.sendMessage(
-            Component.text(
-                "config.yml を読み込み直しました。すでに出ている車には、しまって出し直すと反映されます。",
-                NamedTextColor.GREEN,
-            ),
-        )
+        sender.sendMessage(Messages.success("config.yml を読み込み直しました。"))
+        sender.sendMessage(Messages.detail("すでに出ている車には、しまって出し直すと反映されます。"))
         // The connections to the database are opened once, when the plugin is enabled.
         if (after.mysql != store.atStartup.mysql) {
-            sender.sendMessage(
-                Component.text("mysql の設定は、サーバーを再起動するまで反映されません。", NamedTextColor.YELLOW),
-            )
+            sender.sendMessage(Messages.warn("mysql の設定は、再起動するまで反映されません。"))
         }
         return Command.SINGLE_SUCCESS
     }
@@ -345,7 +327,7 @@ class VehicleCommand(
         // Looking a name up with Mojang would block, so only players this server has seen are known.
         val creator = Bukkit.getPlayerExact(name) ?: Bukkit.getOfflinePlayerIfCached(name)
         if (creator == null) {
-            asker.sendMessage(Component.text("$name というプレイヤーは見つかりません。", NamedTextColor.RED))
+            asker.sendMessage(Messages.error("$name というプレイヤーは見つかりません。"))
         }
         return creator
     }
@@ -353,19 +335,15 @@ class VehicleCommand(
     private fun testDrive(player: Player, type: BodyType) {
         val design = capture(player, type) ?: return
         if (design.seats.isEmpty()) {
-            player.sendMessage(
-                Component.text("座席がありません。/vehicle seat で運転席を指定してください。", NamedTextColor.RED),
-            )
+            player.sendMessage(Messages.error("座席がありません。"))
+            player.sendMessage(Messages.detail("/vehicle seat で運転席を指定してください。"))
             return
         }
         vehicles.testDrive(player, design, settings.body(type))
+        player.sendMessage(Messages.success("${type.displayName}の試乗車を出しました。"))
+        player.sendMessage(Messages.detail(describe(design, settings.body(type))))
         player.sendMessage(
-            Component.text(
-                "${type.displayName}の試乗車を出しました。(${describe(design, settings.body(type))}) " +
-                    "${VehicleManager.DRIVING_HELP}車体を右クリックで乗れます。" +
-                    "誰も乗っていない状態が ${VehicleManager.TEST_DRIVE_IDLE_SECONDS} 秒続くと消えます。",
-                NamedTextColor.GREEN,
-            ),
+            Messages.detail("右クリックで乗れます。無人で ${VehicleManager.TEST_DRIVE_IDLE_SECONDS} 秒たつと消えます。"),
         )
     }
 
@@ -373,39 +351,35 @@ class VehicleCommand(
     private fun capture(player: Player, type: BodyType): BodyDesign? {
         val region = selections.regionOf(player)
         if (region == null) {
-            player.sendMessage(Component.text("先に始点と終点を同じワールド内で指定してください。", NamedTextColor.RED))
+            player.sendMessage(Messages.error("先に始点と終点を同じワールド内で指定してください。"))
             return null
         }
         val spec = settings.body(type)
         val refusal = when (val result = BodyDesign.capture(region, player.location.yaw, type, spec, seats.marksOf(player))) {
             is BodyDesign.Result.Captured -> return result.design
             is BodyDesign.Result.TooLarge ->
-                Component.text(
-                    "範囲が${type.displayName}の上限を超えています。" +
-                        "(幅 ${result.width} x 長さ ${result.length} x 高さ ${result.height} / " +
-                        "上限 ${spec.width} x ${spec.length} x ${spec.height}) " +
-                        "いま向いている方向が車の前になります。",
-                    NamedTextColor.RED,
+                Messages.error("範囲が${type.displayName}の上限を超えています。").append(
+                    Messages.note(
+                        " (幅 ${result.width} x 長さ ${result.length} x 高さ ${result.height} / " +
+                            "上限 ${spec.width} x ${spec.length} x ${spec.height}) " +
+                            "いま向いている方向が車の前になります。",
+                    ),
                 )
             is BodyDesign.Result.Unsupported ->
-                Component.text("車体に使えないブロックが含まれています: ", NamedTextColor.RED).append(
+                Messages.error("車体に使えないブロックが含まれています: ").append(
                     Component.join(
                         JoinConfiguration.commas(true),
                         result.materials.map { Component.translatable(it.translationKey()) },
                     ),
                 )
             is BodyDesign.Result.TooManyBlocks ->
-                Component.text(
-                    "ブロックが多すぎます。(${result.blocks} 個 / ${type.displayName}の上限 ${spec.maxBlocks})",
-                    NamedTextColor.RED,
-                )
+                Messages.error("ブロックが多すぎます。")
+                    .append(Messages.note(" (${result.blocks} 個 / ${type.displayName}の上限 ${spec.maxBlocks} 個)"))
             is BodyDesign.Result.TooManySeats ->
-                Component.text(
-                    "座席が多すぎます。(${result.seats} 席 / ${type.displayName}の定員 ${spec.seats})",
-                    NamedTextColor.RED,
-                )
+                Messages.error("座席が多すぎます。")
+                    .append(Messages.note(" (${result.seats} 席 / ${type.displayName}の定員 ${spec.seats} 席)"))
             BodyDesign.Result.Empty ->
-                Component.text("範囲内に表示できるブロックがありません。", NamedTextColor.RED)
+                Messages.error("範囲内に表示できるブロックがありません。")
         }
         player.sendMessage(refusal)
         return null
@@ -428,7 +402,7 @@ class VehicleCommand(
         val player = context.source.executor as? Player
         if (player == null) {
             context.source.sender.sendMessage(
-                Component.text("このコマンドはゲーム内からのみ使えます。", NamedTextColor.RED),
+                Messages.error("このコマンドはゲーム内からのみ使えます。"),
             )
             return@Command 0
         }

@@ -19,6 +19,7 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.message.Messages
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -96,7 +97,7 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: () -> Int) :
     private fun mark(player: Player, block: Block, face: BlockFace, point: Location?) {
         // Only a click on a top face tells how high the player is meant to sit.
         if (face != BlockFace.UP || point == null) {
-            player.sendMessage(Component.text("座らせたい面を上からクリックしてください。", NamedTextColor.RED))
+            player.sendMessage(Messages.error("座らせたい面を上からクリックしてください。"))
             return
         }
         val own = marks.getOrPut(player.uniqueId) { ArrayList() }
@@ -106,12 +107,8 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: () -> Int) :
             own[index] = mark
         } else {
             if (own.size >= maxSeats()) {
-                player.sendMessage(
-                    Component.text(
-                        "座席は ${maxSeats()} 席までです。左クリックで取り消すか、/vehicle seat clear ですべて消せます。",
-                        NamedTextColor.RED,
-                    ),
-                )
+                player.sendMessage(Messages.error("座席は ${maxSeats()} 席までです。"))
+                player.sendMessage(Messages.detail("いらない座席を左クリックで取り消してください。"))
                 return
             }
             own += mark
@@ -119,7 +116,7 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: () -> Int) :
         }
         val name = if (index == 0) nameOf(index) else " ${nameOf(index)}"
         player.sendMessage(
-            Component.text("(${block.x}, ${block.y}, ${block.z}) を${name}に設定しました。", NamedTextColor.GREEN),
+            Messages.success("(${block.x}, ${block.y}, ${block.z}) を${name}に設定しました。"),
         )
     }
 
@@ -128,30 +125,30 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: () -> Int) :
         val own = marks[player.uniqueId]
         val index = own?.indexOfFirst { it.block == block } ?: -1
         if (own == null || index < 0) {
-            player.sendMessage(Component.text("そのブロックに座席はありません。", NamedTextColor.RED))
+            player.sendMessage(Messages.error("そのブロックに座席はありません。"))
             return
         }
         val shifted = own[index].shifted(tenths)
         if (abs(shifted.offsetTenths) > MAX_OFFSET_TENTHS) {
             player.sendMessage(
-                Component.text("座席の高さを動かせるのは上下 ${MAX_OFFSET_TENTHS / 10} ブロックまでです。", NamedTextColor.RED),
+                Messages.error("座席の高さを動かせるのは上下 ${MAX_OFFSET_TENTHS / 10} ブロックまでです。"),
             )
             return
         }
         own[index] = shifted
         val offset = String.format(Locale.ROOT, "%+.1f", shifted.offsetTenths / 10.0)
         player.sendMessage(
-            Component.text("${nameOf(index)}の高さ: クリックした面から $offset ブロック", NamedTextColor.GREEN),
+            Messages.success("${nameOf(index)}の高さ: クリックした面から $offset ブロック"),
         )
     }
 
     private fun unmark(player: Player, block: Block) {
         val own = marks[player.uniqueId]
         if (own == null || !own.removeIf { it.block == block }) {
-            player.sendMessage(Component.text("そのブロックに座席はありません。", NamedTextColor.RED))
+            player.sendMessage(Messages.error("そのブロックに座席はありません。"))
             return
         }
-        player.sendMessage(Component.text("座席を取り消しました。(残り ${own.size} 席)", NamedTextColor.GREEN))
+        player.sendMessage(Messages.success("座席を取り消しました。(残り ${own.size} 席)"))
     }
 
     /** Shows each player holding the seat tool where their seats are. */

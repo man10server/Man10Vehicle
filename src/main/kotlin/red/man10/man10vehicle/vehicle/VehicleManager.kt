@@ -22,6 +22,7 @@ import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.VehicleKeys
+import red.man10.man10vehicle.message.Messages
 import java.util.UUID
 import kotlin.random.Random
 
@@ -173,7 +174,8 @@ class VehicleManager(
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
             when {
-                entry.condition?.isBroken == true -> player.sendMessage(Component.text(BROKEN_HELP, NamedTextColor.RED))
+                entry.condition?.isBroken == true ->
+                    player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" $BROKEN_HELP")))
                 // Not broken and still unable to drive: a preview.
                 vehicle.immobile -> player.sendActionBar(Component.text(PREVIEW_HELP, NamedTextColor.YELLOW))
                 else -> player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
@@ -184,7 +186,7 @@ class VehicleManager(
             } else {
                 "空いている座席がありません。"
             }
-            player.sendMessage(Component.text(message, NamedTextColor.RED))
+            player.sendMessage(Messages.error(message))
         }
     }
 
@@ -258,7 +260,7 @@ class VehicleManager(
         val riders = vehicle.seats.mapNotNull { it.rider }
         if (!entry.warned) {
             entry.warned = true
-            riders.forEach { it.sendMessage(Component.text(warning, NamedTextColor.YELLOW)) }
+            riders.forEach { it.sendMessage(Messages.warn(warning)) }
         }
         val left = condition.durability - condition.damage
         riders.forEach {
@@ -267,7 +269,8 @@ class VehicleManager(
         if (condition.isBroken) {
             vehicle.immobile = true
             at.world.playSound(at, Sound.ENTITY_ITEM_BREAK, CRASH_VOLUME, BREAK_PITCH)
-            riders.forEach { it.sendMessage(Component.text("車が壊れて動かなくなった！ $BROKEN_HELP", NamedTextColor.RED)) }
+            val news = Messages.error("車が壊れて動かなくなった！").append(Messages.note(" $BROKEN_HELP"))
+            riders.forEach { it.sendMessage(news) }
         }
     }
 
