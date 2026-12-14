@@ -20,6 +20,7 @@ import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
@@ -38,8 +39,10 @@ class TuningMenus(
     private val garage: Garage,
     private val keys: VehicleKeys,
     private val payments: Payments,
-    private val settings: Settings,
+    private val store: SettingsStore,
 ) : Listener {
+
+    private val settings: Settings get() = store.current
 
     /** One open screen. [buttons] maps the slots that do something to what they do. */
     private class Menu(val key: KeyData, plugin: Plugin, title: Component) : InventoryHolder {

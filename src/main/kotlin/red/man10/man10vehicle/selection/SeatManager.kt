@@ -39,7 +39,7 @@ class SeatMark(val block: Block, private val surface: Double, val offsetTenths: 
  * Tracks the seats each player marks on their build by clicking with the seat tool.
  * Marks keep the order they were made in, and the first one is the driver's seat.
  */
-class SeatManager(private val plugin: Plugin, private val maxSeats: Int) : Listener {
+class SeatManager(private val plugin: Plugin, private val maxSeats: () -> Int) : Listener {
 
     private val toolKey = NamespacedKey(plugin, "seat_tool")
     private val marks = HashMap<UUID, MutableList<SeatMark>>()
@@ -105,10 +105,10 @@ class SeatManager(private val plugin: Plugin, private val maxSeats: Int) : Liste
         if (index >= 0) {
             own[index] = mark
         } else {
-            if (own.size >= maxSeats) {
+            if (own.size >= maxSeats()) {
                 player.sendMessage(
                     Component.text(
-                        "座席は $maxSeats 席までです。左クリックで取り消すか、/vehicle seat clear ですべて消せます。",
+                        "座席は ${maxSeats()} 席までです。左クリックで取り消すか、/vehicle seat clear ですべて消せます。",
                         NamedTextColor.RED,
                     ),
                 )

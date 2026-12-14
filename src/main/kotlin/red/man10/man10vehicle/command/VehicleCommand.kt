@@ -19,6 +19,7 @@ import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.TuningMenus
@@ -37,8 +38,10 @@ class VehicleCommand(
     private val garage: Garage,
     private val menus: TuningMenus,
     private val tickets: Tickets,
-    private val settings: Settings,
+    private val store: SettingsStore,
 ) {
+
+    private val settings: Settings get() = store.current
 
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
