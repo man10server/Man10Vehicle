@@ -83,7 +83,7 @@ upgrades:
   key_glint:
     effects: [0.0, 1.0]
     costs:
-      - { money: 50000 }
+      - { ticket: 4 }
 
 # 車体がダメージを受ける条件。条件を満たすたびに耐久力が 1 減ります（壊れにくさの確率で無効になります）。
 # 耐久力が尽きた車は、修理するまで走れません。
@@ -95,7 +95,7 @@ crash:
 
 # 修理の費用。どれだけ傷んでいても一定で、耐久力が全回復します。書き方はカスタマイズの costs と同じです。
 repair:
-  cost: { money: 5000 }
+  cost: { ticket: 2 }
 
 # 車体クラス（small = 小型、medium = 中型、large = 大型）。
 #   width / length / height: 建築できる大きさの上限（ブロック数）。length が車の前後方向です。
@@ -124,7 +124,7 @@ bodies:
       braking: 0.04
     durability: 10
     price_multiplier: 1.0
-    registration_cost: { ticket: 1 }
+    registration_cost: { ticket: 4 }
   medium:
     width: 5
     length: 7
@@ -138,7 +138,7 @@ bodies:
       braking: 0.06
     durability: 15
     price_multiplier: 1.5
-    registration_cost: { ticket: 2 }
+    registration_cost: { ticket: 6 }
   large:
     width: 7
     length: 9
@@ -152,4 +152,4 @@ bodies:
       braking: 0.08
     durability: 20
     price_multiplier: 2.0
-    registration_cost: { ticket: 3 }
+    registration_cost: { ticket: 8 }
