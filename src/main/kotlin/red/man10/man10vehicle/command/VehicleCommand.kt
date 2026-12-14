@@ -26,6 +26,7 @@ import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.PendingCreations
 import red.man10.man10vehicle.garage.TuningMenus
+import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
@@ -36,6 +37,7 @@ class VehicleCommand(
     private val selections: SelectionManager,
     private val seats: SeatManager,
     private val garage: Garage,
+    private val lookup: VehicleLookup,
     private val creations: PendingCreations,
     private val menus: TuningMenus,
     private val tickets: Tickets,
@@ -341,7 +343,7 @@ class VehicleCommand(
 
     /** A command about the vehicle whose key the player holds in their main hand. */
     private fun withKey(action: (Player, KeyData) -> Unit): Command<CommandSourceStack> =
-        playerOnly { player -> garage.heldKey(player)?.let { action(player, it) } }
+        playerOnly { player -> lookup.heldKey(player)?.let { action(player, it) } }
 
     private fun playerOnly(
         action: (Player, CommandContext<CommandSourceStack>) -> Unit,

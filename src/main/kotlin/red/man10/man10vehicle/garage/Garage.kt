@@ -24,6 +24,7 @@ import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.selection.Region
+import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.upgrade.Upgrade
@@ -42,6 +43,8 @@ class Garage(
     private val plugin: Plugin,
     private val repository: VehicleRepository,
     private val keys: VehicleKeys,
+    private val background: Background,
+    private val lookup: VehicleLookup,
     private val vehicles: VehicleManager,
     private val payments: Payments,
     private val store: SettingsStore,
@@ -60,7 +63,7 @@ class Garage(
 
     init {
         vehicles.onDamaged = { id, damage ->
-            inBackground({ repository.setDamage(id, damage) }) { result ->
+            background.run({ repository.setDamage(id, damage) }) { result ->
                 result.exceptionOrNull()?.let { e ->
                     plugin.logger.log(Level.SEVERE, "could not store the damage to vehicle $id", e)
                 }
@@ -98,13 +101,13 @@ class Garage(
         val id = UUID.randomUUID()
         val bytes = design.toBytes()
         val creator = player.uniqueId
-        inBackground({ repository.insert(id, name, design.type, bytes, creator, LocalDateTime.now()) }) { result ->
+        background.run({ repository.insert(id, name, design.type, bytes, creator, LocalDateTime.now()) }) { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not store vehicle $id", e)
                 payments.refund(player, cost)
                 player.sendMessage(Messages.error("データベースに保存できず、登録できませんでした。"))
                 player.sendMessage(Messages.detail("費用はお返ししました。"))
-                return@inBackground
+                return@run
             }
             clear(region)
             give(player, region, record)
@@ -119,16 +122,16 @@ class Garage(
 
     /** Shows [viewer] the vehicles [creator] registered, each with a button that reissues its key. */
     fun list(viewer: Player, creator: OfflinePlayer) {
-        inBackground({ repository.listByCreator(creator.uniqueId) }) { result ->
+        background.run({ repository.listByCreator(creator.uniqueId) }) { result ->
             val vehicles = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not list the vehicles of ${creator.uniqueId}", e)
                 viewer.sendMessage(Messages.error("データベースに接続できません。"))
-                return@inBackground
+                return@run
             }
             val name = creator.name ?: creator.uniqueId.toString()
             if (vehicles.isEmpty()) {
                 viewer.sendMessage(Messages.warn("$name が登録した車はありません。"))
-                return@inBackground
+                return@run
             }
             viewer.sendMessage(Messages.header("$name が登録した車 (${vehicles.size} 台)"))
             for (vehicle in vehicles) {
@@ -148,15 +151,15 @@ class Garage(
      * before stop working. The vehicle is put away if it is out, since it was brought out with one of those.
      */
     fun reissueKey(admin: Player, creator: OfflinePlayer, number: Int) {
-        inBackground({ repository.reissueKey(creator.uniqueId, number) }) { result ->
+        background.run({ repository.reissueKey(creator.uniqueId, number) }) { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $number of ${creator.uniqueId}", e)
                 admin.sendMessage(Messages.error("データベースに接続できません。"))
-                return@inBackground
+                return@run
             }
             if (record == null) {
                 admin.sendMessage(Messages.error("その作成者とナンバーの車は登録されていません。"))
-                return@inBackground
+                return@run
             }
             vehicles.putAway(record.id)
             val key = keys.create(record, creator.name ?: creator.uniqueId.toString(), settings.keyGlints(record.tuning))
@@ -205,7 +208,7 @@ class Garage(
     /** Brings out the vehicle [key] opens: onto [clicked], or where [player] stands when they clicked no ground. */
     private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
         if (!loading.add(key.vehicleId)) return
-        lookUp(player, key) { record ->
+        lookup.lookUp(player, key) { record ->
             loading.remove(key.vehicleId)
             if (record == null) return@lookUp
             val design = try {
@@ -240,7 +243,7 @@ class Garage(
 
     /** Shows [player] the vehicle [key] opens: its condition and upgrades, and what mending or improving them costs. */
     fun status(player: Player, key: KeyData) {
-        lookUp(player, key) { record ->
+        lookup.lookUp(player, key) { record ->
             if (record == null) return@lookUp
             player.sendMessage(
                 Messages.header("「${record.name}」").append(Messages.note(" (${record.type.displayName}車 / ${record.plate})")),
@@ -281,11 +284,11 @@ class Garage(
             buying.remove(key.vehicleId)
             done(bought)
         }
-        lookUp(player, key) { record ->
+        lookup.lookUp(player, key) { record ->
             val cost = record?.let { priceOf(player, it, upgrade) }
             if (record == null || cost == null || !payments.charge(player, cost)) return@lookUp finish(false)
             val level = record.tuning.level(upgrade)
-            inBackground({ repository.raise(record.id, upgrade, level) }) { result ->
+            background.run({ repository.raise(record.id, upgrade, level) }) { result ->
                 if (result.getOrDefault(false)) {
                     val tuning = record.tuning.with(upgrade, level + 1)
                     vehicles.retune(record.id, settings.performance(record.type, tuning), settings.toughness(tuning))
@@ -318,7 +321,7 @@ class Garage(
             buying.remove(key.vehicleId)
             done(bought)
         }
-        lookUp(player, key) { record ->
+        lookup.lookUp(player, key) { record ->
             val cost = settings.repairCost
             val refusal = when {
                 record == null -> null
@@ -328,7 +331,7 @@ class Garage(
             }
             refusal?.let(player::sendMessage)
             if (record == null || refusal != null || !payments.charge(player, cost)) return@lookUp finish(false)
-            inBackground({ repository.setDamage(record.id, 0) }) { result ->
+            background.run({ repository.setDamage(record.id, 0) }) { result ->
                 if (result.isSuccess) {
                     vehicles.repair(record.id)
                     player.sendMessage(Messages.success("「${record.name}」を修理しました。"))
@@ -356,37 +359,6 @@ class Garage(
             refusal.append(Messages.note(" 必要: ")).append(Messages.price(payments.describe(cost))),
         )
         return null
-    }
-
-    /** The key [player] holds in their main hand, or null after telling them to hold one. */
-    fun heldKey(player: Player): KeyData? {
-        val key = keys.read(player.inventory.itemInMainHand)
-        if (key == null) {
-            player.sendMessage(Messages.error("車の鍵を手に持って実行してください。"))
-        }
-        return key
-    }
-
-    /**
-     * Loads the vehicle [key] opens and hands it to [then], or hands it null after telling [player]
-     * why the key opens nothing. [then] gets null as well when [player] has left meanwhile: callers
-     * mark vehicles as being worked on, and have to hear back to unmark them.
-     */
-    fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
-        inBackground({ repository.find(key.vehicleId) }) { result ->
-            if (!player.isOnline) return@inBackground then(null)
-            val problem = when {
-                result.isFailure -> {
-                    plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", result.exceptionOrNull())
-                    "データベースに接続できません。"
-                }
-                result.getOrNull() == null -> "この鍵の車は登録されていません。"
-                result.getOrNull()?.keyVersion != key.version -> "この鍵は無効になっています。"
-                else -> null
-            }
-            if (problem != null) player.sendMessage(Messages.error(problem))
-            then(if (problem == null) result.getOrNull() else null)
-        }
     }
 
     /**
@@ -422,18 +394,6 @@ class Garage(
         if (player.isOnline) {
             player.sendMessage(Messages.warn("持ち物がいっぱいなので、鍵を建築の跡に落としました。"))
         }
-    }
-
-    /** Runs [work] off the server thread and hands its outcome to [then] back on it. */
-    private fun <T> inBackground(work: () -> T, then: (Result<T>) -> Unit) {
-        val scheduler = plugin.server.scheduler
-        scheduler.runTaskAsynchronously(
-            plugin,
-            Runnable {
-                val result = runCatching(work)
-                scheduler.runTask(plugin, Runnable { then(result) })
-            },
-        )
     }
 
     private companion object {
