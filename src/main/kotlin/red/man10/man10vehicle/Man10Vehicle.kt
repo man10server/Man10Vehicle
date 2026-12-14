@@ -40,7 +40,7 @@ class Man10Vehicle : JavaPlugin() {
         val seats = SeatManager(this, settings.maxSeats)
         val keys = VehicleKeys(this)
         val vehicles = VehicleManager(this, keys, settings.shrinkRiders, settings.crashSpeed, settings.fallHeight).also { vehicles = it }
-        val tickets = Tickets(this, settings.ticketName)
+        val tickets = Tickets(this, settings.ticket)
         val payments = Payments(this, tickets)
         val garage = Garage(this, VehicleRepository(database), keys, vehicles, payments, settings)
         val menus = TuningMenus(this, garage, keys, payments, settings)

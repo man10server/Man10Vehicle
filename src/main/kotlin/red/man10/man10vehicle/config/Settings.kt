@@ -1,9 +1,11 @@
 package red.man10.man10vehicle.config
 
+import org.bukkit.Material
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.TicketSpec
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.upgrade.UpgradeSpec
@@ -35,8 +37,7 @@ data class Settings(
     val fallHeight: Double,
     /** What it costs to mend a damaged vehicle, however damaged it is. */
     val repairCost: Cost,
-    /** What players see car tickets called. */
-    val ticketName: String,
+    val ticket: TicketSpec,
 ) {
 
     fun body(type: BodyType): BodySpec = bodies.getValue(type)
@@ -132,8 +133,17 @@ data class Settings(
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed must be above 0 and at most 1, got $crashSpeed" }
             val fallHeight = config.getDouble("crash.fall_height")
             require(fallHeight > 0.0) { "crash.fall_height must be more than 0, got $fallHeight" }
-            val ticketName = config.getString("ticket.name").orEmpty()
-            require(ticketName.isNotBlank()) { "ticket.name must not be empty" }
+            val ticketMaterial = config.getString("ticket.material").orEmpty()
+            val ticket = TicketSpec(
+                material = requireNotNull(Material.matchMaterial(ticketMaterial)?.takeIf { it.isItem && !it.isAir }) {
+                    "ticket.material: $ticketMaterial is not an item"
+                },
+                name = config.getString("ticket.name").orEmpty(),
+                lore = config.getStringList("ticket.lore"),
+                customModelData = config.getInt("ticket.custom_model_data"),
+            )
+            require(ticket.name.isNotBlank()) { "ticket.name must not be empty" }
+            require(ticket.customModelData >= 0) { "ticket.custom_model_data must not be negative, got ${ticket.customModelData}" }
             val repairCost = costAt(config, "repair.cost")
             return Settings(
                 mysql,
@@ -144,7 +154,7 @@ data class Settings(
                 crashSpeed,
                 fallHeight,
                 repairCost,
-                ticketName,
+                ticket,
             )
         }
 

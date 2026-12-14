@@ -21,9 +21,17 @@ shrink_riders: false
 
 # カーチケット。このプラグイン専用の支払い用アイテムです。
 # /vehicle admin ticket <プレイヤー> [枚数] で発行します。
-#   name: アイテムの表示名。変更しても、発行済みのチケットの名前は変わりません（そのまま使えます）。
+#   material:          アイテムの種類（PAPER、NAME_TAG など）。
+#   name:              表示名。<gold> や <#ffaa00> のような MiniMessage の書式で色を付けられます。
+#   lore:              説明文。1 行ずつ書きます。name と同じ書式が使えます。
+#   custom_model_data: リソースパックで見た目を変えるための番号。0 にすると付けません。
+# ここを変更しても、発行済みのチケットの見た目は変わりません（そのまま使えます）。
 ticket:
-  name: カーチケット
+  material: PAPER
+  name: <gold>カーチケット
+  lore:
+    - <gray>車の登録やカスタマイズの支払いに使えます
+  custom_model_data: 0
 
 # カスタマイズ。鍵を持っている人が、1 レベルずつ購入できます。
 #   effects: レベルごとの効果。先頭がレベル 0（何もしていない状態）です。
