@@ -35,13 +35,15 @@ class Condition(val durability: Int, var damage: Int, var toughness: Double) {
 /**
  * Keeps track of the vehicles in the world: who gets in and out of them, what crashes do to them, and when
  * they are put away. With [shrinkRiders], players are scaled down like the body for as long as they ride one.
- * A vehicle that runs into something at [crashSpeed] of its top speed or more is damaged by it.
+ * A vehicle that runs into something at [crashSpeed] of its top speed or more is damaged by it,
+ * and so is one that falls [fallHeight] blocks or more.
  */
 class VehicleManager(
     private val plugin: Plugin,
     private val keys: VehicleKeys,
     private val shrinkRiders: Boolean,
     private val crashSpeed: Double,
+    private val fallHeight: Double,
 ) : Listener {
 
     /**
@@ -206,20 +208,26 @@ class VehicleManager(
 
     private fun tick() {
         for (entry in entries) {
-            val impact = entry.vehicle.tick()
-            if (impact >= BUMP_SPEED) crashed(entry, impact)
+            val impact = entry.vehicle.tick() ?: continue
+            when {
+                impact.speed >= crashSpeed -> crashed(entry, "ぶつかって車体にダメージが入った！")
+                impact.fall >= fallHeight -> crashed(entry, "落下の衝撃で車体にダメージが入った！")
+                impact.speed >= BUMP_SPEED || impact.fall >= BUMP_FALL -> {
+                    val at = entry.vehicle.location
+                    at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
+                }
+            }
         }
         if (++ticks % 20 == 0) sweep()
     }
 
-    /** [entry] ran into something at [impact] of its top speed: makes the noise of it, and damages the body if it was fast enough. */
-    private fun crashed(entry: Entry, impact: Double) {
+    /**
+     * [entry] hit something hard enough to be damaged by it: makes the noise of it, and damages the body
+     * unless it is tough enough this time. Its riders hear [warning] the first time since it was brought out.
+     */
+    private fun crashed(entry: Entry, warning: String) {
         val vehicle = entry.vehicle
         val at = vehicle.location
-        if (impact < crashSpeed) {
-            at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
-            return
-        }
         at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
         val condition = entry.condition ?: return
         if (condition.isBroken || Random.nextDouble() < condition.toughness) return
@@ -229,7 +237,7 @@ class VehicleManager(
         val riders = vehicle.seats.mapNotNull { it.rider }
         if (!entry.warned) {
             entry.warned = true
-            riders.forEach { it.sendMessage(Component.text("ぶつかって車体にダメージが入った！", NamedTextColor.YELLOW)) }
+            riders.forEach { it.sendMessage(Component.text(warning, NamedTextColor.YELLOW)) }
         }
         val left = condition.durability - condition.damage
         riders.forEach {
@@ -284,6 +292,9 @@ class VehicleManager(
         // Share of its top speed below which a vehicle touching something makes no noise.
         // Above the speed a vehicle gains in a tick, so that one held against a wall stays quiet.
         private const val BUMP_SPEED = 0.2
+
+        // Blocks a vehicle falls before landing makes a noise: more than it drops going down a slab.
+        private const val BUMP_FALL = 1.0
 
         private const val BUMP_VOLUME = 0.6f
         private const val BUMP_PITCH = 0.7f
