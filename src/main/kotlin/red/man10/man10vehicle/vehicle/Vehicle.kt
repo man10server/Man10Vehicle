@@ -43,6 +43,12 @@ class Vehicle private constructor(
         val rider: Player? get() = carrier.passengers.firstNotNullOfOrNull { it as? Player }
     }
 
+    /**
+     * What a vehicle ran into during a tick: [speed] is how fast it hit something in its way, as a share
+     * of its top speed, and [fall] how far it fell before it landed, in blocks. Either is 0 when it did not.
+     */
+    class Impact(val speed: Double, val fall: Double)
+
     /** A point of the body's footprint, in blocks from its center along the axes of the build. */
     private class Probe(val x: Double, val z: Double)
 
@@ -50,6 +56,9 @@ class Vehicle private constructor(
     private var heading = heading
     private var speed = 0.0
     private var fallSpeed = 0.0
+
+    // Height the bottom of the body was at when it last left the ground, or NaN while it stands on some.
+    private var fellFrom = Double.NaN
 
     // Yaw the pieces were last told to face. Seeding the counter from the entity id spreads
     // the rotation updates of different vehicles over different ticks.
@@ -108,12 +117,12 @@ class Vehicle private constructor(
 
     /**
      * Moves the vehicle by one tick of what its driver asks for. Without a driver it rolls to a stop.
-     * Returns how hard it ran into something on the way, as a share of its top speed, or 0 when it did not.
+     * Returns what it ran into on the way, or null when it ran into nothing.
      */
-    fun tick(): Double {
-        if (!root.isValid) return 0.0
+    fun tick(): Impact? {
+        if (!root.isValid) return null
         val driver = seats.first().rider
-        if (driver == null && speed == 0.0 && fallSpeed == 0.0) return 0.0
+        if (driver == null && speed == 0.0 && fallSpeed == 0.0) return null
         val input = driver?.currentInput
         val throttle = if (input == null || broken) 0 else axis(input.isForward, input.isBackward)
         val steer = if (input == null) 0 else axis(input.isRight, input.isLeft)
@@ -131,7 +140,7 @@ class Vehicle private constructor(
         var x = from.x
         var y = from.y
         var z = from.z
-        var impact = 0.0
+        var hit = 0.0
         if (speed != 0.0) {
             // A fast vehicle moves in several short steps, so that it cannot jump over a wall thinner than its stride.
             val steps = ceil(abs(speed) / MAX_STRIDE).toInt()
@@ -141,7 +150,7 @@ class Vehicle private constructor(
             for (step in 1..steps) {
                 val ground = probe(world, x + strideX, y, z + strideZ, 0.0)
                 if (ground == null) {
-                    impact = abs(speed) / performance.maxSpeed
+                    hit = abs(speed) / performance.maxSpeed
                     // Closes in on what is in the way, so that the next push on the throttle does not hit it again.
                     var part = 0.5
                     while (abs(speed) / steps * part >= CONTACT_GAP) {
@@ -166,12 +175,18 @@ class Vehicle private constructor(
         // Where it has got to, the vehicle rests on the ground or goes on falling.
         val drop = fallSpeed + GRAVITY
         val ground = probe(world, x, y, z, drop)
+        var fall = 0.0
         if (ground != null && ground.isNaN()) {
+            if (fellFrom.isNaN()) fellFrom = y
             fallSpeed = drop
             y = max(y - drop, world.minHeight.toDouble())
         } else {
             fallSpeed = 0.0
             if (ground != null) y = ground
+            if (!fellFrom.isNaN()) {
+                fall = fellFrom - y
+                fellFrom = Double.NaN
+            }
         }
 
         val to = Location(world, x, y, z)
@@ -197,7 +212,7 @@ class Vehicle private constructor(
                 seat.carrier.teleport(at, TeleportFlag.EntityState.RETAIN_PASSENGERS)
             }
         }
-        return impact
+        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
     }
 
     /** Removes the vehicle from the world. Anyone riding it is left where their seat was. */

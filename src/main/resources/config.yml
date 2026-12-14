@@ -1,5 +1,8 @@
-# Where registered vehicles are kept. Without a reachable database, vehicles can still be previewed
-# and taken for a test drive, but not registered or brought out with a key.
+# Man10Vehicle の設定ファイル。変更を反映するにはサーバーの再起動が必要です。
+
+# 登録した車を保存するデータベース（MySQL）。
+# 接続できない場合もプラグインは動きますが、使えるのはプレビューと試乗だけになり、
+# 車の登録と、鍵での出し入れはできません。
 mysql:
   host: localhost
   port: 3306
@@ -7,78 +10,90 @@ mysql:
   user: root
   password: ''
 
-# How long a vehicle brought out with its key stays out with nobody riding it, in seconds.
-# After that it is put away, and its key brings it out again.
+# 鍵で出した車が、誰も乗っていないまま何秒たったら自動でしまわれるか。
+# しまわれた車は、鍵を使えばまた出せます。
 idle_seconds: 300
 
-# Whether players shrink to the scale of the body while they ride it, so that they fit a cabin built
-# to the proportions of a full-size player. They get their own size back when they get out.
+# 車に乗っている間、プレイヤーを車体と同じ倍率に縮めるかどうか。
+# 車は建築より小さく表示されるので、縮めないと頭が屋根を突き抜けることがあります。
+# 降りると元の大きさに戻ります。
 shrink_riders: false
 
-# Upgrades the holder of a vehicle's key can buy for it, one level at a time.
-#   effects: what each level does, starting with level 0: a multiplier on what the vehicle's class does by itself.
-#   costs: the base price of level 1, level 2 and so on, which each body class multiplies by its
-#          price_multiplier below. A price is money (which needs Vault and an economy plugin),
-#          an item with an amount, or both: { money: 1000 }, { item: DIAMOND, amount: 8 }.
+# カスタマイズ。鍵を持っている人が、1 レベルずつ購入できます。
+#   effects: レベルごとの効果。先頭がレベル 0（何もしていない状態）です。
+#            車体クラスの性能（下の bodies の performance）に掛ける倍率を書きます。
+#   costs:   レベル 1、レベル 2 … に上げるための基準価格。
+#            実際の価格は、車体クラスの price_multiplier（下の bodies）を掛けた額になります。
+#            お金は { money: 1000 }、アイテムは { item: DIAMOND, amount: 8 } のように書き、
+#            両方を書くと両方が必要になります。
+#            お金の支払いには Vault と、Vault に対応した経済プラグインが必要です。
 upgrades:
+  # 最高速度
   speed:
     effects: [1.0, 1.1, 1.2, 1.3]
     costs:
       - { money: 10000 }
       - { money: 30000 }
       - { money: 100000 }
+  # 加速性能
   acceleration:
     effects: [1.0, 1.1, 1.2, 1.3]
     costs:
       - { money: 10000 }
       - { money: 30000 }
       - { money: 100000 }
+  # まがりやすさ
   handling:
     effects: [1.0, 1.1, 1.2, 1.3]
     costs:
       - { money: 10000 }
       - { money: 30000 }
       - { money: 100000 }
+  # 止まりやすさ
   braking:
     effects: [1.0, 1.1, 1.2, 1.3]
     costs:
       - { money: 10000 }
       - { money: 30000 }
       - { money: 100000 }
-  # For toughness the effect is the chance, from 0 to 1, that a crash does the body no damage.
+  # 壊れにくさ。effects は倍率ではなく、衝突してもダメージを受けない確率（0〜1）です。
   toughness:
     effects: [0.0, 0.25, 0.5, 0.75]
     costs:
       - { money: 10000 }
       - { money: 30000 }
       - { money: 100000 }
-  # Only for looks: once the effect is above 0, the vehicle's key glints like an enchanted item.
+  # 鍵のエフェクト。性能は変わらず、見た目だけのカスタマイズです。
+  # effects が 0 より大きいレベルになると、車の鍵がエンチャントされたアイテムのように光ります。
   key_glint:
     effects: [0.0, 1.0]
     costs:
       - { money: 50000 }
 
-# A vehicle that runs into something at this share of its top speed or more takes one point of damage.
-# One that has taken as many as its class's durability stops driving until it is repaired.
+# 車体がダメージを受ける条件。条件を満たすたびに耐久力が 1 減ります（壊れにくさの確率で無効になります）。
+# 耐久力が尽きた車は、修理するまで走れません。
+#   damage_speed: 最高速度に対してこの割合以上の速さで、何かにぶつかったとき。
+#   fall_height:  このブロック数以上の高さから落ちて、着地したとき。
 crash:
   damage_speed: 0.9
+  fall_height: 3.0
 
-# What /vehicle repair costs. It undoes all the damage at once. Written like the prices of upgrades.
+# 修理の費用。どれだけ傷んでいても一定で、耐久力が全回復します。書き方はカスタマイズの costs と同じです。
 repair:
   cost: { money: 5000 }
 
-# Body classes.
-#   width / length / height: the largest build allowed, in blocks. Length runs along the front of the vehicle.
-#   display_width: how wide a build of full width appears in the world, in blocks. Sets the scale of the body.
-#   seats: how many players the body carries, the driver included.
-#   performance: how a body of the class drives.
-#     max_speed: top speed, in blocks per tick (0.4 is 8 blocks per second).
-#     acceleration: speed gained per tick while the driver holds forward.
-#     turn_rate: degrees turned per tick at top speed.
-#     braking: speed lost per tick while the driver brakes.
-#   durability: how many damaging crashes the body takes before it stops driving.
-#   price_multiplier: what upgrades cost a body of the class, as a multiple of their base prices above.
-# The most blocks a body may show is (width x length x height) x (display_width / width), rounded down.
+# 車体クラス（small = 小型、medium = 中型、large = 大型）。
+#   width / length / height: 建築できる大きさの上限（ブロック数）。length が車の前後方向です。
+#   display_width:    幅いっぱいに建築した車が、ワールド上で何ブロック幅に見えるか。車体の縮尺が決まります。
+#   seats:            乗れる人数（運転手を含む）。
+#   performance:      このクラスの車の走行性能。
+#     max_speed:      最高速度（ブロック/tick）。0.4 で秒速 8 ブロックです。
+#     acceleration:   前進キーを押している間、1 tick ごとに増える速度。
+#     turn_rate:      最高速度で走っているときに、1 tick で曲がる角度（度）。
+#     braking:        ブレーキをかけている間、1 tick ごとに減る速度。
+#   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
+#   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
+# 車体に使えるブロック数の上限は「width × length × height × (display_width ÷ width)」の切り捨てです。
 bodies:
   small:
     width: 3
