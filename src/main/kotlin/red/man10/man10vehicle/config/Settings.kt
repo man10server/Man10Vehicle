@@ -35,6 +35,8 @@ data class Settings(
     val fallHeight: Double,
     /** What it costs to mend a damaged vehicle, however damaged it is. */
     val repairCost: Cost,
+    /** What players see car tickets called. */
+    val ticketName: String,
 ) {
 
     fun body(type: BodyType): BodySpec = bodies.getValue(type)
@@ -131,6 +133,8 @@ data class Settings(
             // the price has to be read from those; mixing the two would add the bundled money to an item price.
             val fallHeight = config.getDouble("crash.fall_height")
             require(fallHeight > 0.0) { "crash.fall_height must be more than 0, got $fallHeight" }
+            val ticketName = config.getString("ticket.name").orEmpty()
+            require(ticketName.isNotBlank()) { "ticket.name must not be empty" }
             val repair = if (config.isSet("repair.cost")) config else config.defaultSection
             val repairCost = Cost.parse(
                 requireNotNull(repair?.getConfigurationSection("repair.cost")) { "repair.cost is missing" }.getValues(false),
@@ -145,6 +149,7 @@ data class Settings(
                 crashSpeed,
                 fallHeight,
                 repairCost,
+                ticketName,
             )
         }
 
