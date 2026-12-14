@@ -46,7 +46,7 @@ class Garage(
     private val loading = HashSet<UUID>()
 
     // Vehicles an upgrade or a repair is being bought for, so that one price cannot buy two.
-    private val upgrading = HashSet<UUID>()
+    private val buying = HashSet<UUID>()
 
     // Server tick of each player's last use of a key.
     private val lastUse = HashMap<UUID, Int>()
@@ -154,8 +154,9 @@ class Garage(
         val key = keys.read(event.item) ?: return
         // A key is a tripwire hook, which the click would otherwise place.
         event.isCancelled = true
-        if (event.hand != EquipmentSlot.HAND) return
         val player = event.player
+        // Sneaking with the key opens the tuning screen instead, which is not the garage's to do.
+        if (event.hand != EquipmentSlot.HAND || player.isSneaking) return
         // One click on a block can arrive twice, as a click on the block and as a click in the air.
         val now = plugin.server.currentTick
         val last = lastUse.put(player.uniqueId, now)
@@ -212,9 +213,8 @@ class Garage(
         }
     }
 
-    /** Shows [player] the vehicle whose key they hold: its upgrades, and what the next level of each costs. */
-    fun status(player: Player) {
-        val key = heldKey(player) ?: return
+    /** Shows [player] the vehicle [key] opens: its upgrades, and what the next level of each costs. */
+    fun status(player: Player, key: KeyData) {
         lookUp(player, key) { record ->
             if (record == null) return@lookUp
             player.sendMessage(
@@ -259,19 +259,21 @@ class Garage(
         }
     }
 
-    /** Raises [upgrade] of the vehicle whose key [player] holds by one level, for what that level costs. */
-    fun upgrade(player: Player, upgrade: Upgrade) {
-        val key = heldKey(player) ?: return
-        if (!upgrading.add(key.vehicleId)) return
+    /**
+     * Raises [upgrade] of the vehicle [key] opens by one level, for what that level costs [player].
+     * [done] hears whether it went through, once that is settled.
+     */
+    fun upgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit = {}) {
+        if (!buying.add(key.vehicleId)) return done(false)
+        fun finish(bought: Boolean) {
+            buying.remove(key.vehicleId)
+            done(bought)
+        }
         lookUp(player, key) { record ->
             val cost = record?.let { priceOf(player, it, upgrade) }
-            if (record == null || cost == null || !payments.charge(player, cost)) {
-                upgrading.remove(key.vehicleId)
-                return@lookUp
-            }
+            if (record == null || cost == null || !payments.charge(player, cost)) return@lookUp finish(false)
             val level = record.tuning.level(upgrade)
             inBackground({ repository.raise(record.id, upgrade, level) }) { result ->
-                upgrading.remove(record.id)
                 if (result.getOrDefault(false)) {
                     val tuning = record.tuning.with(upgrade, level + 1)
                     vehicles.retune(record.id, settings.performance(record.type, tuning), settings.toughness(tuning))
@@ -282,21 +284,29 @@ class Garage(
                             NamedTextColor.GREEN,
                         ),
                     )
+                    finish(true)
                 } else {
                     result.exceptionOrNull()?.let { e ->
                         plugin.logger.log(Level.SEVERE, "could not upgrade vehicle ${record.id}", e)
                     }
                     payments.refund(player, cost)
                     player.sendMessage(Component.text("強化を保存できなかったため、費用はお返ししました。", NamedTextColor.RED))
+                    finish(false)
                 }
             }
         }
     }
 
-    /** Undoes all the damage to the vehicle whose key [player] holds, for what a repair costs. */
-    fun repair(player: Player) {
-        val key = heldKey(player) ?: return
-        if (!upgrading.add(key.vehicleId)) return
+    /**
+     * Undoes all the damage to the vehicle [key] opens, for what a repair costs [player].
+     * [done] hears whether it went through, once that is settled.
+     */
+    fun repair(player: Player, key: KeyData, done: (Boolean) -> Unit = {}) {
+        if (!buying.add(key.vehicleId)) return done(false)
+        fun finish(bought: Boolean) {
+            buying.remove(key.vehicleId)
+            done(bought)
+        }
         lookUp(player, key) { record ->
             val cost = settings.repairCost
             val refusal = when {
@@ -306,12 +316,8 @@ class Garage(
                     ?.append(payments.describe(cost).color(NamedTextColor.GRAY))
             }
             refusal?.let(player::sendMessage)
-            if (record == null || refusal != null || !payments.charge(player, cost)) {
-                upgrading.remove(key.vehicleId)
-                return@lookUp
-            }
+            if (record == null || refusal != null || !payments.charge(player, cost)) return@lookUp finish(false)
             inBackground({ repository.setDamage(record.id, 0) }) { result ->
-                upgrading.remove(record.id)
                 if (result.isSuccess) {
                     vehicles.repair(record.id)
                     player.sendMessage(Component.text("「${record.name}」を修理しました。", NamedTextColor.GREEN))
@@ -320,6 +326,7 @@ class Garage(
                     payments.refund(player, cost)
                     player.sendMessage(Component.text("修理を保存できなかったため、費用はお返ししました。", NamedTextColor.RED))
                 }
+                finish(result.isSuccess)
             }
         }
     }
@@ -341,7 +348,7 @@ class Garage(
     }
 
     /** The key [player] holds in their main hand, or null after telling them to hold one. */
-    private fun heldKey(player: Player): KeyData? {
+    fun heldKey(player: Player): KeyData? {
         val key = keys.read(player.inventory.itemInMainHand)
         if (key == null) {
             player.sendMessage(Component.text("車の鍵を手に持って実行してください。", NamedTextColor.RED))
@@ -351,11 +358,12 @@ class Garage(
 
     /**
      * Loads the vehicle [key] opens and hands it to [then], or hands it null after telling [player]
-     * why the key opens nothing. [then] is not called at all when [player] has left meanwhile.
+     * why the key opens nothing. [then] gets null as well when [player] has left meanwhile: callers
+     * mark vehicles as being worked on, and have to hear back to unmark them.
      */
-    private fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
+    fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
         inBackground({ repository.find(key.vehicleId) }) { result ->
-            if (!player.isOnline) return@inBackground
+            if (!player.isOnline) return@inBackground then(null)
             val problem = when {
                 result.isFailure -> {
                     plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", result.exceptionOrNull())
