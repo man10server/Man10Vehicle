@@ -393,24 +393,18 @@ class Garage(
      * Whether [player] may break every block in [region], going by what the plugins that protect land,
      * such as WorldGuard, say to them breaking it. Stops at the first block they may not break.
      */
-    private fun mayBreak(player: Player, region: Region): Boolean {
-        for (x in region.minX..region.maxX) for (y in region.minY..region.maxY) for (z in region.minZ..region.maxZ) {
-            val block = region.world.getBlockAt(x, y, z)
-            if (block.type.isAir) continue
+    private fun mayBreak(player: Player, region: Region): Boolean =
+        region.blocks.filterNot { it.type.isAir }.all { block ->
             val event = BlockBreakEvent(block, player)
             // The build is taken, not mined: whoever goes on to handle the event has nothing to drop.
             event.isDropItems = false
             event.expToDrop = 0
-            if (!event.callEvent()) return false
+            event.callEvent()
         }
-        return true
-    }
 
     /** Takes the build away. Nothing drops, and neighbouring blocks are left as they are. */
     private fun clear(region: Region) {
-        for (x in region.minX..region.maxX) for (y in region.minY..region.maxY) for (z in region.minZ..region.maxZ) {
-            region.world.getBlockAt(x, y, z).setType(Material.AIR, false)
-        }
+        region.blocks.forEach { it.setType(Material.AIR, false) }
     }
 
     /** Hands [player] the key, or leaves it where the build stood when they cannot take it. */

@@ -49,7 +49,7 @@ class PendingCreations(
         pending.remove(playerId)?.timeout?.cancel()
         vehicles.preview(player, design, spec)
         val timeout = plugin.server.scheduler.runTaskLater(plugin, Runnable { expire(playerId) }, TIMEOUT_SECONDS * 20L)
-        pending[playerId] = Pending(region, design, name, blocksOf(region), onRegistered, timeout)
+        pending[playerId] = Pending(region, design, name, snapshot(region), onRegistered, timeout)
     }
 
     /** Registers what [player] was asked to confirm, for what registering it costs. */
@@ -60,7 +60,7 @@ class PendingCreations(
             return
         }
         // What is registered must be what was previewed, and what is taken in exchange what was captured.
-        if (blocksOf(waiting.region) != waiting.blocks) {
+        if (snapshot(waiting.region) != waiting.blocks) {
             drop(player.uniqueId)
             player.sendMessage(Messages.error("建築が変わったため、作成を取り消しました。"))
             player.sendMessage(Messages.detail("もう一度 /vehicle create を実行してください。"))
@@ -98,13 +98,7 @@ class PendingCreations(
         return true
     }
 
-    private fun blocksOf(region: Region): List<BlockData> {
-        val blocks = ArrayList<BlockData>(region.sizeX * region.sizeY * region.sizeZ)
-        for (x in region.minX..region.maxX) for (y in region.minY..region.maxY) for (z in region.minZ..region.maxZ) {
-            blocks += region.world.getBlockAt(x, y, z).blockData
-        }
-        return blocks
-    }
+    private fun snapshot(region: Region): List<BlockData> = region.blocks.map { it.blockData }.toList()
 
     companion object {
         /** How long a build waits to be confirmed. */
