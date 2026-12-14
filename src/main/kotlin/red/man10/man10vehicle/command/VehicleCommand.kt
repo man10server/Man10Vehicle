@@ -8,13 +8,8 @@ import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
-import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.event.ClickEvent
-import net.kyori.adventure.text.event.HoverEvent
-import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
-import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.config.SettingsStore
@@ -30,6 +25,7 @@ import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
 
+/** The `/vehicle` command: its subcommands, who may run each, and whom each hands the work to. */
 class VehicleCommand(
     private val selections: SelectionManager,
     private val seats: SeatManager,
@@ -42,9 +38,14 @@ class VehicleCommand(
     private val store: SettingsStore,
 ) {
 
+    private val help = Help(tickets)
+
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
-            .executes(::help)
+            .executes { context ->
+                help.show(context.source.sender)
+                Command.SINGLE_SUCCESS
+            }
             .then(builderOnly("tool").executes(playerOnly(::giveTools)))
             .then(
                 builderOnly("pos1").executes(
@@ -73,7 +74,7 @@ class VehicleCommand(
             .then(Commands.literal("status").executes(withKey { player, key -> workshop.status(player, key) }))
             .then(
                 Commands.literal("admin")
-                    .requires { it.sender.hasPermission(ADMIN_PERMISSION) }
+                    .requires { it.sender.hasPermission(Permissions.ADMIN) }
                     .then(
                         Commands.literal("list").then(
                             Commands.argument("creator", StringArgumentType.word()).executes(
@@ -118,62 +119,6 @@ class VehicleCommand(
             )
             .build()
 
-    /** `/vehicle` by itself: the subcommands the sender may use, each with what it does. */
-    private fun help(context: CommandContext<CommandSourceStack>): Int {
-        val sender = context.source.sender
-        sender.sendMessage(Messages.header("コマンド一覧"))
-        if (sender.hasPermission(BUILD_PERMISSION)) {
-            helpSection(
-                sender,
-                "車を作る",
-                "tool" to "ワンドと座席ツールを受け取る",
-                "pos1" to "立っている場所を始点にする",
-                "pos2" to "立っている場所を終点にする",
-                "seat clear" to "座席の指定をすべて消す",
-                "create <クラス> [名前]" to "プレビューして登録を確認",
-                "confirm" to "プレビュー中の車を登録する",
-                "cancel" to "車の作成を取り消す",
-            )
-            val classes = BodyType.entries.joinToString(" / ") { "${it.key} (${it.displayName})" }
-            sender.sendMessage(Messages.note(" クラス: $classes"))
-        }
-        helpSection(
-            sender,
-            "車を使う (鍵を手に持って実行)",
-            "tune" to "カスタマイズ画面で強化・修理する",
-            "status" to "車の状態を見る",
-        )
-        if (sender.hasPermission(ADMIN_PERMISSION)) {
-            helpSection(
-                sender,
-                "管理",
-                "admin list <作成者>" to "登録した車の一覧",
-                "admin rekey <作成者> <ナンバー>" to "鍵を再発行",
-                "admin ticket <プレイヤー> [枚数]" to "${tickets.name}を渡す",
-                "admin reload" to "config.yml を読み直す",
-            )
-        }
-        return Command.SINGLE_SUCCESS
-    }
-
-    /**
-     * Lines of help under [title]: each entry is a subcommand with its arguments, and what it does.
-     * They go without the prefix, which would leave too little of a chat line for them.
-     */
-    private fun helpSection(sender: CommandSender, title: String, vararg entries: Pair<String, String>) {
-        sender.sendMessage(Component.text(" $title", NamedTextColor.YELLOW))
-        for ((usage, description) in entries) {
-            // Clicking a line puts the command in the chat box, up to where its arguments begin.
-            val typed = "/vehicle " + usage.takeWhile { it != '<' && it != '[' }
-            sender.sendMessage(
-                Component.text(" /vehicle $usage", NamedTextColor.WHITE)
-                    .clickEvent(ClickEvent.suggestCommand(typed))
-                    .hoverEvent(HoverEvent.showText(Component.text("クリックで入力", NamedTextColor.GRAY)))
-                    .append(Messages.note(" $description")),
-            )
-        }
-    }
-
     /** Hands [player] the two tools a build is marked out with, dropping at their feet what they cannot carry. */
     private fun giveTools(player: Player) {
         player.inventory.addItem(selections.createWand(), seats.createTool()).values
@@ -185,7 +130,7 @@ class VehicleCommand(
 
     /** A subcommand for those who may build vehicles. Anyone holding a key may use the others. */
     private fun builderOnly(name: String): LiteralArgumentBuilder<CommandSourceStack> =
-        Commands.literal(name).requires { it.sender.hasPermission(BUILD_PERMISSION) }
+        Commands.literal(name).requires { it.sender.hasPermission(Permissions.BUILD) }
 
     /**
      * `create <class>`, optionally followed by the name of the vehicle, which may contain spaces.
@@ -221,9 +166,7 @@ class VehicleCommand(
         tickets.give(receiver, amount)
         receiver.sendMessage(Messages.success("${tickets.name}を $amount 枚受け取りました。"))
         if (sender != receiver) {
-            sender.sendMessage(
-                Messages.success("${receiver.name} に${tickets.name}を $amount 枚渡しました。"),
-            )
+            sender.sendMessage(Messages.success("${receiver.name} に${tickets.name}を $amount 枚渡しました。"))
         }
         return Command.SINGLE_SUCCESS
     }
@@ -234,9 +177,7 @@ class VehicleCommand(
         val after = try {
             store.reload()
         } catch (e: IllegalArgumentException) {
-            sender.sendMessage(
-                Messages.error("config.yml を読み込めませんでした。設定は前のままです: ${e.message}"),
-            )
+            sender.sendMessage(Messages.error("config.yml を読み込めませんでした。設定は前のままです: ${e.message}"))
             return 0
         }
         sender.sendMessage(Messages.success("config.yml を読み込み直しました。"))
@@ -270,9 +211,7 @@ class VehicleCommand(
     ): Command<CommandSourceStack> = Command { context ->
         val player = context.source.executor as? Player
         if (player == null) {
-            context.source.sender.sendMessage(
-                Messages.error("このコマンドはゲーム内からのみ使えます。"),
-            )
+            context.source.sender.sendMessage(Messages.error("このコマンドはゲーム内からのみ使えます。"))
             return@Command 0
         }
         action(player, context)
@@ -282,8 +221,6 @@ class VehicleCommand(
     companion object {
         const val DESCRIPTION = "Builds vehicles from a block selection and upgrades them"
 
-        private const val BUILD_PERMISSION = "man10vehicle.build"
-        private const val ADMIN_PERMISSION = "man10vehicle.admin"
         private const val MAX_TICKETS_AT_ONCE = 640
     }
 }
