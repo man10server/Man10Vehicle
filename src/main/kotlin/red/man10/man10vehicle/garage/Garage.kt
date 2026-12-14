@@ -72,9 +72,9 @@ class Garage(
      * Registers [design], built in [region], as a vehicle called [name] and gives [player] its key,
      * for what registering a vehicle of its class costs. The blocks of the build are taken in exchange,
      * once the vehicle is safely stored. [onRegistered] runs after that, and not at all when
-     * [player] could not pay or the vehicle could not be stored.
+     * the vehicle could not be stored. False, with nothing done, when [player] could not pay.
      */
-    fun register(player: Player, region: Region, design: BodyDesign, name: String, onRegistered: () -> Unit) {
+    fun register(player: Player, region: Region, design: BodyDesign, name: String, onRegistered: () -> Unit): Boolean {
         val cost = settings.body(design.type).registrationCost
         val refusal = payments.refusal(player, cost)
         if (refusal != null || !payments.charge(player, cost)) {
@@ -83,7 +83,7 @@ class Garage(
                     .append(Component.text(" 登録費用: ", NamedTextColor.GRAY))
                     .append(payments.describe(cost).color(NamedTextColor.GRAY)),
             )
-            return
+            return false
         }
         val id = UUID.randomUUID()
         val bytes = design.toBytes()
@@ -111,6 +111,7 @@ class Garage(
             )
             onRegistered()
         }
+        return true
     }
 
     /** Shows [viewer] the vehicles [creator] registered, each with a button that reissues its key. */
