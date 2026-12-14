@@ -12,7 +12,7 @@ import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.Database
 import red.man10.man10vehicle.storage.VehicleRepository
-import red.man10.man10vehicle.upgrade.Payments
+import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.vehicle.VehicleManager
 
 class Man10Vehicle : JavaPlugin() {

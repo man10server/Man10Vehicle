@@ -3,7 +3,7 @@ package red.man10.man10vehicle.config
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
-import red.man10.man10vehicle.upgrade.Cost
+import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.upgrade.UpgradeSpec

@@ -1,4 +1,4 @@
-package red.man10.man10vehicle.upgrade
+package red.man10.man10vehicle.payment
 
 import net.kyori.adventure.text.Component
 import org.bukkit.Material

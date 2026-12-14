@@ -21,7 +21,7 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.storage.VehicleRecord
-import red.man10.man10vehicle.upgrade.Payments
+import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
 import java.util.Locale
 import java.util.UUID

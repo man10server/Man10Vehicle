@@ -20,8 +20,8 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.selection.Region
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
-import red.man10.man10vehicle.upgrade.Cost
-import red.man10.man10vehicle.upgrade.Payments
+import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.Condition
 import red.man10.man10vehicle.vehicle.VehicleManager
