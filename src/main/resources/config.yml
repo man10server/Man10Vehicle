@@ -52,6 +52,11 @@ upgrades:
       - { money: 10000 }
       - { money: 30000 }
       - { money: 100000 }
+  # Only for looks: once the effect is above 0, the vehicle's key glints like an enchanted item.
+  key_glint:
+    effects: [0.0, 1.0]
+    costs:
+      - { money: 50000 }
 
 # A vehicle that runs into something at this share of its top speed or more takes one point of damage.
 # One that has taken as many as its class's durability stops driving until it is repaired.
