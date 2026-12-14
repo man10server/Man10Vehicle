@@ -49,15 +49,7 @@ class VehicleCommand(
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
             .executes(::help)
-            .then(
-                builderOnly("wand").executes(
-                    playerOnly { player ->
-                        player.inventory.addItem(selections.createWand())
-                        player.sendMessage(Messages.success("範囲選択ワンドを渡しました。"))
-                        player.sendMessage(Messages.detail("左クリックで始点、右クリックで終点を指定します。"))
-                    },
-                ),
-            )
+            .then(builderOnly("tool").executes(playerOnly(::giveTools)))
             .then(
                 builderOnly("pos1").executes(
                     playerOnly { player -> selections.setPos1(player, player.location.block) },
@@ -69,25 +61,14 @@ class VehicleCommand(
                 ),
             )
             .then(
-                builderOnly("seat")
-                    .executes(
+                builderOnly("seat").then(
+                    Commands.literal("clear").executes(
                         playerOnly { player ->
-                            player.inventory.addItem(seats.createTool())
-                            player.sendMessage(Messages.success("座席ツールを渡しました。"))
-                            player.sendMessage(Messages.detail("座らせたい面を右クリックすると座席になります。"))
-                            player.sendMessage(Messages.detail("最初の座席が運転席です。高さはツールで調整できます。"))
+                            val cleared = seats.clear(player)
+                            player.sendMessage(Messages.success("座席の指定をすべて消しました。($cleared 席)"))
                         },
-                    )
-                    .then(
-                        Commands.literal("clear").executes(
-                            playerOnly { player ->
-                                val cleared = seats.clear(player)
-                                player.sendMessage(
-                                    Messages.success("座席の指定をすべて消しました。($cleared 席)"),
-                                )
-                            },
-                        ),
                     ),
+                ),
             )
             .then(perBodyType("testdrive", ::testDrive))
             .then(createCommand())
@@ -150,10 +131,9 @@ class VehicleCommand(
             helpSection(
                 sender,
                 "車を作る",
-                "wand" to "範囲選択ワンドを受け取る",
+                "tool" to "ワンドと座席ツールを受け取る",
                 "pos1" to "立っている場所を始点にする",
                 "pos2" to "立っている場所を終点にする",
-                "seat" to "座席ツールを受け取る",
                 "seat clear" to "座席の指定をすべて消す",
                 "testdrive <クラス>" to "登録せずに試乗する",
                 "create <クラス> [名前]" to "プレビューして登録を確認",
@@ -198,6 +178,15 @@ class VehicleCommand(
                     .append(Messages.note(" $description")),
             )
         }
+    }
+
+    /** Hands [player] the two tools a build is marked out with, dropping at their feet what they cannot carry. */
+    private fun giveTools(player: Player) {
+        player.inventory.addItem(selections.createWand(), seats.createTool()).values
+            .forEach { player.world.dropItem(player.location, it) }
+        player.sendMessage(Messages.success("ワンドと座席ツールを渡しました。"))
+        player.sendMessage(Messages.detail("ワンド: 左クリックで始点、右クリックで終点"))
+        player.sendMessage(Messages.detail("座席ツール: 面を右クリックで座席。最初が運転席"))
     }
 
     /** A subcommand for those who may build vehicles. Anyone holding a key may use the others. */
@@ -246,7 +235,7 @@ class VehicleCommand(
         val design = capture(player, type) ?: return
         if (design.seats.isEmpty()) {
             player.sendMessage(Messages.error("座席がありません。"))
-            player.sendMessage(Messages.detail("/vehicle seat で運転席を指定してください。"))
+            player.sendMessage(Messages.detail("座席ツールで運転席を指定してください。"))
             return
         }
         val region = selections.regionOf(player) ?: return
@@ -322,7 +311,7 @@ class VehicleCommand(
         val design = capture(player, type) ?: return
         if (design.seats.isEmpty()) {
             player.sendMessage(Messages.error("座席がありません。"))
-            player.sendMessage(Messages.detail("/vehicle seat で運転席を指定してください。"))
+            player.sendMessage(Messages.detail("座席ツールで運転席を指定してください。"))
             return
         }
         vehicles.testDrive(player, design, settings.body(type))
