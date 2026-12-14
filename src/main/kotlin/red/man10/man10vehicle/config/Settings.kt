@@ -87,6 +87,7 @@ data class Settings(
                     ),
                     durability = config.getInt("$path.durability"),
                     priceMultiplier = config.getDouble("$path.price_multiplier"),
+                    registrationCost = costAt(config, "$path.registration_cost"),
                 )
                 require(spec.priceMultiplier > 0.0) { "$path.price_multiplier must be more than 0, got ${spec.priceMultiplier}" }
                 require(spec.durability >= 1) { "$path.durability must be 1 or more, got ${spec.durability}" }
@@ -129,17 +130,11 @@ data class Settings(
             }
             val crashSpeed = config.getDouble("crash.damage_speed")
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed must be above 0 and at most 1, got $crashSpeed" }
-            // A section's own values leave out the defaults bundled with the plugin, so a config.yml without
-            // the price has to be read from those; mixing the two would add the bundled money to an item price.
             val fallHeight = config.getDouble("crash.fall_height")
             require(fallHeight > 0.0) { "crash.fall_height must be more than 0, got $fallHeight" }
             val ticketName = config.getString("ticket.name").orEmpty()
             require(ticketName.isNotBlank()) { "ticket.name must not be empty" }
-            val repair = if (config.isSet("repair.cost")) config else config.defaultSection
-            val repairCost = Cost.parse(
-                requireNotNull(repair?.getConfigurationSection("repair.cost")) { "repair.cost is missing" }.getValues(false),
-                "repair.cost",
-            )
+            val repairCost = costAt(config, "repair.cost")
             return Settings(
                 mysql,
                 idleSeconds,
@@ -151,6 +146,17 @@ data class Settings(
                 repairCost,
                 ticketName,
             )
+        }
+
+        /**
+         * The price written at [path]. A section's own values leave out the defaults bundled with the plugin,
+         * so a config.yml without the price is read from those instead; mixing the two would add the bundled
+         * money to a price set in tickets.
+         */
+        private fun costAt(config: ConfigurationSection, path: String): Cost {
+            val source = if (config.isSet(path)) config else config.defaultSection
+            val section = requireNotNull(source?.getConfigurationSection(path)) { "$path is missing" }
+            return Cost.parse(section.getValues(false), path)
         }
 
         // Far beyond any sensible vehicle; only keeps a typo from turning a capture into a huge scan.

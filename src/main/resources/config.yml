@@ -99,6 +99,7 @@ repair:
 #     braking:        ブレーキをかけている間、1 tick ごとに減る速度。
 #   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
 #   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
+#   registration_cost: /vehicle create で車を登録するときの費用。書き方は upgrades の costs と同じです。
 # 車体に使えるブロック数の上限は「width × length × height × (display_width ÷ width)」の切り捨てです。
 bodies:
   small:
@@ -114,6 +115,7 @@ bodies:
       braking: 0.04
     durability: 10
     price_multiplier: 1.0
+    registration_cost: { ticket: 1 }
   medium:
     width: 5
     length: 7
@@ -127,6 +129,7 @@ bodies:
       braking: 0.06
     durability: 15
     price_multiplier: 1.5
+    registration_cost: { ticket: 2 }
   large:
     width: 7
     length: 9
@@ -140,3 +143,4 @@ bodies:
       braking: 0.08
     durability: 20
     price_multiplier: 2.0
+    registration_cost: { ticket: 3 }

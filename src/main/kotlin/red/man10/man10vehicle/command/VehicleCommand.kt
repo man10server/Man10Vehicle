@@ -245,6 +245,9 @@ class VehicleCommand(
                 } else {
                     Component.text(" 光っている印が座席です。(オレンジ: 運転席 / 水色: 同乗者席)", NamedTextColor.GRAY)
                 },
+            ).append(
+                Component.text(" 登録費用: ", NamedTextColor.GRAY)
+                    .append(garage.describeRegistrationCost(type).color(NamedTextColor.GRAY)),
             ),
         )
     }
