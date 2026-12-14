@@ -10,6 +10,7 @@ import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.JoinConfiguration
+import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
@@ -17,11 +18,11 @@ import org.bukkit.entity.Player
 import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
-import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
+import red.man10.man10vehicle.garage.PendingCreations
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
@@ -33,9 +34,9 @@ import red.man10.man10vehicle.vehicle.VehicleManager
 class VehicleCommand(
     private val selections: SelectionManager,
     private val seats: SeatManager,
-    private val previews: PreviewManager,
     private val vehicles: VehicleManager,
     private val garage: Garage,
+    private val creations: PendingCreations,
     private val menus: TuningMenus,
     private val tickets: Tickets,
     private val store: SettingsStore,
@@ -91,9 +92,10 @@ class VehicleCommand(
                         ),
                     ),
             )
-            .then(perBodyType("preview", ::preview))
             .then(perBodyType("testdrive", ::testDrive))
             .then(createCommand())
+            .then(builderOnly("confirm").executes(playerOnly { player -> creations.confirm(player) }))
+            .then(builderOnly("cancel").executes(playerOnly { player -> creations.cancel(player) }))
             .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
             .then(Commands.literal("status").executes(withKey { player, key -> garage.status(player, key) }))
             .then(upgradeCommand())
@@ -158,7 +160,7 @@ class VehicleCommand(
         return command
     }
 
-    /** A subcommand that takes the body class as its argument, such as `preview small`. */
+    /** A subcommand that takes the body class as its argument, such as `testdrive small`. */
     private fun perBodyType(name: String, action: (Player, BodyType) -> Unit): LiteralArgumentBuilder<CommandSourceStack> {
         val command = builderOnly(name)
         for (type in BodyType.entries) {
@@ -167,7 +169,10 @@ class VehicleCommand(
         return command
     }
 
-    /** `create <class>`, optionally followed by the name of the vehicle, which may contain spaces. */
+    /**
+     * `create <class>`, optionally followed by the name of the vehicle, which may contain spaces.
+     * It only shows what the vehicle would be: `confirm` registers it, and `cancel` calls it off.
+     */
     private fun createCommand(): LiteralArgumentBuilder<CommandSourceStack> {
         val command = builderOnly("create")
         for (type in BodyType.entries) {
@@ -202,7 +207,34 @@ class VehicleCommand(
             return
         }
         val region = selections.regionOf(player) ?: return
-        garage.register(player, region, design, name) { seats.clear(player) }
+        val spec = settings.body(type)
+        creations.propose(player, region, design, spec, name) { seats.clear(player) }
+        player.sendMessage(
+            Component.text(
+                "「$name」(${type.displayName}車) のプレビューを出しました。(${describe(design, spec)}) " +
+                    "車体を右クリックすると座れます。走らせることはできません。",
+                NamedTextColor.GREEN,
+            ),
+        )
+        player.sendMessage(
+            Component.text("登録費用: ", NamedTextColor.GRAY)
+                .append(garage.describeRegistrationCost(type).color(NamedTextColor.WHITE))
+                .append(Component.text(" / 確定すると建築のブロックは消えます。", NamedTextColor.GRAY)),
+        )
+        // Joined as siblings: text appended to a button would be part of what clicking it does.
+        player.sendMessage(
+            Component.empty()
+                .append(Component.text("[確定する]", NamedTextColor.GREEN).clickEvent(ClickEvent.runCommand("/vehicle confirm")))
+                .append(Component.text("  "))
+                .append(Component.text("[やめる]", NamedTextColor.RED).clickEvent(ClickEvent.runCommand("/vehicle cancel")))
+                .append(
+                    Component.text(
+                        "  ${PendingCreations.TIMEOUT_SECONDS} 秒以内に確定しないと取り消されます。" +
+                            "(/vehicle confirm または /vehicle cancel)",
+                        NamedTextColor.GRAY,
+                    ),
+                ),
+        )
     }
 
     /** Hands car tickets to the player named in the command. Unlike the rest, it also runs from the console. */
@@ -258,28 +290,6 @@ class VehicleCommand(
             asker.sendMessage(Component.text("$name というプレイヤーは見つかりません。", NamedTextColor.RED))
         }
         return creator
-    }
-
-    private fun preview(player: Player, type: BodyType) {
-        val design = capture(player, type) ?: return
-        val spec = settings.body(type)
-        previews.show(player, design, spec.scale)
-        player.sendMessage(
-            Component.text(
-                "${type.displayName}の車体をプレビュー表示しました。(${describe(design, spec)}) " +
-                    "${PreviewManager.DURATION_SECONDS} 秒後に消えます。",
-                NamedTextColor.GREEN,
-            ).append(
-                if (design.seats.isEmpty()) {
-                    Component.text(" 座席がまだありません。/vehicle seat で指定してください。", NamedTextColor.YELLOW)
-                } else {
-                    Component.text(" 光っている印が座席です。(オレンジ: 運転席 / 水色: 同乗者席)", NamedTextColor.GRAY)
-                },
-            ).append(
-                Component.text(" 登録費用: ", NamedTextColor.GRAY)
-                    .append(garage.describeRegistrationCost(type).color(NamedTextColor.GRAY)),
-            ),
-        )
     }
 
     private fun testDrive(player: Player, type: BodyType) {
