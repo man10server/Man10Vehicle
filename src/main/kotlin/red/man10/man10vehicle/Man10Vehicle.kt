@@ -55,12 +55,9 @@ class Man10Vehicle : JavaPlugin() {
         val creations = Creations(this, selections, seats, vehicles, registrar, settings)
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings)
-        server.pluginManager.registerEvents(selections, this)
-        server.pluginManager.registerEvents(seats, this)
-        server.pluginManager.registerEvents(vehicles, this)
-        server.pluginManager.registerEvents(garage, this)
-        server.pluginManager.registerEvents(creations, this)
-        server.pluginManager.registerEvents(menus, this)
+        for (listener in listOf(selections, seats, vehicles, garage, creations, menus)) {
+            server.pluginManager.registerEvents(listener, this)
+        }
 
         val command = VehicleCommand(selections, seats, garage, lookup, workshop, creations, menus, tickets, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
