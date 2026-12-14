@@ -317,7 +317,7 @@ class VehicleManager(
         // The idle limit of a vehicle that stays out however long nobody rides it.
         private const val NEVER = Int.MAX_VALUE
 
-        private const val BROKEN_HELP = "鍵を手に持って /vehicle repair で修理できます。"
+        private const val BROKEN_HELP = "鍵を持って /vehicle tune で修理できます。"
 
         // Share of its top speed below which a vehicle touching something makes no noise.
         // Above the speed a vehicle gains in a tick, so that one held against a wall stays quiet.

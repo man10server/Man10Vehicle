@@ -31,7 +31,6 @@ import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
-import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.VehicleManager
 
 class VehicleCommand(
@@ -96,8 +95,6 @@ class VehicleCommand(
             .then(builderOnly("cancel").executes(playerOnly { player -> creations.cancel(player) }))
             .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
             .then(Commands.literal("status").executes(withKey { player, key -> garage.status(player, key) }))
-            .then(upgradeCommand())
-            .then(Commands.literal("repair").executes(withKey { player, key -> garage.repair(player, key) }))
             .then(
                 Commands.literal("admin")
                     .requires { it.sender.hasPermission(ADMIN_PERMISSION) }
@@ -169,10 +166,8 @@ class VehicleCommand(
         helpSection(
             sender,
             "車を使う (鍵を手に持って実行)",
-            "tune" to "カスタマイズ画面を開く",
+            "tune" to "カスタマイズ画面で強化・修理する",
             "status" to "車の状態を見る",
-            "upgrade <項目>" to "強化する",
-            "repair" to "修理する",
         )
         if (sender.hasPermission(ADMIN_PERMISSION)) {
             helpSection(
@@ -208,15 +203,6 @@ class VehicleCommand(
     /** A subcommand for those who may build vehicles. Anyone holding a key may use the others. */
     private fun builderOnly(name: String): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal(name).requires { it.sender.hasPermission(BUILD_PERMISSION) }
-
-    /** `upgrade <what>`, for the vehicle whose key the player holds. */
-    private fun upgradeCommand(): LiteralArgumentBuilder<CommandSourceStack> {
-        val command = Commands.literal("upgrade")
-        for (upgrade in Upgrade.entries) {
-            command.then(Commands.literal(upgrade.key).executes(withKey { player, key -> garage.upgrade(player, key, upgrade) }))
-        }
-        return command
-    }
 
     /** A subcommand that takes the body class as its argument, such as `testdrive small`. */
     private fun perBodyType(name: String, action: (Player, BodyType) -> Unit): LiteralArgumentBuilder<CommandSourceStack> {
