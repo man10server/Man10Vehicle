@@ -5,8 +5,9 @@ import org.bukkit.plugin.java.JavaPlugin
 import red.man10.man10vehicle.command.VehicleCommand
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.creation.Creations
+import red.man10.man10vehicle.creation.Registrar
 import red.man10.man10vehicle.garage.Garage
-import red.man10.man10vehicle.garage.PendingCreations
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
@@ -49,8 +50,9 @@ class Man10Vehicle : JavaPlugin() {
         val repository = VehicleRepository(database)
         val background = Background(this)
         val lookup = VehicleLookup(this, repository, background, keys)
-        val garage = Garage(this, repository, keys, background, lookup, vehicles, payments, settings)
-        val creations = PendingCreations(this, vehicles, garage)
+        val garage = Garage(this, repository, keys, background, lookup, vehicles, settings)
+        val registrar = Registrar(this, repository, background, keys, payments, settings)
+        val creations = Creations(this, selections, seats, vehicles, registrar, settings)
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings)
         server.pluginManager.registerEvents(selections, this)

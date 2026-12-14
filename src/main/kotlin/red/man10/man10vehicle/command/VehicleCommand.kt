@@ -9,7 +9,6 @@ import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.JoinConfiguration
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
@@ -17,14 +16,11 @@ import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
-import red.man10.man10vehicle.body.BodyDesign
-import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
-import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.creation.Creations
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
-import red.man10.man10vehicle.garage.PendingCreations
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.Workshop
@@ -40,13 +36,11 @@ class VehicleCommand(
     private val garage: Garage,
     private val lookup: VehicleLookup,
     private val workshop: Workshop,
-    private val creations: PendingCreations,
+    private val creations: Creations,
     private val menus: TuningMenus,
     private val tickets: Tickets,
     private val store: SettingsStore,
 ) {
-
-    private val settings: Settings get() = store.current
 
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
@@ -202,51 +196,17 @@ class VehicleCommand(
         for (type in BodyType.entries) {
             command.then(
                 Commands.literal(type.key)
-                    .executes(playerOnly { player -> create(player, type, null) })
+                    .executes(playerOnly { player -> creations.propose(player, type, null) })
                     .then(
                         Commands.argument("name", StringArgumentType.greedyString()).executes(
                             playerOnly { player, context ->
-                                create(player, type, StringArgumentType.getString(context, "name"))
+                                creations.propose(player, type, StringArgumentType.getString(context, "name"))
                             },
                         ),
                     ),
             )
         }
         return command
-    }
-
-    private fun create(player: Player, type: BodyType, givenName: String?) {
-        val name = givenName?.trim() ?: "${player.name}の${type.displayName}車"
-        if (name.isEmpty() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() || it == '§' }) {
-            player.sendMessage(
-                Messages.error("車の名前は $MAX_NAME_LENGTH 文字以内にしてください。").append(Messages.note(" (装飾コードは使えません)")),
-            )
-            return
-        }
-        val design = capture(player, type) ?: return
-        if (design.seats.isEmpty()) {
-            player.sendMessage(Messages.error("座席がありません。"))
-            player.sendMessage(Messages.detail("座席ツールで運転席を指定してください。"))
-            return
-        }
-        val region = selections.regionOf(player) ?: return
-        val spec = settings.body(type)
-        creations.propose(player, region, design, spec, name) { seats.clear(player) }
-        player.sendMessage(Messages.success("「$name」(${type.displayName}車) のプレビューを出しました。"))
-        player.sendMessage(Messages.detail(describe(design, spec)))
-        player.sendMessage(Messages.detail("車体を右クリックで座れます。走行はできません。"))
-        player.sendMessage(
-            Messages.info("登録費用: ")
-                .append(Messages.price(garage.describeRegistrationCost(type)))
-                .append(Messages.note(" (建築のブロックは消えます)")),
-        )
-        player.sendMessage(
-            Messages.line(Messages.button("確定する", "/vehicle confirm", "この車を登録する", NamedTextColor.GREEN))
-                .append(Component.space())
-                .append(Messages.button("やめる", "/vehicle cancel", "車の作成を取り消す", NamedTextColor.RED))
-                // No space after the number: the client would break the line there.
-                .append(Messages.note(" ${PendingCreations.TIMEOUT_SECONDS}秒以内に選んでください")),
-        )
     }
 
     /** Hands car tickets to the player named in the command. Unlike the rest, it also runs from the console. */
@@ -298,48 +258,6 @@ class VehicleCommand(
         return creator
     }
 
-    /** Captures [player]'s selection as a body of class [type], telling them why when it cannot be one. */
-    private fun capture(player: Player, type: BodyType): BodyDesign? {
-        val region = selections.regionOf(player)
-        if (region == null) {
-            player.sendMessage(Messages.error("先に始点と終点を同じワールド内で指定してください。"))
-            return null
-        }
-        val spec = settings.body(type)
-        val refusal = when (val result = BodyDesign.capture(region, player.location.yaw, type, spec, seats.marksOf(player))) {
-            is BodyDesign.Result.Captured -> return result.design
-            is BodyDesign.Result.TooLarge ->
-                Messages.error("範囲が${type.displayName}の上限を超えています。").append(
-                    Messages.note(
-                        " (幅 ${result.width} x 長さ ${result.length} x 高さ ${result.height} / " +
-                            "上限 ${spec.width} x ${spec.length} x ${spec.height}) " +
-                            "いま向いている方向が車の前になります。",
-                    ),
-                )
-            is BodyDesign.Result.Unsupported ->
-                Messages.error("車体に使えないブロックが含まれています: ").append(
-                    Component.join(
-                        JoinConfiguration.commas(true),
-                        result.materials.map { Component.translatable(it.translationKey()) },
-                    ),
-                )
-            is BodyDesign.Result.TooManyBlocks ->
-                Messages.error("ブロックが多すぎます。")
-                    .append(Messages.note(" (${result.blocks} 個 / ${type.displayName}の上限 ${spec.maxBlocks} 個)"))
-            is BodyDesign.Result.TooManySeats ->
-                Messages.error("座席が多すぎます。")
-                    .append(Messages.note(" (${result.seats} 席 / ${type.displayName}の定員 ${spec.seats} 席)"))
-            BodyDesign.Result.Empty ->
-                Messages.error("範囲内に表示できるブロックがありません。")
-        }
-        player.sendMessage(refusal)
-        return null
-    }
-
-    private fun describe(design: BodyDesign, spec: BodySpec): String =
-        "幅 ${design.width} x 長さ ${design.length} x 高さ ${design.height} / " +
-            "ブロック ${design.pieces.size}/${spec.maxBlocks} / 座席 ${design.seats.size}/${spec.seats}"
-
     private fun playerOnly(action: (Player) -> Unit): Command<CommandSourceStack> =
         playerOnly { player, _ -> action(player) }
 
@@ -366,7 +284,6 @@ class VehicleCommand(
 
         private const val BUILD_PERMISSION = "man10vehicle.build"
         private const val ADMIN_PERMISSION = "man10vehicle.admin"
-        private const val MAX_NAME_LENGTH = 32
         private const val MAX_TICKETS_AT_ONCE = 640
     }
 }
