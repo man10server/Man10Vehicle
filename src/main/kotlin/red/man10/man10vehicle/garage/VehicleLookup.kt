@@ -36,7 +36,7 @@ class VehicleLookup(
             val problem = when {
                 result.isFailure -> {
                     plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", result.exceptionOrNull())
-                    "データベースに接続できません。"
+                    Messages.DATABASE_DOWN
                 }
                 result.getOrNull() == null -> "この鍵の車は登録されていません。"
                 result.getOrNull()?.keyVersion != key.version -> "この鍵は無効になっています。"

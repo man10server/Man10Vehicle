@@ -12,6 +12,9 @@ import net.kyori.adventure.text.format.TextDecoration
  */
 object Messages {
 
+    /** What players are told when something they asked for needs the database and it cannot be reached. */
+    const val DATABASE_DOWN = "データベースに接続できません。"
+
     private val PREFIX: Component = Component.empty()
         .append(Component.text("[", NamedTextColor.DARK_GRAY, TextDecoration.BOLD))
         .append(Component.text("MVehicle", NamedTextColor.GRAY, TextDecoration.BOLD))

@@ -63,10 +63,10 @@ class Garage(
         background.run({ repository.listByCreator(creator.uniqueId) }) { result ->
             val vehicles = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not list the vehicles of ${creator.uniqueId}", e)
-                viewer.sendMessage(Messages.error("データベースに接続できません。"))
+                viewer.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }
-            val name = creator.name ?: creator.uniqueId.toString()
+            val name = nameOf(creator)
             if (vehicles.isEmpty()) {
                 viewer.sendMessage(Messages.warn("$name が登録した車はありません。"))
                 return@run
@@ -92,7 +92,7 @@ class Garage(
         background.run({ repository.reissueKey(creator.uniqueId, number) }) { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $number of ${creator.uniqueId}", e)
-                admin.sendMessage(Messages.error("データベースに接続できません。"))
+                admin.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }
             if (record == null) {
@@ -100,7 +100,7 @@ class Garage(
                 return@run
             }
             vehicles.putAway(record.id)
-            val key = keys.create(record, creator.name ?: creator.uniqueId.toString(), settings.keyGlints(record.tuning))
+            val key = keys.create(record, nameOf(creator), settings.keyGlints(record.tuning))
             val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
             left.forEach { admin.world.dropItem(admin.location, it) }
             admin.sendMessage(
@@ -178,6 +178,9 @@ class Garage(
             player.sendMessage(Messages.detail("右クリックで乗れます。もう一度鍵を使うとしまえます。"))
         }
     }
+
+    /** What [player] is called, or their id when this server never learnt their name. */
+    private fun nameOf(player: OfflinePlayer): String = player.name ?: player.uniqueId.toString()
 
     private companion object {
         const val USE_COOLDOWN_TICKS = 5

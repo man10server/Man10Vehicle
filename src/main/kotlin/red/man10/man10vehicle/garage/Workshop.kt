@@ -115,8 +115,7 @@ class Workshop(
             val refusal = when {
                 record == null -> null
                 record.damage == 0 -> Messages.warn("この車は傷んでいません。")
-                else -> payments.refusal(player, cost)?.append(Messages.note(" 必要: "))
-                    ?.append(Messages.price(payments.describe(cost)))
+                else -> payments.shortfall(player, cost)
             }
             refusal?.let(player::sendMessage)
             if (record == null || refusal != null || !payments.charge(player, cost)) return@lookUp finish(false)
@@ -143,10 +142,8 @@ class Workshop(
             return null
         }
         val cost = settings.upgradeCost(record.type, upgrade, level)
-        val refusal = payments.refusal(player, cost) ?: return cost
-        player.sendMessage(
-            refusal.append(Messages.note(" 必要: ")).append(Messages.price(payments.describe(cost))),
-        )
+        val shortfall = payments.shortfall(player, cost) ?: return cost
+        player.sendMessage(shortfall)
         return null
     }
 }
