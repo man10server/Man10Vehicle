@@ -91,12 +91,6 @@ class Vehicle private constructor(
         return if (seat.carrier.addPassenger(player)) seat else null
     }
 
-    /** Seats [player] in the driver's seat. False when it is taken. */
-    fun boardDriver(player: Player): Boolean {
-        val seat = seats.first()
-        return seat.rider == null && seat.carrier.addPassenger(player)
-    }
-
     /**
      * Where someone leaving [seat] ends up: on the ground beside the body, on the side the seat is on.
      * Null when something is in the way there.

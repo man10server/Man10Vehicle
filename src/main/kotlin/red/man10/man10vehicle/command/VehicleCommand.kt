@@ -31,12 +31,10 @@ import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
-import red.man10.man10vehicle.vehicle.VehicleManager
 
 class VehicleCommand(
     private val selections: SelectionManager,
     private val seats: SeatManager,
-    private val vehicles: VehicleManager,
     private val garage: Garage,
     private val creations: PendingCreations,
     private val menus: TuningMenus,
@@ -70,7 +68,6 @@ class VehicleCommand(
                     ),
                 ),
             )
-            .then(perBodyType("testdrive", ::testDrive))
             .then(createCommand())
             .then(builderOnly("confirm").executes(playerOnly { player -> creations.confirm(player) }))
             .then(builderOnly("cancel").executes(playerOnly { player -> creations.cancel(player) }))
@@ -135,7 +132,6 @@ class VehicleCommand(
                 "pos1" to "立っている場所を始点にする",
                 "pos2" to "立っている場所を終点にする",
                 "seat clear" to "座席の指定をすべて消す",
-                "testdrive <クラス>" to "登録せずに試乗する",
                 "create <クラス> [名前]" to "プレビューして登録を確認",
                 "confirm" to "プレビュー中の車を登録する",
                 "cancel" to "車の作成を取り消す",
@@ -192,15 +188,6 @@ class VehicleCommand(
     /** A subcommand for those who may build vehicles. Anyone holding a key may use the others. */
     private fun builderOnly(name: String): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal(name).requires { it.sender.hasPermission(BUILD_PERMISSION) }
-
-    /** A subcommand that takes the body class as its argument, such as `testdrive small`. */
-    private fun perBodyType(name: String, action: (Player, BodyType) -> Unit): LiteralArgumentBuilder<CommandSourceStack> {
-        val command = builderOnly(name)
-        for (type in BodyType.entries) {
-            command.then(Commands.literal(type.key).executes(playerOnly { player -> action(player, type) }))
-        }
-        return command
-    }
 
     /**
      * `create <class>`, optionally followed by the name of the vehicle, which may contain spaces.
@@ -305,21 +292,6 @@ class VehicleCommand(
             asker.sendMessage(Messages.error("$name というプレイヤーは見つかりません。"))
         }
         return creator
-    }
-
-    private fun testDrive(player: Player, type: BodyType) {
-        val design = capture(player, type) ?: return
-        if (design.seats.isEmpty()) {
-            player.sendMessage(Messages.error("座席がありません。"))
-            player.sendMessage(Messages.detail("座席ツールで運転席を指定してください。"))
-            return
-        }
-        vehicles.testDrive(player, design, settings.body(type))
-        player.sendMessage(Messages.success("${type.displayName}の試乗車を出しました。"))
-        player.sendMessage(Messages.detail(describe(design, settings.body(type))))
-        player.sendMessage(
-            Messages.detail("右クリックで乗れます。無人で ${VehicleManager.TEST_DRIVE_IDLE_SECONDS} 秒たつと消えます。"),
-        )
     }
 
     /** Captures [player]'s selection as a body of class [type], telling them why when it cannot be one. */

@@ -53,7 +53,7 @@ class Man10Vehicle : JavaPlugin() {
         server.pluginManager.registerEvents(creations, this)
         server.pluginManager.registerEvents(menus, this)
 
-        val command = VehicleCommand(selections, seats, vehicles, garage, creations, menus, tickets, settings)
+        val command = VehicleCommand(selections, seats, garage, creations, menus, tickets, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(command.build(), VehicleCommand.DESCRIPTION)
         }
