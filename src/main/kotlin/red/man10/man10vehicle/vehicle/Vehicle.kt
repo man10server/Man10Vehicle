@@ -65,7 +65,7 @@ class Vehicle private constructor(
     private var sentYaw = Location.normalizeYaw(heading - design.front)
     private var ticks = root.entityId
 
-    private val probes = footprint()
+    private val probes = footprint(design, scale)
 
     /** An immobile vehicle does not answer to the throttle. It still steers, brakes and rolls to a stop. */
     var immobile = false
@@ -274,19 +274,6 @@ class Vehicle private constructor(
         return ground
     }
 
-    /** Points spread evenly over the footprint, edges included, close enough that no full block fits between two. */
-    private fun footprint(): List<Probe> {
-        val halfX = design.sizeX * scale / 2.0
-        val halfZ = design.sizeZ * scale / 2.0
-        val stepsX = ceil(halfX * 2 / PROBE_SPACING).toInt()
-        val stepsZ = ceil(halfZ * 2 / PROBE_SPACING).toInt()
-        return (0..stepsX).flatMap { i ->
-            (0..stepsZ).map { j ->
-                Probe(-halfX + halfX * 2 * i / stepsX, -halfZ + halfZ * 2 * j / stepsZ)
-            }
-        }
-    }
-
     companion object {
         // Top speed in reverse, as a share of the top speed forward.
         private const val REVERSE_RATIO = 0.375
@@ -323,6 +310,40 @@ class Vehicle private constructor(
         private const val EXIT_CLEARANCE = 0.6f
 
         private val DOWN = Vector(0, -1, 0)
+        private val UP = Vector(0, 1, 0)
+
+        /** Points spread evenly over the footprint, edges included, close enough that no full block fits between two. */
+        private fun footprint(design: BodyDesign, scale: Float): List<Probe> {
+            val halfX = design.sizeX * scale / 2.0
+            val halfZ = design.sizeZ * scale / 2.0
+            val stepsX = ceil(halfX * 2 / PROBE_SPACING).toInt()
+            val stepsZ = ceil(halfZ * 2 / PROBE_SPACING).toInt()
+            return (0..stepsX).flatMap { i ->
+                (0..stepsZ).map { j ->
+                    Probe(-halfX + halfX * 2 * i / stepsX, -halfZ + halfZ * 2 * j / stepsZ)
+                }
+            }
+        }
+
+        /**
+         * Whether [design] at [scale] has room to stand on [ground] with its front pointing at [heading]: nothing
+         * over its footprint from the height of a step, which it would stand on as when it drives, up to its roof.
+         */
+        fun fits(design: BodyDesign, scale: Float, ground: Location, heading: Float): Boolean {
+            val world = ground.world
+            val radians = Math.toRadians((heading - design.front).toDouble())
+            val cos = cos(radians)
+            val sin = sin(radians)
+            val from = ground.y + STEP_HEIGHT + PROBE_MARGIN
+            // A ray that starts inside a block hits it at once, so even a body lower than a step finds a wall.
+            val room = max(design.sizeY * scale - STEP_HEIGHT - PROBE_MARGIN, PROBE_MARGIN)
+            return footprint(design, scale).none { probe ->
+                val x = ground.x + probe.x * cos - probe.z * sin
+                val z = ground.z + probe.x * sin + probe.z * cos
+                !world.isChunkLoaded(Location.locToBlock(x) shr 4, Location.locToBlock(z) shr 4) ||
+                    world.rayTraceBlocks(Location(world, x, from, z), UP, room, FluidCollisionMode.NEVER, true) != null
+            }
+        }
 
         /** Spawns [design] at [scale] standing on [ground] with its front pointing at [heading], to drive as [performance] says. */
         fun spawn(design: BodyDesign, scale: Float, performance: Performance, ground: Location, heading: Float): Vehicle {

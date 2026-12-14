@@ -26,6 +26,7 @@ import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.Condition
+import red.man10.man10vehicle.vehicle.Vehicle
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.time.LocalDateTime
 import java.util.UUID
@@ -217,14 +218,23 @@ class Garage(
                 player.sendMessage(Component.text("車のデータを読み込めませんでした。", NamedTextColor.RED))
                 return@lookUp
             }
+            val scale = settings.body(record.type).scale
+            val ground = clicked ?: player.location
+            val heading = player.location.yaw
+            if (!Vehicle.fits(design, scale, ground, heading)) {
+                player.sendMessage(
+                    Component.text("ここには車を出せるだけの空きがありません。広い場所で鍵を使ってください。", NamedTextColor.RED),
+                )
+                return@lookUp
+            }
             vehicles.bringOut(
                 key,
                 design,
-                settings.body(record.type).scale,
+                scale,
                 settings.performance(record.type, record.tuning),
                 Condition(settings.body(record.type).durability, record.damage, settings.toughness(record.tuning)),
-                clicked ?: player.location,
-                player.location.yaw,
+                ground,
+                heading,
                 settings.idleSeconds,
             )
             player.sendMessage(
