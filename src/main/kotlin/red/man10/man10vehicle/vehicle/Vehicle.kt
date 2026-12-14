@@ -126,6 +126,7 @@ class Vehicle private constructor(
         val input = driver?.currentInput
         val throttle = if (input == null || broken) 0 else axis(input.isForward, input.isBackward)
         val steer = if (input == null) 0 else axis(input.isRight, input.isLeft)
+        val carried = speed
         speed = accelerate(throttle, brake = input?.isJump == true)
 
         val from = root.location
@@ -150,7 +151,10 @@ class Vehicle private constructor(
             for (step in 1..steps) {
                 val ground = probe(world, x + strideX, y, z + strideZ, 0.0)
                 if (ground == null) {
-                    hit = abs(speed) / performance.maxSpeed
+                    // How hard it hits is how fast it was really going: the speed it brought into this tick,
+                    // or less if it has braked since. What it gained this tick it never got to travel at, or a
+                    // vehicle held against a wall would crash into it every tick once it accelerates fast enough.
+                    hit = min(abs(carried), abs(speed)) / performance.maxSpeed
                     // Closes in on what is in the way, so that the next push on the throttle does not hit it again.
                     var part = 0.5
                     while (abs(speed) / steps * part >= CONTACT_GAP) {
