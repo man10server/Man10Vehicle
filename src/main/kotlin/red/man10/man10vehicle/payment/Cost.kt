@@ -4,7 +4,10 @@ import net.kyori.adventure.text.Component
 import org.bukkit.entity.Player
 import kotlin.math.ceil
 
-/** A price: money, car tickets, or both. With neither, the thing is free. */
+/**
+ * A price: money, car tickets, or both. With neither, the thing is free.
+ * Prices are whole numbers: wherever one would come out with a fraction, it is rounded up.
+ */
 data class Cost(val money: Double, val tickets: Int) {
 
     val isFree: Boolean get() = money <= 0.0 && tickets <= 0
@@ -14,7 +17,7 @@ data class Cost(val money: Double, val tickets: Int) {
 
     companion object {
         /**
-         * Reads a price written as `{ money: 1000 }`, `{ ticket: 2 }` or both together.
+         * Reads a price written as `{ money: 1000 }`, `{ ticket: 2 }` or both together, rounding fractions up.
          * Throws [IllegalArgumentException], naming [path], when it is written any other way.
          */
         fun parse(map: Map<*, *>, path: String): Cost {
@@ -22,9 +25,9 @@ data class Cost(val money: Double, val tickets: Int) {
             require(unknown.isEmpty()) { "$path: a price is written with money and ticket, not ${unknown.joinToString()}" }
             val money = (map["money"] as? Number)?.toDouble() ?: 0.0
             require(money >= 0.0) { "$path.money must not be negative, got $money" }
-            val tickets = (map["ticket"] as? Number)?.toInt() ?: 0
-            require(tickets >= 0) { "$path.ticket must not be negative, got $tickets" }
-            return Cost(money, tickets)
+            val tickets = (map["ticket"] as? Number)?.toDouble() ?: 0.0
+            require(tickets >= 0.0) { "$path.ticket must not be negative, got $tickets" }
+            return Cost(ceil(money), ceil(tickets).toInt())
         }
     }
 }
