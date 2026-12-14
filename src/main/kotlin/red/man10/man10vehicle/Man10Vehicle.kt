@@ -10,6 +10,7 @@ import red.man10.man10vehicle.garage.PendingCreations
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
+import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.Background
@@ -50,7 +51,8 @@ class Man10Vehicle : JavaPlugin() {
         val lookup = VehicleLookup(this, repository, background, keys)
         val garage = Garage(this, repository, keys, background, lookup, vehicles, payments, settings)
         val creations = PendingCreations(this, vehicles, garage)
-        val menus = TuningMenus(this, garage, lookup, keys, payments, settings)
+        val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, settings)
+        val menus = TuningMenus(this, workshop, lookup, keys, payments, settings)
         server.pluginManager.registerEvents(selections, this)
         server.pluginManager.registerEvents(seats, this)
         server.pluginManager.registerEvents(vehicles, this)
@@ -58,7 +60,7 @@ class Man10Vehicle : JavaPlugin() {
         server.pluginManager.registerEvents(creations, this)
         server.pluginManager.registerEvents(menus, this)
 
-        val command = VehicleCommand(selections, seats, garage, lookup, creations, menus, tickets, settings)
+        val command = VehicleCommand(selections, seats, garage, lookup, workshop, creations, menus, tickets, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(command.build(), VehicleCommand.DESCRIPTION)
         }

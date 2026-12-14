@@ -27,6 +27,7 @@ import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.PendingCreations
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleLookup
+import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
@@ -38,6 +39,7 @@ class VehicleCommand(
     private val seats: SeatManager,
     private val garage: Garage,
     private val lookup: VehicleLookup,
+    private val workshop: Workshop,
     private val creations: PendingCreations,
     private val menus: TuningMenus,
     private val tickets: Tickets,
@@ -74,7 +76,7 @@ class VehicleCommand(
             .then(builderOnly("confirm").executes(playerOnly { player -> creations.confirm(player) }))
             .then(builderOnly("cancel").executes(playerOnly { player -> creations.cancel(player) }))
             .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
-            .then(Commands.literal("status").executes(withKey { player, key -> garage.status(player, key) }))
+            .then(Commands.literal("status").executes(withKey { player, key -> workshop.status(player, key) }))
             .then(
                 Commands.literal("admin")
                     .requires { it.sender.hasPermission(ADMIN_PERMISSION) }

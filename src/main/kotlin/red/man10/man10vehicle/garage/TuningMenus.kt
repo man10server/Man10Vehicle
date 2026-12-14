@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
  */
 class TuningMenus(
     private val plugin: Plugin,
-    private val garage: Garage,
+    private val workshop: Workshop,
     private val lookup: VehicleLookup,
     private val keys: VehicleKeys,
     private val payments: Payments,
@@ -176,7 +176,7 @@ class TuningMenus(
             ),
         )
         if (level < spec.maxLevel) {
-            menu.buttons[button] = { buy(menu, player) { done -> garage.upgrade(player, menu.key, upgrade, done) } }
+            menu.buttons[button] = { buy(menu, player) { done -> workshop.upgrade(player, menu.key, upgrade, done) } }
         }
     }
 
@@ -200,7 +200,7 @@ class TuningMenus(
             lore += labelled("費用", Messages.price(payments.describe(settings.repairCost)))
             lore += Component.empty()
             lore += Component.text("クリックで修理", NamedTextColor.GREEN)
-            menu.buttons[REPAIR_SLOT] = { buy(menu, player) { done -> garage.repair(player, menu.key, done) } }
+            menu.buttons[REPAIR_SLOT] = { buy(menu, player) { done -> workshop.repair(player, menu.key, done) } }
         } else {
             lore += Component.empty()
             lore += Component.text("修理の必要はありません", NamedTextColor.GRAY)
