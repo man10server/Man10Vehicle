@@ -110,7 +110,7 @@ class VehicleManager(
     ) {
         registered.remove(key.vehicleId)?.let(::remove)
         val vehicle = Vehicle.spawn(design, scale, performance, ground, heading)
-        vehicle.broken = condition.isBroken
+        vehicle.immobile = condition.isBroken
         registered[key.vehicleId] = add(vehicle, key, condition, idleSeconds)
     }
 
@@ -128,7 +128,7 @@ class VehicleManager(
     fun repair(id: UUID) {
         val entry = registered[id] ?: return
         entry.condition?.damage = 0
-        entry.vehicle.broken = false
+        entry.vehicle.immobile = false
     }
 
     /** Puts the registered vehicle [id] away. False when it was not out. */
@@ -152,7 +152,7 @@ class VehicleManager(
         val mayDrive = entry.key == null || keys.holds(player, entry.key)
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
-            if (vehicle.broken) {
+            if (entry.condition?.isBroken == true) {
                 player.sendMessage(Component.text(BROKEN_HELP, NamedTextColor.RED))
             } else {
                 player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
@@ -244,7 +244,7 @@ class VehicleManager(
             it.sendActionBar(Component.text("車体の耐久力 $left/${condition.durability}", NamedTextColor.YELLOW))
         }
         if (condition.isBroken) {
-            vehicle.broken = true
+            vehicle.immobile = true
             at.world.playSound(at, Sound.ENTITY_ITEM_BREAK, CRASH_VOLUME, BREAK_PITCH)
             riders.forEach { it.sendMessage(Component.text("車が壊れて動かなくなった！ $BROKEN_HELP", NamedTextColor.RED)) }
         }

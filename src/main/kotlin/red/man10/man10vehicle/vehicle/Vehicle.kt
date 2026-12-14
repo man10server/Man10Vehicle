@@ -67,8 +67,8 @@ class Vehicle private constructor(
 
     private val probes = footprint()
 
-    /** A broken vehicle does not answer to the throttle. It still steers, brakes and rolls to a stop. */
-    var broken = false
+    /** An immobile vehicle does not answer to the throttle. It still steers, brakes and rolls to a stop. */
+    var immobile = false
 
     val isValid: Boolean get() = root.isValid
 
@@ -124,7 +124,7 @@ class Vehicle private constructor(
         val driver = seats.first().rider
         if (driver == null && speed == 0.0 && fallSpeed == 0.0) return null
         val input = driver?.currentInput
-        val throttle = if (input == null || broken) 0 else axis(input.isForward, input.isBackward)
+        val throttle = if (input == null || immobile) 0 else axis(input.isForward, input.isBackward)
         val steer = if (input == null) 0 else axis(input.isRight, input.isLeft)
         val carried = speed
         speed = accelerate(throttle, brake = input?.isJump == true)
