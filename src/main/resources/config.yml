@@ -150,8 +150,8 @@ bodies:
     performance:
       max_speed: 0.8
       acceleration: 0.1
-      turn_rate: 3.5
+      turn_rate: 4.0
       braking: 0.05
     durability: 20
-    price_multiplier: 2.0
-    registration_cost: { ticket: 8 }
+    price_multiplier: 3.0
+    registration_cost: { ticket: 10 }
