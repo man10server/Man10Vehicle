@@ -19,6 +19,7 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodySpec
+import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.VehicleKeys
 import java.util.UUID
@@ -34,16 +35,14 @@ class Condition(val durability: Int, var damage: Int, var toughness: Double) {
 
 /**
  * Keeps track of the vehicles in the world: who gets in and out of them, what crashes do to them, and when
- * they are put away. With [shrinkRiders], players are scaled down like the body for as long as they ride one.
- * A vehicle that runs into something at [crashSpeed] of its top speed or more is damaged by it,
- * and so is one that falls [fallHeight] blocks or more.
+ * they are put away. Where the settings say so, players are scaled down like the body for as long as they ride one.
+ * A vehicle that runs into something as fast as the settings count as a crash is damaged by it,
+ * and so is one that falls as far as they count as one.
  */
 class VehicleManager(
     private val plugin: Plugin,
     private val keys: VehicleKeys,
-    private val shrinkRiders: Boolean,
-    private val crashSpeed: Double,
-    private val fallHeight: Double,
+    private val settings: SettingsStore,
 ) : Listener {
 
     /**
@@ -170,7 +169,7 @@ class VehicleManager(
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onMount(event: EntityMountEvent) {
-        if (!shrinkRiders) return
+        if (!settings.current.shrinkRiders) return
         val player = event.entity as? Player ?: return
         val vehicle = byEntity[event.mount.uniqueId]?.vehicle ?: return
         val size = player.getAttribute(Attribute.SCALE) ?: return
@@ -207,11 +206,12 @@ class VehicleManager(
     }
 
     private fun tick() {
+        val settings = settings.current
         for (entry in entries) {
             val impact = entry.vehicle.tick() ?: continue
             when {
-                impact.speed >= crashSpeed -> crashed(entry, "ぶつかって車体にダメージが入った！")
-                impact.fall >= fallHeight -> crashed(entry, "落下の衝撃で車体にダメージが入った！")
+                impact.speed >= settings.crashSpeed -> crashed(entry, "ぶつかって車体にダメージが入った！")
+                impact.fall >= settings.fallHeight -> crashed(entry, "落下の衝撃で車体にダメージが入った！")
                 impact.speed >= BUMP_SPEED || impact.fall >= BUMP_FALL -> {
                     val at = entry.vehicle.location
                     at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)

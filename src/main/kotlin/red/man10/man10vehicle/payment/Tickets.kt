@@ -22,17 +22,18 @@ data class TicketSpec(val material: Material, val name: String, val lore: List<S
  * this plugin puts on it, so an item that merely looks like one is worth nothing, and tickets handed out
  * before their looks were changed keep their worth.
  */
-class Tickets(plugin: Plugin, private val spec: TicketSpec) {
+class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
 
     private val markKey = NamespacedKey(plugin, "ticket")
 
-    private val displayName = styled(spec.name)
+    private val displayName: Component get() = styled(spec().name)
 
     /** What tickets are called in messages, without the colours of the item's name. */
-    val name: String = PlainTextComponentSerializer.plainText().serialize(displayName)
+    val name: String get() = PlainTextComponentSerializer.plainText().serialize(displayName)
 
     /** One stack of [amount] tickets, which must fit in a stack. */
     private fun stack(amount: Int): ItemStack {
+        val spec = spec()
         val ticket = ItemStack(spec.material, amount)
         ticket.editMeta { meta ->
             meta.displayName(displayName)
@@ -58,7 +59,7 @@ class Tickets(plugin: Plugin, private val spec: TicketSpec) {
     fun give(player: Player, amount: Int) {
         var left = amount
         while (left > 0) {
-            val size = minOf(left, spec.material.maxStackSize)
+            val size = minOf(left, spec().material.maxStackSize)
             player.inventory.addItem(stack(size)).values.forEach { player.world.dropItem(player.location, it) }
             left -= size
         }

@@ -5,6 +5,7 @@ import org.bukkit.plugin.java.JavaPlugin
 import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.command.VehicleCommand
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
@@ -26,7 +27,7 @@ class Man10Vehicle : JavaPlugin() {
 
     override fun onEnable() {
         saveDefaultConfig()
-        val settings = try {
+        val initial = try {
             Settings.parse(config)
         } catch (e: IllegalArgumentException) {
             logger.severe("Invalid config.yml: ${e.message}")
@@ -34,13 +35,14 @@ class Man10Vehicle : JavaPlugin() {
             return
         }
 
-        database.connect(settings.mysql)
+        database.connect(initial.mysql)
+        val settings = SettingsStore(this, initial)
 
         val selections = SelectionManager(this)
-        val seats = SeatManager(this, settings.maxSeats)
+        val seats = SeatManager(this) { settings.current.maxSeats }
         val keys = VehicleKeys(this)
-        val vehicles = VehicleManager(this, keys, settings.shrinkRiders, settings.crashSpeed, settings.fallHeight).also { vehicles = it }
-        val tickets = Tickets(this, settings.ticket)
+        val vehicles = VehicleManager(this, keys, settings).also { vehicles = it }
+        val tickets = Tickets(this) { settings.current.ticket }
         val payments = Payments(this, tickets)
         val garage = Garage(this, VehicleRepository(database), keys, vehicles, payments, settings)
         val menus = TuningMenus(this, garage, keys, payments, settings)

@@ -19,6 +19,7 @@ import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.body.PreviewManager
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.TuningMenus
@@ -37,8 +38,10 @@ class VehicleCommand(
     private val garage: Garage,
     private val menus: TuningMenus,
     private val tickets: Tickets,
-    private val settings: Settings,
+    private val store: SettingsStore,
 ) {
+
+    private val settings: Settings get() = store.current
 
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
@@ -124,6 +127,7 @@ class VehicleCommand(
                                 ),
                         ),
                     )
+                    .then(Commands.literal("reload").executes(::reload))
                     .then(
                         Commands.literal("rekey").then(
                             Commands.argument("creator", StringArgumentType.word()).then(
@@ -215,6 +219,32 @@ class VehicleCommand(
         if (sender != receiver) {
             sender.sendMessage(
                 Component.text("${receiver.name} に${tickets.name}を $amount 枚渡しました。", NamedTextColor.GREEN),
+            )
+        }
+        return Command.SINGLE_SUCCESS
+    }
+
+    /** Reads config.yml again. Like handing out tickets, it also runs from the console. */
+    private fun reload(context: CommandContext<CommandSourceStack>): Int {
+        val sender = context.source.sender
+        val after = try {
+            store.reload()
+        } catch (e: IllegalArgumentException) {
+            sender.sendMessage(
+                Component.text("config.yml を読み込めませんでした。設定は前のままです: ${e.message}", NamedTextColor.RED),
+            )
+            return 0
+        }
+        sender.sendMessage(
+            Component.text(
+                "config.yml を読み込み直しました。すでに出ている車には、しまって出し直すと反映されます。",
+                NamedTextColor.GREEN,
+            ),
+        )
+        // The connections to the database are opened once, when the plugin is enabled.
+        if (after.mysql != store.atStartup.mysql) {
+            sender.sendMessage(
+                Component.text("mysql の設定は、サーバーを再起動するまで反映されません。", NamedTextColor.YELLOW),
             )
         }
         return Command.SINGLE_SUCCESS

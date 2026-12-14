@@ -18,6 +18,7 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.selection.Region
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -40,8 +41,10 @@ class Garage(
     private val keys: VehicleKeys,
     private val vehicles: VehicleManager,
     private val payments: Payments,
-    private val settings: Settings,
+    private val store: SettingsStore,
 ) : Listener {
+
+    private val settings: Settings get() = store.current
 
     // Vehicles being looked up, so that a second click does not bring out a second one.
     private val loading = HashSet<UUID>()
