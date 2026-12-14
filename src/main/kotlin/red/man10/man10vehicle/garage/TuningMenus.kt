@@ -228,7 +228,7 @@ class TuningMenus(
     private fun describe(upgrade: Upgrade, now: Double, next: Double?): Component {
         fun write(effect: Double): String = when {
             upgrade.multiplies -> String.format(Locale.ROOT, "x%.2f", effect)
-            upgrade == Upgrade.KEY_GLINT -> if (effect > 0.0) "光る" else "光らない"
+            upgrade == Upgrade.KEY_GLINT -> if (effect > 0.0) "発光" else "なし"
             else -> "${(effect * 100).roundToInt()}%"
         }
         val what = when {
