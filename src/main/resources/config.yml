@@ -30,8 +30,8 @@ ticket:
   material: PAPER
   name: <gold>カーチケット
   lore:
-    - <gray>車の登録やカスタマイズの支払いに使えます
-  custom_model_data: 0
+    - <white>車の作成やアップグレードに使用する
+  custom_model_data: 1
 
 # カスタマイズ。鍵を持っている人が、1 レベルずつ購入できます。
 #   effects: レベルごとの効果。先頭がレベル 0（何もしていない状態）です。
