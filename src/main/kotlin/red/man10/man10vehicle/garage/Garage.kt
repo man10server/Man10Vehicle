@@ -16,12 +16,13 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.body.BodyDesign
+import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.selection.Region
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
-import red.man10.man10vehicle.upgrade.Cost
-import red.man10.man10vehicle.upgrade.Payments
+import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.Condition
 import red.man10.man10vehicle.vehicle.VehicleManager
@@ -61,20 +62,38 @@ class Garage(
         }
     }
 
+    /** What registering a build as a vehicle of class [type] costs, the way players read it. */
+    fun describeRegistrationCost(type: BodyType): Component = payments.describe(settings.body(type).registrationCost)
+
     /**
-     * Registers [design], built in [region], as a vehicle called [name] and gives [player] its key.
-     * The blocks of the build are taken in exchange, once the vehicle is safely stored.
-     * [onRegistered] runs after that, and not at all when the vehicle could not be stored.
+     * Registers [design], built in [region], as a vehicle called [name] and gives [player] its key,
+     * for what registering a vehicle of its class costs. The blocks of the build are taken in exchange,
+     * once the vehicle is safely stored. [onRegistered] runs after that, and not at all when
+     * [player] could not pay or the vehicle could not be stored.
      */
     fun register(player: Player, region: Region, design: BodyDesign, name: String, onRegistered: () -> Unit) {
+        val cost = settings.body(design.type).registrationCost
+        val refusal = payments.refusal(player, cost)
+        if (refusal != null || !payments.charge(player, cost)) {
+            player.sendMessage(
+                (refusal ?: Component.text("登録費用を支払えませんでした。", NamedTextColor.RED))
+                    .append(Component.text(" 登録費用: ", NamedTextColor.GRAY))
+                    .append(payments.describe(cost).color(NamedTextColor.GRAY)),
+            )
+            return
+        }
         val id = UUID.randomUUID()
         val bytes = design.toBytes()
         val creator = player.uniqueId
         inBackground({ repository.insert(id, name, design.type, bytes, creator, LocalDateTime.now()) }) { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not store vehicle $id", e)
+                payments.refund(player, cost)
                 player.sendMessage(
-                    Component.text("データベースに保存できなかったため、車は登録されていません。", NamedTextColor.RED),
+                    Component.text(
+                        "データベースに保存できなかったため、車は登録されていません。費用はお返ししました。",
+                        NamedTextColor.RED,
+                    ),
                 )
                 return@inBackground
             }

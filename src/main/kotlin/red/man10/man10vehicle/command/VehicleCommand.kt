@@ -22,6 +22,7 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.TuningMenus
+import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -35,6 +36,7 @@ class VehicleCommand(
     private val vehicles: VehicleManager,
     private val garage: Garage,
     private val menus: TuningMenus,
+    private val tickets: Tickets,
     private val settings: Settings,
 ) {
 
@@ -104,6 +106,22 @@ class VehicleCommand(
                                     if (creator != null) garage.list(player, creator)
                                 },
                             ),
+                        ),
+                    )
+                    .then(
+                        Commands.literal("ticket").then(
+                            Commands.argument("player", StringArgumentType.word())
+                                .suggests { _, builder ->
+                                    Bukkit.getOnlinePlayers().forEach { builder.suggest(it.name) }
+                                    builder.buildFuture()
+                                }
+                                .executes { context -> giveTickets(context, 1) }
+                                .then(
+                                    Commands.argument("amount", IntegerArgumentType.integer(1, MAX_TICKETS_AT_ONCE))
+                                        .executes { context ->
+                                            giveTickets(context, IntegerArgumentType.getInteger(context, "amount"))
+                                        },
+                                ),
                         ),
                     )
                     .then(
@@ -183,6 +201,25 @@ class VehicleCommand(
         garage.register(player, region, design, name) { seats.clear(player) }
     }
 
+    /** Hands car tickets to the player named in the command. Unlike the rest, it also runs from the console. */
+    private fun giveTickets(context: CommandContext<CommandSourceStack>, amount: Int): Int {
+        val sender = context.source.sender
+        val name = StringArgumentType.getString(context, "player")
+        val receiver = Bukkit.getPlayerExact(name)
+        if (receiver == null) {
+            sender.sendMessage(Component.text("$name はオンラインではありません。", NamedTextColor.RED))
+            return 0
+        }
+        tickets.give(receiver, amount)
+        receiver.sendMessage(Component.text("${tickets.name}を $amount 枚受け取りました。", NamedTextColor.GREEN))
+        if (sender != receiver) {
+            sender.sendMessage(
+                Component.text("${receiver.name} に${tickets.name}を $amount 枚渡しました。", NamedTextColor.GREEN),
+            )
+        }
+        return Command.SINGLE_SUCCESS
+    }
+
     /** The player called [name], or null after telling [asker] that this server has never seen them. */
     private fun creatorNamed(asker: Player, name: String): OfflinePlayer? {
         // Looking a name up with Mojang would block, so only players this server has seen are known.
@@ -208,6 +245,9 @@ class VehicleCommand(
                 } else {
                     Component.text(" 光っている印が座席です。(オレンジ: 運転席 / 水色: 同乗者席)", NamedTextColor.GRAY)
                 },
+            ).append(
+                Component.text(" 登録費用: ", NamedTextColor.GRAY)
+                    .append(garage.describeRegistrationCost(type).color(NamedTextColor.GRAY)),
             ),
         )
     }
@@ -304,5 +344,6 @@ class VehicleCommand(
         private const val BUILD_PERMISSION = "man10vehicle.build"
         private const val ADMIN_PERMISSION = "man10vehicle.admin"
         private const val MAX_NAME_LENGTH = 32
+        private const val MAX_TICKETS_AT_ONCE = 640
     }
 }

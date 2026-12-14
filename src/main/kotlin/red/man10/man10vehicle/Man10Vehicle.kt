@@ -12,7 +12,8 @@ import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.Database
 import red.man10.man10vehicle.storage.VehicleRepository
-import red.man10.man10vehicle.upgrade.Payments
+import red.man10.man10vehicle.payment.Payments
+import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.vehicle.VehicleManager
 
 class Man10Vehicle : JavaPlugin() {
@@ -39,7 +40,8 @@ class Man10Vehicle : JavaPlugin() {
         val seats = SeatManager(this, settings.maxSeats)
         val keys = VehicleKeys(this)
         val vehicles = VehicleManager(this, keys, settings.shrinkRiders, settings.crashSpeed, settings.fallHeight).also { vehicles = it }
-        val payments = Payments(this)
+        val tickets = Tickets(this, settings.ticket)
+        val payments = Payments(this, tickets)
         val garage = Garage(this, VehicleRepository(database), keys, vehicles, payments, settings)
         val menus = TuningMenus(this, garage, keys, payments, settings)
         server.pluginManager.registerEvents(selections, this)
@@ -49,7 +51,7 @@ class Man10Vehicle : JavaPlugin() {
         server.pluginManager.registerEvents(garage, this)
         server.pluginManager.registerEvents(menus, this)
 
-        val command = VehicleCommand(selections, seats, previews, vehicles, garage, menus, settings)
+        val command = VehicleCommand(selections, seats, previews, vehicles, garage, menus, tickets, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(command.build(), VehicleCommand.DESCRIPTION)
         }

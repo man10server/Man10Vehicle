@@ -19,13 +19,28 @@ idle_seconds: 300
 # 降りると元の大きさに戻ります。
 shrink_riders: false
 
+# カーチケット。このプラグイン専用の支払い用アイテムです。
+# /vehicle admin ticket <プレイヤー> [枚数] で発行します。
+#   material:          アイテムの種類（PAPER、NAME_TAG など）。
+#   name:              表示名。<gold> や <#ffaa00> のような MiniMessage の書式で色を付けられます。
+#   lore:              説明文。1 行ずつ書きます。name と同じ書式が使えます。
+#   custom_model_data: リソースパックで見た目を変えるための番号。0 にすると付けません。
+# ここを変更しても、発行済みのチケットの見た目は変わりません（そのまま使えます）。
+ticket:
+  material: PAPER
+  name: <gold>カーチケット
+  lore:
+    - <white>車の作成やアップグレードに使用する
+  custom_model_data: 1
+
 # カスタマイズ。鍵を持っている人が、1 レベルずつ購入できます。
 #   effects: レベルごとの効果。先頭がレベル 0（何もしていない状態）です。
 #            車体クラスの性能（下の bodies の performance）に掛ける倍率を書きます。
 #   costs:   レベル 1、レベル 2 … に上げるための基準価格。
 #            実際の価格は、車体クラスの price_multiplier（下の bodies）を掛けた額になります。
-#            お金は { money: 1000 }、アイテムは { item: DIAMOND, amount: 8 } のように書き、
-#            両方を書くと両方が必要になります。
+#            お金は { money: 1000 }、カーチケットは { ticket: 2 } のように書き、
+#            両方を書くと両方が必要になります。{ money: 0 } のように書くと無料です。
+#            費用に端数が出る場合（倍率を掛けた結果や、小数で書いた値）は、すべて切り上げます。
 #            お金の支払いには Vault と、Vault に対応した経済プラグインが必要です。
 upgrades:
   # 最高速度
@@ -68,7 +83,7 @@ upgrades:
   key_glint:
     effects: [0.0, 1.0]
     costs:
-      - { money: 50000 }
+      - { ticket: 4 }
 
 # 車体がダメージを受ける条件。条件を満たすたびに耐久力が 1 減ります（壊れにくさの確率で無効になります）。
 # 耐久力が尽きた車は、修理するまで走れません。
@@ -80,7 +95,7 @@ crash:
 
 # 修理の費用。どれだけ傷んでいても一定で、耐久力が全回復します。書き方はカスタマイズの costs と同じです。
 repair:
-  cost: { money: 5000 }
+  cost: { ticket: 2 }
 
 # 車体クラス（small = 小型、medium = 中型、large = 大型）。
 #   width / length / height: 建築できる大きさの上限（ブロック数）。length が車の前後方向です。
@@ -93,6 +108,7 @@ repair:
 #     braking:        ブレーキをかけている間、1 tick ごとに減る速度。
 #   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
 #   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
+#   registration_cost: /vehicle create で車を登録するときの費用。書き方は upgrades の costs と同じです。
 # 車体に使えるブロック数の上限は「width × length × height × (display_width ÷ width)」の切り捨てです。
 bodies:
   small:
@@ -108,6 +124,7 @@ bodies:
       braking: 0.04
     durability: 10
     price_multiplier: 1.0
+    registration_cost: { ticket: 4 }
   medium:
     width: 5
     length: 7
@@ -121,6 +138,7 @@ bodies:
       braking: 0.06
     durability: 15
     price_multiplier: 1.5
+    registration_cost: { ticket: 6 }
   large:
     width: 7
     length: 9
@@ -134,3 +152,4 @@ bodies:
       braking: 0.08
     durability: 20
     price_multiplier: 2.0
+    registration_cost: { ticket: 8 }

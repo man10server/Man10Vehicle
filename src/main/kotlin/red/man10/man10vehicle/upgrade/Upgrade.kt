@@ -1,5 +1,7 @@
 package red.man10.man10vehicle.upgrade
 
+import red.man10.man10vehicle.payment.Cost
+
 /**
  * What can be improved about a vehicle, one level at a time. The effect of a level either [multiplies]
  * what the vehicle's class does by itself, or is a number from 0 to 1 that the upgrade gives a meaning of its own.

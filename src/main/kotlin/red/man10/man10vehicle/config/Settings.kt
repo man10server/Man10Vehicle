@@ -1,9 +1,11 @@
 package red.man10.man10vehicle.config
 
+import org.bukkit.Material
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
-import red.man10.man10vehicle.upgrade.Cost
+import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.TicketSpec
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.upgrade.UpgradeSpec
@@ -35,6 +37,7 @@ data class Settings(
     val fallHeight: Double,
     /** What it costs to mend a damaged vehicle, however damaged it is. */
     val repairCost: Cost,
+    val ticket: TicketSpec,
 ) {
 
     fun body(type: BodyType): BodySpec = bodies.getValue(type)
@@ -85,6 +88,7 @@ data class Settings(
                     ),
                     durability = config.getInt("$path.durability"),
                     priceMultiplier = config.getDouble("$path.price_multiplier"),
+                    registrationCost = costAt(config, "$path.registration_cost"),
                 )
                 require(spec.priceMultiplier > 0.0) { "$path.price_multiplier must be more than 0, got ${spec.priceMultiplier}" }
                 require(spec.durability >= 1) { "$path.durability must be 1 or more, got ${spec.durability}" }
@@ -127,15 +131,20 @@ data class Settings(
             }
             val crashSpeed = config.getDouble("crash.damage_speed")
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed must be above 0 and at most 1, got $crashSpeed" }
-            // A section's own values leave out the defaults bundled with the plugin, so a config.yml without
-            // the price has to be read from those; mixing the two would add the bundled money to an item price.
             val fallHeight = config.getDouble("crash.fall_height")
             require(fallHeight > 0.0) { "crash.fall_height must be more than 0, got $fallHeight" }
-            val repair = if (config.isSet("repair.cost")) config else config.defaultSection
-            val repairCost = Cost.parse(
-                requireNotNull(repair?.getConfigurationSection("repair.cost")) { "repair.cost is missing" }.getValues(false),
-                "repair.cost",
+            val ticketMaterial = config.getString("ticket.material").orEmpty()
+            val ticket = TicketSpec(
+                material = requireNotNull(Material.matchMaterial(ticketMaterial)?.takeIf { it.isItem && !it.isAir }) {
+                    "ticket.material: $ticketMaterial is not an item"
+                },
+                name = config.getString("ticket.name").orEmpty(),
+                lore = config.getStringList("ticket.lore"),
+                customModelData = config.getInt("ticket.custom_model_data"),
             )
+            require(ticket.name.isNotBlank()) { "ticket.name must not be empty" }
+            require(ticket.customModelData >= 0) { "ticket.custom_model_data must not be negative, got ${ticket.customModelData}" }
+            val repairCost = costAt(config, "repair.cost")
             return Settings(
                 mysql,
                 idleSeconds,
@@ -145,7 +154,19 @@ data class Settings(
                 crashSpeed,
                 fallHeight,
                 repairCost,
+                ticket,
             )
+        }
+
+        /**
+         * The price written at [path]. A section's own values leave out the defaults bundled with the plugin,
+         * so a config.yml without the price is read from those instead; mixing the two would add the bundled
+         * money to a price set in tickets.
+         */
+        private fun costAt(config: ConfigurationSection, path: String): Cost {
+            val source = if (config.isSet(path)) config else config.defaultSection
+            val section = requireNotNull(source?.getConfigurationSection(path)) { "$path is missing" }
+            return Cost.parse(section.getValues(false), path)
         }
 
         // Far beyond any sensible vehicle; only keeps a typo from turning a capture into a huge scan.
