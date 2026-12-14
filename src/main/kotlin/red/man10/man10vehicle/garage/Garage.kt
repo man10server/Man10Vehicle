@@ -11,6 +11,7 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
+import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
@@ -73,11 +74,20 @@ class Garage(
      * Registers [design], built in [region], as a vehicle called [name] and gives [player] its key,
      * for what registering a vehicle of its class costs. The blocks of the build are taken in exchange,
      * once the vehicle is safely stored. [onRegistered] runs after that, and not at all when
-     * the vehicle could not be stored. False, with nothing done, when [player] could not pay.
+     * the vehicle could not be stored. False, with nothing done, when [player] could not pay
+     * or may not break the blocks of the build where they stand.
      */
     fun register(player: Player, region: Region, design: BodyDesign, name: String, onRegistered: () -> Unit): Boolean {
         val cost = settings.body(design.type).registrationCost
         val refusal = payments.refusal(player, cost)
+        // Asked only of someone who can pay, and before they do: to the plugins that answer,
+        // the question is the blocks being broken.
+        if (refusal == null && !mayBreak(player, region)) {
+            player.sendMessage(
+                Component.text("ここのブロックを壊すことが許可されていないため、車を登録できません。", NamedTextColor.RED),
+            )
+            return false
+        }
         if (refusal != null || !payments.charge(player, cost)) {
             player.sendMessage(
                 (refusal ?: Component.text("登録費用を支払えませんでした。", NamedTextColor.RED))
@@ -409,6 +419,23 @@ class Garage(
             if (problem != null) player.sendMessage(Component.text(problem, NamedTextColor.RED))
             then(if (problem == null) result.getOrNull() else null)
         }
+    }
+
+    /**
+     * Whether [player] may break every block in [region], going by what the plugins that protect land,
+     * such as WorldGuard, say to them breaking it. Stops at the first block they may not break.
+     */
+    private fun mayBreak(player: Player, region: Region): Boolean {
+        for (x in region.minX..region.maxX) for (y in region.minY..region.maxY) for (z in region.minZ..region.maxZ) {
+            val block = region.world.getBlockAt(x, y, z)
+            if (block.type.isAir) continue
+            val event = BlockBreakEvent(block, player)
+            // The build is taken, not mined: whoever goes on to handle the event has nothing to drop.
+            event.isDropItems = false
+            event.expToDrop = 0
+            if (!event.callEvent()) return false
+        }
+        return true
     }
 
     /** Takes the build away. Nothing drops, and neighbouring blocks are left as they are. */
