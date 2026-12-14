@@ -47,10 +47,16 @@ class VehicleManager(
 ) : Listener {
 
     /**
-     * A vehicle that is out. [key] is what its driver must hold and [condition] what its body has been through;
-     * a preview has neither: anyone may sit in it, and nothing damages it.
+     * A vehicle that is out. One with no [registration] is a preview: anyone may sit in it, nothing damages it,
+     * and it stays until it is taken away.
      */
-    private class Entry(val vehicle: Vehicle, val key: KeyData?, val condition: Condition?, val idleLimit: Int) {
+    private class Entry(val vehicle: Vehicle, val registration: Registration?)
+
+    /**
+     * What a registered vehicle is out with: the [key] its driver must hold, the [condition] its body is in,
+     * and the seconds it may stand with nobody riding it before it is put away.
+     */
+    private class Registration(val key: KeyData, val condition: Condition, val idleLimit: Int) {
         var idleSeconds = 0
 
         // Whether its riders have been told, since it was brought out, that crashes damage it.
@@ -88,7 +94,7 @@ class VehicleManager(
         endPreview(player.uniqueId)
         val vehicle = Vehicle.spawn(design, spec.scale, spec.performance, player.location, design.front)
         vehicle.immobile = true
-        previews[player.uniqueId] = add(vehicle, null, null, NEVER)
+        previews[player.uniqueId] = add(vehicle, null)
     }
 
     /** Takes away the preview shown to the player [playerId], if there is one. */
@@ -97,7 +103,7 @@ class VehicleManager(
     }
 
     /** The key the registered vehicle [id] was brought out with, or null when it is not out. */
-    fun keyOf(id: UUID): KeyData? = registered[id]?.key
+    fun keyOf(id: UUID): KeyData? = registered[id]?.registration?.key
 
     /**
      * Brings the registered vehicle that [key] opens out onto [ground], its front pointing at [heading],
@@ -117,7 +123,7 @@ class VehicleManager(
         registered.remove(key.vehicleId)?.let(::remove)
         val vehicle = Vehicle.spawn(design, scale, performance, ground, heading)
         vehicle.immobile = condition.isBroken
-        registered[key.vehicleId] = add(vehicle, key, condition, idleSeconds)
+        registered[key.vehicleId] = add(vehicle, Registration(key, condition, idleSeconds))
     }
 
     /**
@@ -127,13 +133,13 @@ class VehicleManager(
     fun retune(id: UUID, performance: Performance, toughness: Double) {
         val entry = registered[id] ?: return
         entry.vehicle.performance = performance
-        entry.condition?.toughness = toughness
+        entry.registration?.condition?.toughness = toughness
     }
 
     /** Undoes all the damage to the registered vehicle [id], if it is out. */
     fun repair(id: UUID) {
         val entry = registered[id] ?: return
-        entry.condition?.damage = 0
+        entry.registration?.condition?.damage = 0
         entry.vehicle.immobile = false
     }
 
@@ -155,14 +161,14 @@ class VehicleManager(
         val vehicle = entry.vehicle
         val player = event.player
         if (player.vehicle != null) return
-        val mayDrive = entry.key == null || keys.holds(player, entry.key)
+        val registration = entry.registration
+        val mayDrive = registration == null || keys.holds(player, registration.key)
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
             when {
-                entry.condition?.isBroken == true ->
+                registration == null -> player.sendActionBar(Component.text(PREVIEW_HELP, NamedTextColor.YELLOW))
+                registration.condition.isBroken ->
                     player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" $BROKEN_HELP")))
-                // Not broken and still unable to drive: a preview.
-                vehicle.immobile -> player.sendActionBar(Component.text(PREVIEW_HELP, NamedTextColor.YELLOW))
                 else -> player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
             }
         } else if (seat == null) {
@@ -237,14 +243,15 @@ class VehicleManager(
         val vehicle = entry.vehicle
         val at = vehicle.location
         at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
-        val condition = entry.condition ?: return
+        val registration = entry.registration ?: return
+        val condition = registration.condition
         if (condition.isBroken || Random.nextDouble() < condition.toughness) return
 
         condition.damage++
-        entry.key?.let { onDamaged(it.vehicleId, condition.damage) }
+        onDamaged(registration.key.vehicleId, condition.damage)
         val riders = vehicle.seats.mapNotNull { it.rider }
-        if (!entry.warned) {
-            entry.warned = true
+        if (!registration.warned) {
+            registration.warned = true
             riders.forEach { it.sendMessage(Messages.warn(warning)) }
         }
         val left = condition.durability - condition.damage
@@ -259,20 +266,21 @@ class VehicleManager(
         }
     }
 
-    /** Drops vehicles that are gone from the world and puts away those nobody has ridden for a while. */
+    /** Drops vehicles that are gone from the world and puts away registered ones nobody has ridden for a while. */
     private fun sweep() {
         for (entry in entries.toList()) {
             if (!entry.vehicle.isValid) {
                 remove(entry)
                 continue
             }
-            entry.idleSeconds = if (entry.vehicle.hasRiders) 0 else entry.idleSeconds + 1
-            if (entry.idleSeconds >= entry.idleLimit) remove(entry)
+            val registration = entry.registration ?: continue
+            registration.idleSeconds = if (entry.vehicle.hasRiders) 0 else registration.idleSeconds + 1
+            if (registration.idleSeconds >= registration.idleLimit) remove(entry)
         }
     }
 
-    private fun add(vehicle: Vehicle, key: KeyData?, condition: Condition?, idleLimit: Int): Entry {
-        val entry = Entry(vehicle, key, condition, idleLimit)
+    private fun add(vehicle: Vehicle, registration: Registration?): Entry {
+        val entry = Entry(vehicle, registration)
         entries += entry
         byEntity[vehicle.hitbox.uniqueId] = entry
         vehicle.seats.forEach { byEntity[it.carrier.uniqueId] = entry }
@@ -294,9 +302,6 @@ class VehicleManager(
         const val DRIVING_HELP = "W/S で前後、A/D で旋回、スペースでブレーキ、スニークで降ります。"
 
         private const val PREVIEW_HELP = "プレビュー中の車は走れません。スニークで降ります。"
-
-        // The idle limit of a vehicle that stays out however long nobody rides it.
-        private const val NEVER = Int.MAX_VALUE
 
         private const val BROKEN_HELP = "鍵を持って /vehicle tune で修理できます。"
 
