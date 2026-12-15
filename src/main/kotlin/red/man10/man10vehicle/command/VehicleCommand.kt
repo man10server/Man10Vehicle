@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
@@ -103,6 +104,22 @@ class VehicleCommand(
                     )
                     .then(Commands.literal("reload").executes(::reload))
                     .then(
+                        Commands.literal("world")
+                            .executes(::listWorlds)
+                            .then(
+                                Commands.literal("add").then(
+                                    worldArgument { Bukkit.getWorlds().map { it.name } - store.current.allowedWorlds.toSet() }
+                                        .executes { context -> allowWorld(context, allowed = true) },
+                                ),
+                            )
+                            .then(
+                                Commands.literal("remove").then(
+                                    worldArgument { store.current.allowedWorlds }
+                                        .executes { context -> allowWorld(context, allowed = false) },
+                                ),
+                            ),
+                    )
+                    .then(
                         Commands.literal("rekey").then(
                             Commands.argument("creator", StringArgumentType.word()).then(
                                 Commands.argument("number", IntegerArgumentType.integer(0, VehicleRepository.NUMBERS - 1))
@@ -186,6 +203,64 @@ class VehicleCommand(
         if (after.mysql != store.atStartup.mysql) {
             sender.sendMessage(Messages.warn("mysql の設定は、再起動するまで反映されません。"))
         }
+        return Command.SINGLE_SUCCESS
+    }
+
+    /** The name of a world, completed from what [names] gives at the time. */
+    private fun worldArgument(names: () -> Collection<String>): RequiredArgumentBuilder<CommandSourceStack, String> =
+        Commands.argument("world", StringArgumentType.string()).suggests { _, builder ->
+            names().forEach { builder.suggest(it) }
+            builder.buildFuture()
+        }
+
+    /** Tells the sender which worlds vehicles may be used in. Like the two commands that change them, it also runs from the console. */
+    private fun listWorlds(context: CommandContext<CommandSourceStack>): Int {
+        val sender = context.source.sender
+        val worlds = store.current.allowedWorlds
+        if (worlds.isEmpty()) {
+            sender.sendMessage(Messages.warn("車を使えるワールドはありません。"))
+            sender.sendMessage(Messages.detail("/vehicle admin world add <ワールド> で追加できます。"))
+        } else {
+            sender.sendMessage(Messages.info("車を使えるワールド: ").append(Messages.note(worlds.joinToString(", "))))
+        }
+        return Command.SINGLE_SUCCESS
+    }
+
+    /** Adds the world named in the command to those vehicles may be used in when [allowed], and takes it from them otherwise. */
+    private fun allowWorld(context: CommandContext<CommandSourceStack>, allowed: Boolean): Int {
+        val sender = context.source.sender
+        val given = StringArgumentType.getString(context, "world")
+        val worlds = store.current.allowedWorlds
+        val listed = worlds.find { it.equals(given, ignoreCase = true) }
+        val changed = if (allowed) {
+            // Config.yml may name a world that is yet to be loaded, but a name typed here is more likely a slip.
+            val world = Bukkit.getWorld(given)
+            if (world == null) {
+                sender.sendMessage(Messages.error("「$given」というワールドは読み込まれていません。"))
+                return 0
+            }
+            if (listed != null) {
+                sender.sendMessage(Messages.warn("「$listed」ではすでに車を使えます。"))
+                return 0
+            }
+            worlds + world.name
+        } else {
+            if (listed == null) {
+                sender.sendMessage(Messages.error("「$given」は車を使えるワールドではありません。"))
+                return 0
+            }
+            worlds - listed
+        }
+        try {
+            store.allowWorlds(changed)
+        } catch (e: IllegalArgumentException) {
+            sender.sendMessage(Messages.error("config.yml を書き換えられませんでした: ${e.message}"))
+            return 0
+        }
+        val name = if (allowed) changed.last() else listed
+        sender.sendMessage(
+            Messages.success(if (allowed) "「$name」で車を使えるようにしました。" else "「$name」で車を使えないようにしました。"),
+        )
         return Command.SINGLE_SUCCESS
     }
 

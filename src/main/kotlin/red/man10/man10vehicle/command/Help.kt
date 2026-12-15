@@ -43,6 +43,7 @@ class Help(private val tickets: Tickets) {
                 "admin rekey <作成者> <ナンバー>" to "鍵を再発行",
                 "admin ticket <プレイヤー> [枚数]" to "${tickets.name}を渡す",
                 "admin reload" to "config.yml を読み直す",
+                "admin world [add|remove <ワールド>]" to "使えるワールド",
             )
         }
     }

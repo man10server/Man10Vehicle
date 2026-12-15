@@ -22,6 +22,7 @@ shrink_riders: false
 
 # 車を使えるワールド（マップ）の名前。ここに無いワールドでは、鍵を使っても車を出せません。
 # 初期状態は空で、どのワールドでも車は使えません。
+# /vehicle admin world add <ワールド> と remove <ワールド> でも変更でき、その内容はここに書き込まれます。
 # 例: allowed_worlds: [world, city]
 allowed_worlds: []
 
