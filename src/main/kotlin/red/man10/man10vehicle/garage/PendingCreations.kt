@@ -11,6 +11,7 @@ import org.bukkit.plugin.Plugin
 import org.bukkit.scheduler.BukkitTask
 import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodySpec
+import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.selection.Region
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.util.UUID
@@ -55,18 +56,14 @@ class PendingCreations(
     fun confirm(player: Player) {
         val waiting = pending[player.uniqueId]
         if (waiting == null) {
-            player.sendMessage(Component.text(NOTHING_PENDING, NamedTextColor.RED))
+            player.sendMessage(Messages.error(NOTHING_PENDING))
             return
         }
         // What is registered must be what was previewed, and what is taken in exchange what was captured.
         if (blocksOf(waiting.region) != waiting.blocks) {
             drop(player.uniqueId)
-            player.sendMessage(
-                Component.text(
-                    "プレビューのあとで建築が変わったため、作成を取り消しました。もう一度 /vehicle create を実行してください。",
-                    NamedTextColor.RED,
-                ),
-            )
+            player.sendMessage(Messages.error("建築が変わったため、作成を取り消しました。"))
+            player.sendMessage(Messages.detail("もう一度 /vehicle create を実行してください。"))
             return
         }
         // Someone who cannot pay keeps the time that is left to find the price.
@@ -77,9 +74,9 @@ class PendingCreations(
 
     fun cancel(player: Player) {
         if (drop(player.uniqueId)) {
-            player.sendMessage(Component.text("車の作成を取り消しました。", NamedTextColor.YELLOW))
+            player.sendMessage(Messages.warn("車の作成を取り消しました。"))
         } else {
-            player.sendMessage(Component.text(NOTHING_PENDING, NamedTextColor.RED))
+            player.sendMessage(Messages.error(NOTHING_PENDING))
         }
     }
 
@@ -90,9 +87,7 @@ class PendingCreations(
 
     private fun expire(playerId: UUID) {
         if (!drop(playerId)) return
-        plugin.server.getPlayer(playerId)?.sendMessage(
-            Component.text("$TIMEOUT_SECONDS 秒以内に確定されなかったため、車の作成を取り消しました。", NamedTextColor.YELLOW),
-        )
+        plugin.server.getPlayer(playerId)?.sendMessage(Messages.warn("時間切れのため、車の作成を取り消しました。"))
     }
 
     /** Forgets what the player [playerId] was asked to confirm and takes its preview away. False when there was nothing. */
@@ -115,6 +110,6 @@ class PendingCreations(
         /** How long a build waits to be confirmed. */
         const val TIMEOUT_SECONDS = 60
 
-        private const val NOTHING_PENDING = "確定待ちの車はありません。先に /vehicle create を実行してください。"
+        private const val NOTHING_PENDING = "確定待ちの車はありません。"
     }
 }

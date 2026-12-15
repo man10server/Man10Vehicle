@@ -20,11 +20,12 @@ import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.message.Messages
+import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.selection.Region
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
-import red.man10.man10vehicle.payment.Cost
-import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.Condition
 import red.man10.man10vehicle.vehicle.Vehicle
@@ -83,16 +84,14 @@ class Garage(
         // Asked only of someone who can pay, and before they do: to the plugins that answer,
         // the question is the blocks being broken.
         if (refusal == null && !mayBreak(player, region)) {
-            player.sendMessage(
-                Component.text("ここのブロックを壊すことが許可されていないため、車を登録できません。", NamedTextColor.RED),
-            )
+            player.sendMessage(Messages.error("ここのブロックは壊せないため、登録できません。"))
             return false
         }
         if (refusal != null || !payments.charge(player, cost)) {
             player.sendMessage(
-                (refusal ?: Component.text("登録費用を支払えませんでした。", NamedTextColor.RED))
-                    .append(Component.text(" 登録費用: ", NamedTextColor.GRAY))
-                    .append(payments.describe(cost).color(NamedTextColor.GRAY)),
+                (refusal ?: Messages.error("登録費用を支払えませんでした。"))
+                    .append(Messages.note(" 登録費用: "))
+                    .append(Messages.price(payments.describe(cost))),
             )
             return false
         }
@@ -103,23 +102,16 @@ class Garage(
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not store vehicle $id", e)
                 payments.refund(player, cost)
-                player.sendMessage(
-                    Component.text(
-                        "データベースに保存できなかったため、車は登録されていません。費用はお返ししました。",
-                        NamedTextColor.RED,
-                    ),
-                )
+                player.sendMessage(Messages.error("データベースに保存できず、登録できませんでした。"))
+                player.sendMessage(Messages.detail("費用はお返ししました。"))
                 return@inBackground
             }
             clear(region)
             give(player, region, record)
             player.sendMessage(
-                Component.text(
-                    "「${record.name}」をナンバー ${record.plate} で登録し、鍵を渡しました。" +
-                        "鍵を持って右クリックすると車が出ます。",
-                    NamedTextColor.GREEN,
-                ),
+                Messages.success("「${record.name}」を登録し、鍵を渡しました。").append(Messages.note(" (ナンバー ${record.plate})")),
             )
+            player.sendMessage(Messages.detail("鍵を持って右クリックすると車が出ます。"))
             onRegistered()
         }
         return true
@@ -130,24 +122,22 @@ class Garage(
         inBackground({ repository.listByCreator(creator.uniqueId) }) { result ->
             val vehicles = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not list the vehicles of ${creator.uniqueId}", e)
-                viewer.sendMessage(Component.text("データベースに接続できません。", NamedTextColor.RED))
+                viewer.sendMessage(Messages.error("データベースに接続できません。"))
                 return@inBackground
             }
             val name = creator.name ?: creator.uniqueId.toString()
             if (vehicles.isEmpty()) {
-                viewer.sendMessage(Component.text("$name が登録した車はありません。", NamedTextColor.YELLOW))
+                viewer.sendMessage(Messages.warn("$name が登録した車はありません。"))
                 return@inBackground
             }
-            viewer.sendMessage(Component.text("$name が登録した車 (${vehicles.size} 台)", NamedTextColor.GOLD))
+            viewer.sendMessage(Messages.header("$name が登録した車 (${vehicles.size} 台)"))
             for (vehicle in vehicles) {
+                val rekey = "/vehicle admin rekey $name ${vehicle.plate}"
                 viewer.sendMessage(
-                    Component.text(
-                        "- ${vehicle.name} (${vehicle.type.displayName}車 / ${vehicle.plate} / 鍵 ${vehicle.keyVersion} 本目) ",
-                        NamedTextColor.WHITE,
-                    ).append(
-                        Component.text("[鍵を再発行]", NamedTextColor.AQUA)
-                            .clickEvent(ClickEvent.suggestCommand("/vehicle admin rekey $name ${vehicle.plate}")),
-                    ),
+                    // Only put in the chat box: every key issued before stops working once it is run.
+                    Messages.line(Messages.button("再発行", rekey, "クリックで鍵の再発行コマンドを入力").clickEvent(ClickEvent.suggestCommand(rekey)))
+                        .append(Component.text(" ${vehicle.name}", NamedTextColor.WHITE))
+                        .append(Messages.note(" (${vehicle.type.displayName}車 / ${vehicle.plate} / 鍵 ${vehicle.keyVersion} 本目)")),
                 )
             }
         }
@@ -161,11 +151,11 @@ class Garage(
         inBackground({ repository.reissueKey(creator.uniqueId, number) }) { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $number of ${creator.uniqueId}", e)
-                admin.sendMessage(Component.text("データベースに接続できません。", NamedTextColor.RED))
+                admin.sendMessage(Messages.error("データベースに接続できません。"))
                 return@inBackground
             }
             if (record == null) {
-                admin.sendMessage(Component.text("その作成者とナンバーの車は登録されていません。", NamedTextColor.RED))
+                admin.sendMessage(Messages.error("その作成者とナンバーの車は登録されていません。"))
                 return@inBackground
             }
             vehicles.putAway(record.id)
@@ -173,11 +163,8 @@ class Garage(
             val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
             left.forEach { admin.world.dropItem(admin.location, it) }
             admin.sendMessage(
-                Component.text(
-                    "「${record.name}」(${record.plate}) の鍵を再発行しました (${record.keyVersion} 本目)。" +
-                        "これまでの鍵は使えなくなります。",
-                    NamedTextColor.GREEN,
-                ),
+                Messages.success("「${record.name}」(${record.plate}) の鍵を再発行しました。")
+                    .append(Messages.note(" (${record.keyVersion} 本目。これまでの鍵は使えなくなります)")),
             )
         }
     }
@@ -199,10 +186,10 @@ class Garage(
         val out = vehicles.keyOf(key.vehicleId)
         if (out != null) {
             if (out != key) {
-                player.sendMessage(Component.text("この鍵は無効になっています。", NamedTextColor.RED))
+                player.sendMessage(Messages.error("この鍵は無効になっています。"))
             } else {
                 vehicles.putAway(key.vehicleId)
-                player.sendMessage(Component.text("車をしまいました。", NamedTextColor.GREEN))
+                player.sendMessage(Messages.success("車をしまいました。"))
             }
             return
         }
@@ -225,16 +212,15 @@ class Garage(
                 BodyDesign.load(record.type, record.design)
             } catch (e: IllegalArgumentException) {
                 plugin.logger.log(Level.SEVERE, "vehicle ${record.id} has an unreadable design", e)
-                player.sendMessage(Component.text("車のデータを読み込めませんでした。", NamedTextColor.RED))
+                player.sendMessage(Messages.error("車のデータを読み込めませんでした。"))
                 return@lookUp
             }
             val scale = settings.body(record.type).scale
             val ground = clicked ?: player.location
             val heading = player.location.yaw
             if (!Vehicle.fits(design, scale, ground, heading)) {
-                player.sendMessage(
-                    Component.text("ここには車を出せるだけの空きがありません。広い場所で鍵を使ってください。", NamedTextColor.RED),
-                )
+                player.sendMessage(Messages.error("ここには車を出す空きがありません。"))
+                player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
                 return@lookUp
             }
             vehicles.bringOut(
@@ -247,12 +233,8 @@ class Garage(
                 heading,
                 settings.idleSeconds,
             )
-            player.sendMessage(
-                Component.text(
-                    "「${record.name}」を出しました。車体を右クリックで乗れます。もう一度鍵を使うとしまえます。",
-                    NamedTextColor.GREEN,
-                ),
-            )
+            player.sendMessage(Messages.success("「${record.name}」を出しました。"))
+            player.sendMessage(Messages.detail("右クリックで乗れます。もう一度鍵を使うとしまえます。"))
         }
     }
 
@@ -261,40 +243,37 @@ class Garage(
         lookUp(player, key) { record ->
             if (record == null) return@lookUp
             player.sendMessage(
-                Component.text("「${record.name}」(${record.type.displayName}車 / ${record.plate})", NamedTextColor.GOLD),
+                Messages.header("「${record.name}」").append(Messages.note(" (${record.type.displayName}車 / ${record.plate})")),
             )
             val durability = settings.body(record.type).durability
-            val health = Component.text(
-                "- 耐久力 ${(durability - record.damage).coerceAtLeast(0)}/$durability",
-                NamedTextColor.WHITE,
-            )
+            val health = Messages.info("耐久力 ${(durability - record.damage).coerceAtLeast(0)}/$durability")
             player.sendMessage(
                 if (record.damage == 0) {
                     health
                 } else {
-                    health.append(Component.text("  修理: ", NamedTextColor.GRAY))
-                        .append(payments.describe(settings.repairCost).color(NamedTextColor.GRAY))
-                        .append(Component.text(" "))
-                        .append(
-                            Component.text("[修理する]", NamedTextColor.AQUA)
-                                .clickEvent(ClickEvent.runCommand("/vehicle repair")),
-                        )
+                    health.append(Messages.note("  修理: "))
+                        .append(Messages.price(payments.describe(settings.repairCost)))
+                        .append(Component.space())
+                        .append(Messages.button("修理する", "/vehicle repair", "クリックで修理する"))
                 },
             )
             for (upgrade in Upgrade.entries) {
                 val spec = settings.upgrade(upgrade)
                 val level = record.tuning.level(upgrade)
-                val line = Component.text("- ${upgrade.displayName} Lv$level/${spec.maxLevel}", NamedTextColor.WHITE)
+                val line = Messages.info("${upgrade.displayName} Lv$level/${spec.maxLevel}")
                 player.sendMessage(
                     if (level >= spec.maxLevel) {
-                        line
+                        line.append(Messages.note("  最大"))
                     } else {
-                        line.append(Component.text("  次のレベル: ", NamedTextColor.GRAY))
-                            .append(payments.describe(settings.upgradeCost(record.type, upgrade, level)).color(NamedTextColor.GRAY))
-                            .append(Component.text(" "))
+                        line.append(Messages.note("  次のレベル: "))
+                            .append(Messages.price(payments.describe(settings.upgradeCost(record.type, upgrade, level))))
+                            .append(Component.space())
                             .append(
-                                Component.text("[強化する]", NamedTextColor.AQUA)
-                                    .clickEvent(ClickEvent.runCommand("/vehicle upgrade ${upgrade.key}")),
+                                Messages.button(
+                                    "強化する",
+                                    "/vehicle upgrade ${upgrade.key}",
+                                    "クリックで${upgrade.displayName}を強化する",
+                                ),
                             )
                     },
                 )
@@ -322,9 +301,8 @@ class Garage(
                     vehicles.retune(record.id, settings.performance(record.type, tuning), settings.toughness(tuning))
                     if (settings.keyGlints(tuning)) keys.glint(player, key)
                     player.sendMessage(
-                        Component.text(
+                        Messages.success(
                             "「${record.name}」の${upgrade.displayName}を Lv${level + 1} にしました。",
-                            NamedTextColor.GREEN,
                         ),
                     )
                     finish(true)
@@ -333,7 +311,7 @@ class Garage(
                         plugin.logger.log(Level.SEVERE, "could not upgrade vehicle ${record.id}", e)
                     }
                     payments.refund(player, cost)
-                    player.sendMessage(Component.text("強化を保存できなかったため、費用はお返ししました。", NamedTextColor.RED))
+                    player.sendMessage(Messages.error("強化を保存できなかったため、費用はお返ししました。"))
                     finish(false)
                 }
             }
@@ -354,20 +332,20 @@ class Garage(
             val cost = settings.repairCost
             val refusal = when {
                 record == null -> null
-                record.damage == 0 -> Component.text("この車は傷んでいません。", NamedTextColor.YELLOW)
-                else -> payments.refusal(player, cost)?.append(Component.text(" 必要: ", NamedTextColor.GRAY))
-                    ?.append(payments.describe(cost).color(NamedTextColor.GRAY))
+                record.damage == 0 -> Messages.warn("この車は傷んでいません。")
+                else -> payments.refusal(player, cost)?.append(Messages.note(" 必要: "))
+                    ?.append(Messages.price(payments.describe(cost)))
             }
             refusal?.let(player::sendMessage)
             if (record == null || refusal != null || !payments.charge(player, cost)) return@lookUp finish(false)
             inBackground({ repository.setDamage(record.id, 0) }) { result ->
                 if (result.isSuccess) {
                     vehicles.repair(record.id)
-                    player.sendMessage(Component.text("「${record.name}」を修理しました。", NamedTextColor.GREEN))
+                    player.sendMessage(Messages.success("「${record.name}」を修理しました。"))
                 } else {
                     plugin.logger.log(Level.SEVERE, "could not repair vehicle ${record.id}", result.exceptionOrNull())
                     payments.refund(player, cost)
-                    player.sendMessage(Component.text("修理を保存できなかったため、費用はお返ししました。", NamedTextColor.RED))
+                    player.sendMessage(Messages.error("修理を保存できなかったため、費用はお返ししました。"))
                 }
                 finish(result.isSuccess)
             }
@@ -379,13 +357,13 @@ class Garage(
         val spec = settings.upgrade(upgrade)
         val level = record.tuning.level(upgrade)
         if (level >= spec.maxLevel) {
-            player.sendMessage(Component.text("${upgrade.displayName}はこれ以上強化できません。", NamedTextColor.RED))
+            player.sendMessage(Messages.error("${upgrade.displayName}はこれ以上強化できません。"))
             return null
         }
         val cost = settings.upgradeCost(record.type, upgrade, level)
         val refusal = payments.refusal(player, cost) ?: return cost
         player.sendMessage(
-            refusal.append(Component.text(" 必要: ", NamedTextColor.GRAY)).append(payments.describe(cost).color(NamedTextColor.GRAY)),
+            refusal.append(Messages.note(" 必要: ")).append(Messages.price(payments.describe(cost))),
         )
         return null
     }
@@ -394,7 +372,7 @@ class Garage(
     fun heldKey(player: Player): KeyData? {
         val key = keys.read(player.inventory.itemInMainHand)
         if (key == null) {
-            player.sendMessage(Component.text("車の鍵を手に持って実行してください。", NamedTextColor.RED))
+            player.sendMessage(Messages.error("車の鍵を手に持って実行してください。"))
         }
         return key
     }
@@ -416,7 +394,7 @@ class Garage(
                 result.getOrNull()?.keyVersion != key.version -> "この鍵は無効になっています。"
                 else -> null
             }
-            if (problem != null) player.sendMessage(Component.text(problem, NamedTextColor.RED))
+            if (problem != null) player.sendMessage(Messages.error(problem))
             then(if (problem == null) result.getOrNull() else null)
         }
     }
@@ -458,7 +436,7 @@ class Garage(
         )
         left.forEach { region.world.dropItem(site, it) }
         if (player.isOnline) {
-            player.sendMessage(Component.text("持ち物がいっぱいなので、鍵は建築のあった場所に落としました。", NamedTextColor.YELLOW))
+            player.sendMessage(Messages.warn("持ち物がいっぱいなので、鍵を建築の跡に落としました。"))
         }
     }
 

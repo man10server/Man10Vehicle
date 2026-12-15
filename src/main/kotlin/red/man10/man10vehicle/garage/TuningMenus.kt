@@ -22,6 +22,7 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.storage.VehicleRecord
+import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
 import java.util.Locale
@@ -61,7 +62,9 @@ class TuningMenus(
         garage.lookUp(player, key) { record ->
             opening.remove(player.uniqueId)
             if (record == null) return@lookUp
-            val menu = Menu(key, plugin, Component.text("ガレージ ｜ ${record.name}"))
+            val title = Component.text("ガレージ", NamedTextColor.DARK_GRAY, TextDecoration.BOLD)
+                .append(Component.text(" ｜ ${record.name}").decoration(TextDecoration.BOLD, false))
+            val menu = Menu(key, plugin, title)
             draw(menu, player, record)
             player.openInventory(menu.inventory)
         }
@@ -114,10 +117,11 @@ class TuningMenus(
             INFO_SLOT,
             item(
                 Material.MINECART,
-                Component.text(record.name, NamedTextColor.GOLD),
+                Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD),
                 listOf(
-                    Component.text("${record.type.displayName}車 / ${record.plate}", NamedTextColor.GRAY),
-                    Component.text("耐久力 $left/${spec.durability}", NamedTextColor.GRAY),
+                    labelled("クラス", "${record.type.displayName}車"),
+                    labelled("ナンバー", record.plate),
+                    labelled("耐久力", health(left, spec.durability)),
                 ),
             ),
         )
@@ -134,8 +138,16 @@ class TuningMenus(
             val step = index + 1
             val light = when {
                 step > spec.maxLevel -> PANEL
-                step <= level -> item(lit, Component.text("${upgrade.displayName} Lv$step", NamedTextColor.WHITE))
-                else -> item(Material.GRAY_STAINED_GLASS_PANE, Component.text("${upgrade.displayName} Lv$step", NamedTextColor.DARK_GRAY))
+                step <= level -> item(
+                    lit,
+                    Component.text("${upgrade.displayName} Lv$step", NamedTextColor.WHITE),
+                    listOf(Component.text("強化済み", NamedTextColor.GREEN)),
+                )
+                else -> item(
+                    Material.GRAY_STAINED_GLASS_PANE,
+                    Component.text("${upgrade.displayName} Lv$step", NamedTextColor.GRAY),
+                    listOf(Component.text("未強化", NamedTextColor.DARK_GRAY)),
+                )
             }
             menu.inventory.setItem(slot(METER_BOTTOM_ROW - index, column), light)
         }
@@ -143,10 +155,11 @@ class TuningMenus(
         val lore = ArrayList<Component>()
         lore += describe(upgrade, spec.effect(level), spec.effect(level + 1).takeIf { level < spec.maxLevel })
         if (level < spec.maxLevel) {
-            lore += Component.text("費用: ", NamedTextColor.GRAY)
-                .append(payments.describe(settings.upgradeCost(record.type, upgrade, level)).color(NamedTextColor.YELLOW))
+            lore += labelled("費用", Messages.price(payments.describe(settings.upgradeCost(record.type, upgrade, level))))
+            lore += Component.empty()
             lore += Component.text("クリックで強化", NamedTextColor.GREEN)
         } else {
+            lore += Component.empty()
             lore += Component.text("最大まで強化済み", NamedTextColor.GOLD)
         }
         val button = slot(BUTTON_ROW, column)
@@ -154,7 +167,9 @@ class TuningMenus(
             button,
             item(
                 ICONS.getValue(upgrade),
-                Component.text("${upgrade.displayName} Lv$level/${spec.maxLevel}", NamedTextColor.AQUA),
+                Component.text(upgrade.displayName, NamedTextColor.AQUA, TextDecoration.BOLD).append(
+                    Component.text("  Lv$level/${spec.maxLevel}", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false),
+                ),
                 lore,
                 glint = level >= spec.maxLevel,
             ),
@@ -173,22 +188,26 @@ class TuningMenus(
             share > 0.25 -> Material.YELLOW_STAINED_GLASS_PANE
             else -> Material.RED_STAINED_GLASS_PANE
         }
-        val label = Component.text("耐久力 $left/$durability", NamedTextColor.WHITE)
+        val label = labelled("耐久力", health(left, durability))
         DURABILITY_SLOTS.forEachIndexed { index, slot ->
             menu.inventory.setItem(slot, item(if (index < lit) colour else Material.GRAY_STAINED_GLASS_PANE, label))
         }
 
         val lore = ArrayList<Component>()
-        lore += Component.text("耐久力 $left/$durability", NamedTextColor.GRAY)
+        lore += label
         if (record.damage > 0) {
-            lore += Component.text("費用: ", NamedTextColor.GRAY)
-                .append(payments.describe(settings.repairCost).color(NamedTextColor.YELLOW))
+            lore += labelled("費用", Messages.price(payments.describe(settings.repairCost)))
+            lore += Component.empty()
             lore += Component.text("クリックで修理", NamedTextColor.GREEN)
             menu.buttons[REPAIR_SLOT] = { buy(menu, player) { done -> garage.repair(player, menu.key, done) } }
         } else {
-            lore += Component.text("修理の必要はありません", NamedTextColor.GOLD)
+            lore += Component.empty()
+            lore += Component.text("修理の必要はありません", NamedTextColor.GRAY)
         }
-        menu.inventory.setItem(REPAIR_SLOT, item(Material.ANVIL, Component.text("修理", NamedTextColor.AQUA), lore))
+        menu.inventory.setItem(
+            REPAIR_SLOT,
+            item(Material.ANVIL, Component.text("修理", NamedTextColor.AQUA, TextDecoration.BOLD), lore),
+        )
     }
 
     /** Runs [purchase] for a click on a button of [menu], then shows [player] what came of it. */
@@ -217,9 +236,33 @@ class TuningMenus(
             upgrade == Upgrade.KEY_GLINT -> "鍵"
             else -> "ダメージを受けない確率"
         }
-        val change = if (next == null) write(now) else "${write(now)} → ${write(next)}"
-        return Component.text("$what: $change", NamedTextColor.GRAY)
+        val value = Component.text(write(now), NamedTextColor.WHITE)
+        return labelled(
+            what,
+            if (next == null) {
+                value
+            } else {
+                value.append(Component.text(" → ", NamedTextColor.GRAY)).append(Component.text(write(next), NamedTextColor.GREEN))
+            },
+        )
     }
+
+    /** What is left of a body's durability, coloured by how much of it that is. */
+    private fun health(left: Int, durability: Int): Component {
+        val share = left.toDouble() / durability
+        val color = when {
+            share > 0.5 -> NamedTextColor.GREEN
+            share > 0.25 -> NamedTextColor.YELLOW
+            else -> NamedTextColor.RED
+        }
+        return Component.text("$left/$durability", color)
+    }
+
+    /** A line of an item's description: what it is about in grey, and what it says after it. */
+    private fun labelled(label: String, value: Component): Component =
+        Component.text("$label: ", NamedTextColor.GRAY).append(value)
+
+    private fun labelled(label: String, value: String): Component = labelled(label, Component.text(value, NamedTextColor.WHITE))
 
     private companion object {
         const val COLUMNS = 9
