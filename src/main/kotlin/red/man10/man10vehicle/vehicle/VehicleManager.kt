@@ -48,7 +48,7 @@ class VehicleManager(
 
     /**
      * A vehicle that is out. [key] is what its driver must hold and [condition] what its body has been through;
-     * a test drive has neither: anyone may drive it, and nothing damages it.
+     * a preview has neither: anyone may sit in it, and nothing damages it.
      */
     private class Entry(val vehicle: Vehicle, val key: KeyData?, val condition: Condition?, val idleLimit: Int) {
         var idleSeconds = 0
@@ -67,9 +67,6 @@ class VehicleManager(
     // By the unique id of a vehicle's hitbox and of each of its seat carriers.
     private val byEntity = HashMap<UUID, Entry>()
 
-    // Test drives, by the unique id of the player who took the vehicle out.
-    private val testDrives = HashMap<UUID, Entry>()
-
     // Registered vehicles, by their own id.
     private val registered = HashMap<UUID, Entry>()
 
@@ -80,18 +77,6 @@ class VehicleManager(
 
     init {
         plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 1L, 1L)
-    }
-
-    /**
-     * Puts a temporary vehicle built from [design] where [player] stands, with them in the driver's seat.
-     * It replaces their previous one, and goes away once nobody has been riding it for a while.
-     */
-    fun testDrive(player: Player, design: BodyDesign, spec: BodySpec) {
-        testDrives.remove(player.uniqueId)?.let(::remove)
-        val vehicle = Vehicle.spawn(design, spec.scale, spec.performance, player.location, design.front)
-        val entry = add(vehicle, null, null, TEST_DRIVE_IDLE_SECONDS)
-        testDrives[player.uniqueId] = entry
-        entry.vehicle.boardDriver(player)
     }
 
     /**
@@ -297,16 +282,12 @@ class VehicleManager(
     private fun remove(entry: Entry) {
         entries.remove(entry)
         byEntity.values.removeIf { it === entry }
-        testDrives.values.removeIf { it === entry }
         previews.values.removeIf { it === entry }
         registered.values.removeIf { it === entry }
         entry.vehicle.remove()
     }
 
     companion object {
-        /** How long a test drive stays out with nobody riding it. */
-        const val TEST_DRIVE_IDLE_SECONDS = 60
-
         // How far from the seat the server may put someone who simply got out, in blocks.
         private const val GOT_OUT_RANGE = 3.0
 
@@ -317,7 +298,7 @@ class VehicleManager(
         // The idle limit of a vehicle that stays out however long nobody rides it.
         private const val NEVER = Int.MAX_VALUE
 
-        private const val BROKEN_HELP = "鍵を手に持って /vehicle repair で修理できます。"
+        private const val BROKEN_HELP = "鍵を持って /vehicle tune で修理できます。"
 
         // Share of its top speed below which a vehicle touching something makes no noise.
         // Above the speed a vehicle gains in a tick, so that one held against a wall stays quiet.

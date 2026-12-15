@@ -31,13 +31,10 @@ import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
-import red.man10.man10vehicle.upgrade.Upgrade
-import red.man10.man10vehicle.vehicle.VehicleManager
 
 class VehicleCommand(
     private val selections: SelectionManager,
     private val seats: SeatManager,
-    private val vehicles: VehicleManager,
     private val garage: Garage,
     private val creations: PendingCreations,
     private val menus: TuningMenus,
@@ -50,15 +47,7 @@ class VehicleCommand(
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
             .executes(::help)
-            .then(
-                builderOnly("wand").executes(
-                    playerOnly { player ->
-                        player.inventory.addItem(selections.createWand())
-                        player.sendMessage(Messages.success("範囲選択ワンドを渡しました。"))
-                        player.sendMessage(Messages.detail("左クリックで始点、右クリックで終点を指定します。"))
-                    },
-                ),
-            )
+            .then(builderOnly("tool").executes(playerOnly(::giveTools)))
             .then(
                 builderOnly("pos1").executes(
                     playerOnly { player -> selections.setPos1(player, player.location.block) },
@@ -70,34 +59,20 @@ class VehicleCommand(
                 ),
             )
             .then(
-                builderOnly("seat")
-                    .executes(
+                builderOnly("seat").then(
+                    Commands.literal("clear").executes(
                         playerOnly { player ->
-                            player.inventory.addItem(seats.createTool())
-                            player.sendMessage(Messages.success("座席ツールを渡しました。"))
-                            player.sendMessage(Messages.detail("座らせたい面を右クリックすると座席になります。"))
-                            player.sendMessage(Messages.detail("最初の座席が運転席です。高さはツールで調整できます。"))
+                            val cleared = seats.clear(player)
+                            player.sendMessage(Messages.success("座席の指定をすべて消しました。($cleared 席)"))
                         },
-                    )
-                    .then(
-                        Commands.literal("clear").executes(
-                            playerOnly { player ->
-                                val cleared = seats.clear(player)
-                                player.sendMessage(
-                                    Messages.success("座席の指定をすべて消しました。($cleared 席)"),
-                                )
-                            },
-                        ),
                     ),
+                ),
             )
-            .then(perBodyType("testdrive", ::testDrive))
             .then(createCommand())
             .then(builderOnly("confirm").executes(playerOnly { player -> creations.confirm(player) }))
             .then(builderOnly("cancel").executes(playerOnly { player -> creations.cancel(player) }))
             .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
             .then(Commands.literal("status").executes(withKey { player, key -> garage.status(player, key) }))
-            .then(upgradeCommand())
-            .then(Commands.literal("repair").executes(withKey { player, key -> garage.repair(player, key) }))
             .then(
                 Commands.literal("admin")
                     .requires { it.sender.hasPermission(ADMIN_PERMISSION) }
@@ -153,12 +128,10 @@ class VehicleCommand(
             helpSection(
                 sender,
                 "車を作る",
-                "wand" to "範囲選択ワンドを受け取る",
+                "tool" to "ワンドと座席ツールを受け取る",
                 "pos1" to "立っている場所を始点にする",
                 "pos2" to "立っている場所を終点にする",
-                "seat" to "座席ツールを受け取る",
                 "seat clear" to "座席の指定をすべて消す",
-                "testdrive <クラス>" to "登録せずに試乗する",
                 "create <クラス> [名前]" to "プレビューして登録を確認",
                 "confirm" to "プレビュー中の車を登録する",
                 "cancel" to "車の作成を取り消す",
@@ -169,10 +142,8 @@ class VehicleCommand(
         helpSection(
             sender,
             "車を使う (鍵を手に持って実行)",
-            "tune" to "カスタマイズ画面を開く",
+            "tune" to "カスタマイズ画面で強化・修理する",
             "status" to "車の状態を見る",
-            "upgrade <項目>" to "強化する",
-            "repair" to "修理する",
         )
         if (sender.hasPermission(ADMIN_PERMISSION)) {
             helpSection(
@@ -205,27 +176,18 @@ class VehicleCommand(
         }
     }
 
+    /** Hands [player] the two tools a build is marked out with, dropping at their feet what they cannot carry. */
+    private fun giveTools(player: Player) {
+        player.inventory.addItem(selections.createWand(), seats.createTool()).values
+            .forEach { player.world.dropItem(player.location, it) }
+        player.sendMessage(Messages.success("ワンドと座席ツールを渡しました。"))
+        player.sendMessage(Messages.detail("ワンド: 左クリックで始点、右クリックで終点"))
+        player.sendMessage(Messages.detail("座席ツール: 面を右クリックで座席。最初が運転席"))
+    }
+
     /** A subcommand for those who may build vehicles. Anyone holding a key may use the others. */
     private fun builderOnly(name: String): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal(name).requires { it.sender.hasPermission(BUILD_PERMISSION) }
-
-    /** `upgrade <what>`, for the vehicle whose key the player holds. */
-    private fun upgradeCommand(): LiteralArgumentBuilder<CommandSourceStack> {
-        val command = Commands.literal("upgrade")
-        for (upgrade in Upgrade.entries) {
-            command.then(Commands.literal(upgrade.key).executes(withKey { player, key -> garage.upgrade(player, key, upgrade) }))
-        }
-        return command
-    }
-
-    /** A subcommand that takes the body class as its argument, such as `testdrive small`. */
-    private fun perBodyType(name: String, action: (Player, BodyType) -> Unit): LiteralArgumentBuilder<CommandSourceStack> {
-        val command = builderOnly(name)
-        for (type in BodyType.entries) {
-            command.then(Commands.literal(type.key).executes(playerOnly { player -> action(player, type) }))
-        }
-        return command
-    }
 
     /**
      * `create <class>`, optionally followed by the name of the vehicle, which may contain spaces.
@@ -260,7 +222,7 @@ class VehicleCommand(
         val design = capture(player, type) ?: return
         if (design.seats.isEmpty()) {
             player.sendMessage(Messages.error("座席がありません。"))
-            player.sendMessage(Messages.detail("/vehicle seat で運転席を指定してください。"))
+            player.sendMessage(Messages.detail("座席ツールで運転席を指定してください。"))
             return
         }
         val region = selections.regionOf(player) ?: return
@@ -330,21 +292,6 @@ class VehicleCommand(
             asker.sendMessage(Messages.error("$name というプレイヤーは見つかりません。"))
         }
         return creator
-    }
-
-    private fun testDrive(player: Player, type: BodyType) {
-        val design = capture(player, type) ?: return
-        if (design.seats.isEmpty()) {
-            player.sendMessage(Messages.error("座席がありません。"))
-            player.sendMessage(Messages.detail("/vehicle seat で運転席を指定してください。"))
-            return
-        }
-        vehicles.testDrive(player, design, settings.body(type))
-        player.sendMessage(Messages.success("${type.displayName}の試乗車を出しました。"))
-        player.sendMessage(Messages.detail(describe(design, settings.body(type))))
-        player.sendMessage(
-            Messages.detail("右クリックで乗れます。無人で ${VehicleManager.TEST_DRIVE_IDLE_SECONDS} 秒たつと消えます。"),
-        )
     }
 
     /** Captures [player]'s selection as a body of class [type], telling them why when it cannot be one. */

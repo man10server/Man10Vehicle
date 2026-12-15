@@ -238,7 +238,7 @@ class Garage(
         }
     }
 
-    /** Shows [player] the vehicle [key] opens: its upgrades, and what the next level of each costs. */
+    /** Shows [player] the vehicle [key] opens: its condition and upgrades, and what mending or improving them costs. */
     fun status(player: Player, key: KeyData) {
         lookUp(player, key) { record ->
             if (record == null) return@lookUp
@@ -251,10 +251,7 @@ class Garage(
                 if (record.damage == 0) {
                     health
                 } else {
-                    health.append(Messages.note("  修理: "))
-                        .append(Messages.price(payments.describe(settings.repairCost)))
-                        .append(Component.space())
-                        .append(Messages.button("修理する", "/vehicle repair", "クリックで修理する"))
+                    health.append(Messages.note("  修理: ")).append(Messages.price(payments.describe(settings.repairCost)))
                 },
             )
             for (upgrade in Upgrade.entries) {
@@ -267,17 +264,10 @@ class Garage(
                     } else {
                         line.append(Messages.note("  次のレベル: "))
                             .append(Messages.price(payments.describe(settings.upgradeCost(record.type, upgrade, level))))
-                            .append(Component.space())
-                            .append(
-                                Messages.button(
-                                    "強化する",
-                                    "/vehicle upgrade ${upgrade.key}",
-                                    "クリックで${upgrade.displayName}を強化する",
-                                ),
-                            )
                     },
                 )
             }
+            player.sendMessage(Messages.detail("強化と修理は、鍵を持って /vehicle tune でできます。"))
         }
     }
 
@@ -285,7 +275,7 @@ class Garage(
      * Raises [upgrade] of the vehicle [key] opens by one level, for what that level costs [player].
      * [done] hears whether it went through, once that is settled.
      */
-    fun upgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit = {}) {
+    fun upgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit) {
         if (!buying.add(key.vehicleId)) return done(false)
         fun finish(bought: Boolean) {
             buying.remove(key.vehicleId)
@@ -322,7 +312,7 @@ class Garage(
      * Undoes all the damage to the vehicle [key] opens, for what a repair costs [player].
      * [done] hears whether it went through, once that is settled.
      */
-    fun repair(player: Player, key: KeyData, done: (Boolean) -> Unit = {}) {
+    fun repair(player: Player, key: KeyData, done: (Boolean) -> Unit) {
         if (!buying.add(key.vehicleId)) return done(false)
         fun finish(bought: Boolean) {
             buying.remove(key.vehicleId)
