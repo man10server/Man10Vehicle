@@ -164,7 +164,8 @@ class Garage(
                 player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
                 return@lookUp
             }
-            vehicles.bringOut(
+            val replaced = vehicles.bringOut(
+                player.uniqueId,
                 key,
                 design,
                 scale,
@@ -176,6 +177,7 @@ class Garage(
             )
             player.sendMessage(Messages.success("「${record.name}」を出しました。"))
             player.sendMessage(Messages.detail("右クリックで乗れます。もう一度鍵を使うとしまえます。"))
+            if (replaced) player.sendMessage(Messages.detail("先に出していた車はしまいました。"))
         }
     }
 
