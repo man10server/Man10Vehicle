@@ -271,7 +271,10 @@ class VehicleManager(
         }
     }
 
-    /** Drops vehicles that are gone from the world and puts away registered ones nobody has ridden for a while. */
+    /**
+     * Drops vehicles that are gone from the world, and puts away registered ones nobody has ridden for a while
+     * or whose world vehicles are no longer allowed in.
+     */
     private fun sweep() {
         for (entry in entries.toList()) {
             if (!entry.vehicle.isValid) {
@@ -279,6 +282,13 @@ class VehicleManager(
                 continue
             }
             val registration = entry.registration ?: continue
+            // The world may have stopped being one vehicles are allowed in since this one was brought out.
+            if (!settings.current.allows(entry.vehicle.location.world)) {
+                val news = Messages.warn("このワールドでは車を使えなくなったため、車をしまいました。")
+                entry.vehicle.seats.mapNotNull { it.rider }.forEach { it.sendMessage(news) }
+                remove(entry)
+                continue
+            }
             registration.idleSeconds = if (entry.vehicle.hasRiders) 0 else registration.idleSeconds + 1
             if (registration.idleSeconds >= registration.idleLimit) remove(entry)
         }
