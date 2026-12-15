@@ -2,11 +2,10 @@ package red.man10.man10vehicle.payment
 
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.JoinConfiguration
-import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
-import java.text.DecimalFormat
 import red.man10.man10vehicle.message.Messages
+import java.text.DecimalFormat
 
 /** Takes what things cost from players: money through Vault where there is an economy, and car tickets from their inventory. */
 class Payments(private val plugin: Plugin, private val tickets: Tickets) {
@@ -39,6 +38,10 @@ class Payments(private val plugin: Plugin, private val tickets: Tickets) {
         }
         return null
     }
+
+    /** Why [player] cannot pay [cost], followed by the price itself; or null when they can. */
+    fun shortfall(player: Player, cost: Cost): Component? =
+        refusal(player, cost)?.append(Messages.note(" 必要: "))?.append(Messages.price(describe(cost)))
 
     /** Takes [cost] from [player]. False when it could not be taken in full, and then nothing was. */
     fun charge(player: Player, cost: Cost): Boolean {

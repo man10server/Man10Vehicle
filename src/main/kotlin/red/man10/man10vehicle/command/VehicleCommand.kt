@@ -8,45 +8,44 @@ import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
-import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.JoinConfiguration
-import net.kyori.adventure.text.event.ClickEvent
-import net.kyori.adventure.text.event.HoverEvent
-import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
-import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
-import red.man10.man10vehicle.body.BodyDesign
-import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
-import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.creation.Creations
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
-import red.man10.man10vehicle.garage.PendingCreations
 import red.man10.man10vehicle.garage.TuningMenus
+import red.man10.man10vehicle.garage.VehicleLookup
+import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.selection.SeatManager
 import red.man10.man10vehicle.selection.SelectionManager
 import red.man10.man10vehicle.storage.VehicleRepository
 
+/** The `/vehicle` command: its subcommands, who may run each, and whom each hands the work to. */
 class VehicleCommand(
     private val selections: SelectionManager,
     private val seats: SeatManager,
     private val garage: Garage,
-    private val creations: PendingCreations,
+    private val lookup: VehicleLookup,
+    private val workshop: Workshop,
+    private val creations: Creations,
     private val menus: TuningMenus,
     private val tickets: Tickets,
     private val store: SettingsStore,
 ) {
 
-    private val settings: Settings get() = store.current
+    private val help = Help(tickets)
 
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
-            .executes(::help)
+            .executes { context ->
+                help.show(context.source.sender)
+                Command.SINGLE_SUCCESS
+            }
             .then(builderOnly("tool").executes(playerOnly(::giveTools)))
             .then(
                 builderOnly("pos1").executes(
@@ -72,10 +71,10 @@ class VehicleCommand(
             .then(builderOnly("confirm").executes(playerOnly { player -> creations.confirm(player) }))
             .then(builderOnly("cancel").executes(playerOnly { player -> creations.cancel(player) }))
             .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
-            .then(Commands.literal("status").executes(withKey { player, key -> garage.status(player, key) }))
+            .then(Commands.literal("status").executes(withKey { player, key -> workshop.status(player, key) }))
             .then(
                 Commands.literal("admin")
-                    .requires { it.sender.hasPermission(ADMIN_PERMISSION) }
+                    .requires { it.sender.hasPermission(Permissions.ADMIN) }
                     .then(
                         Commands.literal("list").then(
                             Commands.argument("creator", StringArgumentType.word()).executes(
@@ -120,62 +119,6 @@ class VehicleCommand(
             )
             .build()
 
-    /** `/vehicle` by itself: the subcommands the sender may use, each with what it does. */
-    private fun help(context: CommandContext<CommandSourceStack>): Int {
-        val sender = context.source.sender
-        sender.sendMessage(Messages.header("コマンド一覧"))
-        if (sender.hasPermission(BUILD_PERMISSION)) {
-            helpSection(
-                sender,
-                "車を作る",
-                "tool" to "ワンドと座席ツールを受け取る",
-                "pos1" to "立っている場所を始点にする",
-                "pos2" to "立っている場所を終点にする",
-                "seat clear" to "座席の指定をすべて消す",
-                "create <クラス> [名前]" to "プレビューして登録を確認",
-                "confirm" to "プレビュー中の車を登録する",
-                "cancel" to "車の作成を取り消す",
-            )
-            val classes = BodyType.entries.joinToString(" / ") { "${it.key} (${it.displayName})" }
-            sender.sendMessage(Messages.note(" クラス: $classes"))
-        }
-        helpSection(
-            sender,
-            "車を使う (鍵を手に持って実行)",
-            "tune" to "カスタマイズ画面で強化・修理する",
-            "status" to "車の状態を見る",
-        )
-        if (sender.hasPermission(ADMIN_PERMISSION)) {
-            helpSection(
-                sender,
-                "管理",
-                "admin list <作成者>" to "登録した車の一覧",
-                "admin rekey <作成者> <ナンバー>" to "鍵を再発行",
-                "admin ticket <プレイヤー> [枚数]" to "${tickets.name}を渡す",
-                "admin reload" to "config.yml を読み直す",
-            )
-        }
-        return Command.SINGLE_SUCCESS
-    }
-
-    /**
-     * Lines of help under [title]: each entry is a subcommand with its arguments, and what it does.
-     * They go without the prefix, which would leave too little of a chat line for them.
-     */
-    private fun helpSection(sender: CommandSender, title: String, vararg entries: Pair<String, String>) {
-        sender.sendMessage(Component.text(" $title", NamedTextColor.YELLOW))
-        for ((usage, description) in entries) {
-            // Clicking a line puts the command in the chat box, up to where its arguments begin.
-            val typed = "/vehicle " + usage.takeWhile { it != '<' && it != '[' }
-            sender.sendMessage(
-                Component.text(" /vehicle $usage", NamedTextColor.WHITE)
-                    .clickEvent(ClickEvent.suggestCommand(typed))
-                    .hoverEvent(HoverEvent.showText(Component.text("クリックで入力", NamedTextColor.GRAY)))
-                    .append(Messages.note(" $description")),
-            )
-        }
-    }
-
     /** Hands [player] the two tools a build is marked out with, dropping at their feet what they cannot carry. */
     private fun giveTools(player: Player) {
         player.inventory.addItem(selections.createWand(), seats.createTool()).values
@@ -187,7 +130,7 @@ class VehicleCommand(
 
     /** A subcommand for those who may build vehicles. Anyone holding a key may use the others. */
     private fun builderOnly(name: String): LiteralArgumentBuilder<CommandSourceStack> =
-        Commands.literal(name).requires { it.sender.hasPermission(BUILD_PERMISSION) }
+        Commands.literal(name).requires { it.sender.hasPermission(Permissions.BUILD) }
 
     /**
      * `create <class>`, optionally followed by the name of the vehicle, which may contain spaces.
@@ -198,51 +141,17 @@ class VehicleCommand(
         for (type in BodyType.entries) {
             command.then(
                 Commands.literal(type.key)
-                    .executes(playerOnly { player -> create(player, type, null) })
+                    .executes(playerOnly { player -> creations.propose(player, type, null) })
                     .then(
                         Commands.argument("name", StringArgumentType.greedyString()).executes(
                             playerOnly { player, context ->
-                                create(player, type, StringArgumentType.getString(context, "name"))
+                                creations.propose(player, type, StringArgumentType.getString(context, "name"))
                             },
                         ),
                     ),
             )
         }
         return command
-    }
-
-    private fun create(player: Player, type: BodyType, givenName: String?) {
-        val name = givenName?.trim() ?: "${player.name}の${type.displayName}車"
-        if (name.isEmpty() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() || it == '§' }) {
-            player.sendMessage(
-                Messages.error("車の名前は $MAX_NAME_LENGTH 文字以内にしてください。").append(Messages.note(" (装飾コードは使えません)")),
-            )
-            return
-        }
-        val design = capture(player, type) ?: return
-        if (design.seats.isEmpty()) {
-            player.sendMessage(Messages.error("座席がありません。"))
-            player.sendMessage(Messages.detail("座席ツールで運転席を指定してください。"))
-            return
-        }
-        val region = selections.regionOf(player) ?: return
-        val spec = settings.body(type)
-        creations.propose(player, region, design, spec, name) { seats.clear(player) }
-        player.sendMessage(Messages.success("「$name」(${type.displayName}車) のプレビューを出しました。"))
-        player.sendMessage(Messages.detail(describe(design, spec)))
-        player.sendMessage(Messages.detail("車体を右クリックで座れます。走行はできません。"))
-        player.sendMessage(
-            Messages.info("登録費用: ")
-                .append(Messages.price(garage.describeRegistrationCost(type)))
-                .append(Messages.note(" (建築のブロックは消えます)")),
-        )
-        player.sendMessage(
-            Messages.line(Messages.button("確定する", "/vehicle confirm", "この車を登録する", NamedTextColor.GREEN))
-                .append(Component.space())
-                .append(Messages.button("やめる", "/vehicle cancel", "車の作成を取り消す", NamedTextColor.RED))
-                // No space after the number: the client would break the line there.
-                .append(Messages.note(" ${PendingCreations.TIMEOUT_SECONDS}秒以内に選んでください")),
-        )
     }
 
     /** Hands car tickets to the player named in the command. Unlike the rest, it also runs from the console. */
@@ -257,9 +166,7 @@ class VehicleCommand(
         tickets.give(receiver, amount)
         receiver.sendMessage(Messages.success("${tickets.name}を $amount 枚受け取りました。"))
         if (sender != receiver) {
-            sender.sendMessage(
-                Messages.success("${receiver.name} に${tickets.name}を $amount 枚渡しました。"),
-            )
+            sender.sendMessage(Messages.success("${receiver.name} に${tickets.name}を $amount 枚渡しました。"))
         }
         return Command.SINGLE_SUCCESS
     }
@@ -270,9 +177,7 @@ class VehicleCommand(
         val after = try {
             store.reload()
         } catch (e: IllegalArgumentException) {
-            sender.sendMessage(
-                Messages.error("config.yml を読み込めませんでした。設定は前のままです: ${e.message}"),
-            )
+            sender.sendMessage(Messages.error("config.yml を読み込めませんでした。設定は前のままです: ${e.message}"))
             return 0
         }
         sender.sendMessage(Messages.success("config.yml を読み込み直しました。"))
@@ -294,63 +199,19 @@ class VehicleCommand(
         return creator
     }
 
-    /** Captures [player]'s selection as a body of class [type], telling them why when it cannot be one. */
-    private fun capture(player: Player, type: BodyType): BodyDesign? {
-        val region = selections.regionOf(player)
-        if (region == null) {
-            player.sendMessage(Messages.error("先に始点と終点を同じワールド内で指定してください。"))
-            return null
-        }
-        val spec = settings.body(type)
-        val refusal = when (val result = BodyDesign.capture(region, player.location.yaw, type, spec, seats.marksOf(player))) {
-            is BodyDesign.Result.Captured -> return result.design
-            is BodyDesign.Result.TooLarge ->
-                Messages.error("範囲が${type.displayName}の上限を超えています。").append(
-                    Messages.note(
-                        " (幅 ${result.width} x 長さ ${result.length} x 高さ ${result.height} / " +
-                            "上限 ${spec.width} x ${spec.length} x ${spec.height}) " +
-                            "いま向いている方向が車の前になります。",
-                    ),
-                )
-            is BodyDesign.Result.Unsupported ->
-                Messages.error("車体に使えないブロックが含まれています: ").append(
-                    Component.join(
-                        JoinConfiguration.commas(true),
-                        result.materials.map { Component.translatable(it.translationKey()) },
-                    ),
-                )
-            is BodyDesign.Result.TooManyBlocks ->
-                Messages.error("ブロックが多すぎます。")
-                    .append(Messages.note(" (${result.blocks} 個 / ${type.displayName}の上限 ${spec.maxBlocks} 個)"))
-            is BodyDesign.Result.TooManySeats ->
-                Messages.error("座席が多すぎます。")
-                    .append(Messages.note(" (${result.seats} 席 / ${type.displayName}の定員 ${spec.seats} 席)"))
-            BodyDesign.Result.Empty ->
-                Messages.error("範囲内に表示できるブロックがありません。")
-        }
-        player.sendMessage(refusal)
-        return null
-    }
-
-    private fun describe(design: BodyDesign, spec: BodySpec): String =
-        "幅 ${design.width} x 長さ ${design.length} x 高さ ${design.height} / " +
-            "ブロック ${design.pieces.size}/${spec.maxBlocks} / 座席 ${design.seats.size}/${spec.seats}"
-
     private fun playerOnly(action: (Player) -> Unit): Command<CommandSourceStack> =
         playerOnly { player, _ -> action(player) }
 
     /** A command about the vehicle whose key the player holds in their main hand. */
     private fun withKey(action: (Player, KeyData) -> Unit): Command<CommandSourceStack> =
-        playerOnly { player -> garage.heldKey(player)?.let { action(player, it) } }
+        playerOnly { player -> lookup.heldKey(player)?.let { action(player, it) } }
 
     private fun playerOnly(
         action: (Player, CommandContext<CommandSourceStack>) -> Unit,
     ): Command<CommandSourceStack> = Command { context ->
         val player = context.source.executor as? Player
         if (player == null) {
-            context.source.sender.sendMessage(
-                Messages.error("このコマンドはゲーム内からのみ使えます。"),
-            )
+            context.source.sender.sendMessage(Messages.error("このコマンドはゲーム内からのみ使えます。"))
             return@Command 0
         }
         action(player, context)
@@ -360,9 +221,6 @@ class VehicleCommand(
     companion object {
         const val DESCRIPTION = "Builds vehicles from a block selection and upgrades them"
 
-        private const val BUILD_PERMISSION = "man10vehicle.build"
-        private const val ADMIN_PERMISSION = "man10vehicle.admin"
-        private const val MAX_NAME_LENGTH = 32
         private const val MAX_TICKETS_AT_ONCE = 640
     }
 }

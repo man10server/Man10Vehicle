@@ -37,7 +37,8 @@ import kotlin.math.roundToInt
  */
 class TuningMenus(
     private val plugin: Plugin,
-    private val garage: Garage,
+    private val workshop: Workshop,
+    private val lookup: VehicleLookup,
     private val keys: VehicleKeys,
     private val payments: Payments,
     private val store: SettingsStore,
@@ -59,7 +60,7 @@ class TuningMenus(
     /** Opens the tuning screen of the vehicle [key] opens for [player]. */
     fun open(player: Player, key: KeyData) {
         if (!opening.add(player.uniqueId)) return
-        garage.lookUp(player, key) { record ->
+        lookup.lookUp(player, key) { record ->
             opening.remove(player.uniqueId)
             if (record == null) return@lookUp
             val title = Component.text("ガレージ", NamedTextColor.DARK_GRAY, TextDecoration.BOLD)
@@ -100,7 +101,7 @@ class TuningMenus(
 
     /** Loads the vehicle again and redraws [menu], if [player] still has it open. */
     private fun refresh(menu: Menu, player: Player) {
-        garage.lookUp(player, menu.key) { record ->
+        lookup.lookUp(player, menu.key) { record ->
             if (player.openInventory.topInventory.holder !== menu) return@lookUp
             if (record == null) player.closeInventory() else draw(menu, player, record)
         }
@@ -175,7 +176,7 @@ class TuningMenus(
             ),
         )
         if (level < spec.maxLevel) {
-            menu.buttons[button] = { buy(menu, player) { done -> garage.upgrade(player, menu.key, upgrade, done) } }
+            menu.buttons[button] = { buy(menu, player) { done -> workshop.upgrade(player, menu.key, upgrade, done) } }
         }
     }
 
@@ -199,7 +200,7 @@ class TuningMenus(
             lore += labelled("費用", Messages.price(payments.describe(settings.repairCost)))
             lore += Component.empty()
             lore += Component.text("クリックで修理", NamedTextColor.GREEN)
-            menu.buttons[REPAIR_SLOT] = { buy(menu, player) { done -> garage.repair(player, menu.key, done) } }
+            menu.buttons[REPAIR_SLOT] = { buy(menu, player) { done -> workshop.repair(player, menu.key, done) } }
         } else {
             lore += Component.empty()
             lore += Component.text("修理の必要はありません", NamedTextColor.GRAY)

@@ -191,7 +191,12 @@ class Vehicle private constructor(
         if (x != from.x || y != from.y || z != from.z) {
             root.teleport(to, TeleportFlag.EntityState.RETAIN_PASSENGERS)
         }
+        show(to, previousHeading)
+        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
+    }
 
+    /** Turns the pieces to the heading and brings the seats along, now that the body stands at [to]. */
+    private fun show(to: Location, previousHeading: Float) {
         // Passengers do not turn with what they ride, so every piece costs a rotation packet per viewer.
         // The body therefore turns in steps, and the pieces' teleport duration glides between them.
         ticks++
@@ -210,7 +215,6 @@ class Vehicle private constructor(
                 seat.carrier.teleport(at, TeleportFlag.EntityState.RETAIN_PASSENGERS)
             }
         }
-        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
     }
 
     /** Removes the vehicle from the world. Anyone riding it is left where their seat was. */

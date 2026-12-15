@@ -19,6 +19,12 @@ class Region(
     val sizeY: Int get() = maxY - minY + 1
     val sizeZ: Int get() = maxZ - minZ + 1
 
+    /** Every block of the region. */
+    val blocks: Sequence<Block>
+        get() = sequence {
+            for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) yield(world.getBlockAt(x, y, z))
+        }
+
     operator fun contains(block: Block): Boolean =
         block.world == world && block.x in minX..maxX && block.y in minY..maxY && block.z in minZ..maxZ
 
