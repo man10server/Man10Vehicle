@@ -54,9 +54,9 @@ class VehicleManager(
 
     /**
      * What a registered vehicle is out with: the [key] its driver must hold, the [condition] its body is in,
-     * and the seconds it may stand with nobody riding it before it is put away.
+     * the seconds it may stand with nobody riding it before it is put away, and the player who brought it out.
      */
-    private class Registration(val key: KeyData, val condition: Condition, val idleLimit: Int) {
+    private class Registration(val key: KeyData, val condition: Condition, val idleLimit: Int, val bringer: UUID) {
         var idleSeconds = 0
 
         // Whether its riders have been told, since it was brought out, that crashes damage it.
@@ -108,9 +108,11 @@ class VehicleManager(
     /**
      * Brings the registered vehicle that [key] opens out onto [ground], its front pointing at [heading],
      * to drive as [performance] says and in the state [condition] says. Only holders of [key] may drive it,
-     * and it is put away once nobody has ridden it for [idleSeconds].
+     * and it is put away once nobody has ridden it for [idleSeconds]. A player has one vehicle out at a time:
+     * whatever else [bringer] had brought out is put away, and the answer is whether there was anything.
      */
     fun bringOut(
+        bringer: UUID,
         key: KeyData,
         design: BodyDesign,
         scale: Float,
@@ -119,11 +121,14 @@ class VehicleManager(
         ground: Location,
         heading: Float,
         idleSeconds: Int,
-    ) {
+    ): Boolean {
         registered.remove(key.vehicleId)?.let(::remove)
+        val others = registered.values.filter { it.registration?.bringer == bringer }
+        others.forEach(::remove)
         val vehicle = Vehicle.spawn(design, scale, performance, ground, heading)
         vehicle.immobile = condition.isBroken
-        registered[key.vehicleId] = add(vehicle, Registration(key, condition, idleSeconds))
+        registered[key.vehicleId] = add(vehicle, Registration(key, condition, idleSeconds, bringer))
+        return others.isNotEmpty()
     }
 
     /**
