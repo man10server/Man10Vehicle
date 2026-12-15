@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.config
 
 import org.bukkit.Material
+import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
@@ -38,7 +39,12 @@ data class Settings(
     /** What it costs to mend a damaged vehicle, however damaged it is. */
     val repairCost: Cost,
     val ticket: TicketSpec,
+    /** The names of the worlds vehicles may be used in, as config.yml writes them. In no other world can one be brought out. */
+    val allowedWorlds: List<String>,
 ) {
+
+    /** Whether vehicles may be used in [world]. Capitals in its name do not matter. */
+    fun allows(world: World): Boolean = allowedWorlds.any { it.equals(world.name, ignoreCase = true) }
 
     fun body(type: BodyType): BodySpec = bodies.getValue(type)
 
@@ -155,6 +161,7 @@ data class Settings(
                 fallHeight,
                 repairCost,
                 ticket,
+                config.getStringList("allowed_worlds"),
             )
         }
 

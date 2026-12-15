@@ -134,6 +134,10 @@ class Garage(
             }
             return
         }
+        if (!settings.allows(player.world)) {
+            player.sendMessage(Messages.error("このワールドでは車を使えません。"))
+            return
+        }
         val clicked = event.interactionPoint.takeIf { event.blockFace == BlockFace.UP }
         bringOut(player, key, clicked)
     }
