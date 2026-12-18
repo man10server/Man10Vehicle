@@ -13,15 +13,15 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.giveOrDrop
 
 /**
- * What a car ticket looks like. [name] and [lore] are MiniMessage, so that they can be coloured.
- * [customModelData] picks a model from a resource pack, and 0 leaves the item as it is.
+ * カーチケットの見た目。色を付けられるように、[name] と [lore] は MiniMessage で書く。
+ * [customModelData] でリソースパックのモデルを選ぶ。0 ならアイテムの見た目を変えない。
  */
 data class TicketSpec(val material: Material, val name: String, val lore: List<String>, val customModelData: Int)
 
 /**
- * Car tickets: the item of this plugin's own that prices can be set in. A ticket is known by a mark only
- * this plugin puts on it, so an item that merely looks like one is worth nothing, and tickets handed out
- * before their looks were changed keep their worth.
+ * カーチケット。費用の単位に使える、このプラグイン独自のアイテム。カーチケットかどうかは、このプラグインだけが
+ * 付ける目印で見分ける。そのため、見た目が似ているだけのアイテムには価値がなく、見た目を変える前に配った
+ * カーチケットも価値を失わない。
  */
 class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
 
@@ -29,10 +29,10 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
 
     private val displayName: Component get() = styled(spec().name)
 
-    /** What tickets are called in messages, without the colours of the item's name. */
+    /** メッセージで使うカーチケットの呼び名。アイテム名の色は外す。 */
     val name: String get() = PlainTextComponentSerializer.plainText().serialize(displayName)
 
-    /** One stack of [amount] tickets, which must fit in a stack. */
+    /** [amount] 枚のカーチケットを 1 スタックにしたもの。[amount] は 1 スタックに収まる数でなければならない。 */
     private fun stack(amount: Int): ItemStack {
         val spec = spec()
         val ticket = ItemStack(spec.material, amount)
@@ -40,7 +40,7 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
             meta.displayName(displayName)
             meta.lore(spec.lore.map(::styled))
             if (spec.customModelData != 0) {
-                // The number resource packs have always matched on is the first float of the component.
+                // リソースパックが昔から照合に使ってきた番号は、このコンポーネントの最初の float にあたる。
                 val model = meta.customModelDataComponent
                 model.floats = listOf(spec.customModelData.toFloat())
                 meta.setCustomModelDataComponent(model)
@@ -53,10 +53,10 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
     fun isTicket(item: ItemStack?): Boolean =
         item != null && !item.isEmpty && item.persistentDataContainer.has(markKey)
 
-    /** How many tickets [player] carries. */
+    /** [player] が持っているカーチケットの枚数。 */
     fun count(player: Player): Int = player.inventory.contents.sumOf { if (isTicket(it)) it!!.amount else 0 }
 
-    /** Gives [player] [amount] tickets, dropping at their feet what they cannot carry. */
+    /** [player] にカーチケットを [amount] 枚渡す。持ちきれない分は足元に落とす。 */
     fun give(player: Player, amount: Int) {
         var left = amount
         while (left > 0) {
@@ -66,7 +66,7 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
         }
     }
 
-    /** Takes [amount] tickets from [player]. False when they carry fewer, and then none is taken. */
+    /** [player] からカーチケットを [amount] 枚取る。持っている枚数が足りなければ false を返し、1 枚も取らない。 */
     fun take(player: Player, amount: Int): Boolean {
         if (count(player) < amount) return false
         var left = amount
@@ -80,7 +80,7 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
         return true
     }
 
-    // Item names and lore are italic unless told otherwise, which a line that says nothing about it does not mean.
+    // アイテム名と説明文は、指定しないと斜体になる。斜体について何も書いていない行は、斜体を望んでいるわけではない。
     private fun styled(text: String): Component =
         MiniMessage.miniMessage().deserialize(text).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
 }

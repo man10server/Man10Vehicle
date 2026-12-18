@@ -7,50 +7,50 @@ import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
 
 /**
- * How the plugin writes what it tells players in chat: every line behind the same prefix, and coloured
- * by what kind of news it is. What is appended to a line takes the colour of the line unless it has its own.
+ * プラグインがチャットでプレイヤーに伝える文の書き方。どの行にも同じプレフィックスを付け、知らせの種類で色を変える。
+ * 行の後ろに付け足した部分は、自分の色を持っていなければ、その行の色になる。
  */
 object Messages {
 
-    /** What players are told when something they asked for needs the database and it cannot be reached. */
+    /** プレイヤーに頼まれたことにデータベースが必要で、そのデータベースに接続できないときに伝える文。 */
     const val DATABASE_DOWN = "データベースに接続できません。"
 
     private val PREFIX: Component = Component.empty()
         .append(Component.text("[", NamedTextColor.DARK_GRAY, TextDecoration.BOLD))
         .append(Component.text("MVehicle", NamedTextColor.GRAY, TextDecoration.BOLD))
         .append(Component.text("]", NamedTextColor.DARK_GRAY, TextDecoration.BOLD))
-        // A no-break space: after an ordinary one, the client moves a long sentence without spaces of its own,
-        // as Japanese ones are, to the next line whole and leaves the prefix alone on its line.
+        // ノーブレークスペース。普通の空白の後ろだと、クライアントは日本語の文のように空白を含まない長い文を
+        // まるごと次の行に送り、プレフィックスだけが 1 行に取り残される。
         .append(Component.text("\u00a0"))
 
-    /** Something that is simply so. */
+    /** ただの事実の知らせ。 */
     fun info(text: String): Component = line(text, NamedTextColor.WHITE)
 
-    /** Something the player asked for was done. */
+    /** プレイヤーに頼まれたことができたという知らせ。 */
     fun success(text: String): Component = line(text, NamedTextColor.GREEN)
 
-    /** Something the player should know before they go on. */
+    /** プレイヤーが先へ進む前に知っておくべきこと。 */
     fun warn(text: String): Component = line(text, NamedTextColor.YELLOW)
 
-    /** Something the player asked for was not done. */
+    /** プレイヤーに頼まれたことができなかったという知らせ。 */
     fun error(text: String): Component = line(text, NamedTextColor.RED)
 
-    /** A line of detail under another: quieter than the news itself. */
+    /** 別の行の下に添える詳細の行。知らせそのものより目立たせない。 */
     fun detail(text: String): Component = line(text, NamedTextColor.GRAY)
 
-    /** The first of several lines about one thing. */
+    /** 1 つの話題について何行か送るときの、最初の行。 */
     fun header(text: String): Component = line(Component.text(text, NamedTextColor.WHITE, TextDecoration.BOLD))
 
-    /** A line that is not one piece of text, such as a row of buttons. */
+    /** ボタンの並びのように、1 つの文字列ではない行。 */
     fun line(body: Component): Component = Component.empty().append(PREFIX).append(body)
 
-    /** Detail to append to a line: quieter than the news itself. */
+    /** 行の後ろに付け足す詳細。知らせそのものより目立たせない。 */
     fun note(text: String): Component = Component.text(text, NamedTextColor.GRAY)
 
-    /** A price, as [red.man10.man10vehicle.payment.Payments] describes it, to append to a line. */
+    /** 行の後ろに付け足す費用。[red.man10.man10vehicle.payment.Payments] が書き表したものを渡す。 */
     fun price(cost: Component): Component = cost.color(NamedTextColor.YELLOW)
 
-    /** Text in brackets that runs [command] when clicked and shows [hover] under the pointer. */
+    /** 角かっこで囲んだ文字列。クリックすると [command] を実行し、ポインタを重ねると [hover] を表示する。 */
     fun button(label: String, command: String, hover: String, color: NamedTextColor = NamedTextColor.AQUA): Component =
         Component.text("[$label]", color, TextDecoration.BOLD)
             .clickEvent(ClickEvent.runCommand(command))

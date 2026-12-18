@@ -8,7 +8,7 @@ import org.bukkit.command.CommandSender
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.payment.Tickets
 
-/** What `/vehicle` by itself answers: the subcommands the sender may use, each with what it does. */
+/** 引数なしの `/vehicle` で表示するヘルプ。実行者が使えるサブコマンドを、それぞれの説明とともに並べる。 */
 class Help(private val tickets: Tickets) {
 
     fun show(sender: CommandSender) {
@@ -44,13 +44,13 @@ class Help(private val tickets: Tickets) {
     }
 
     /**
-     * Lines of help under [title]: each entry is a subcommand with its arguments, and what it does.
-     * They go without the prefix, which would leave too little of a chat line for them.
+     * 見出し [title] の下に並べるヘルプの行。各項目は、引数つきのサブコマンドとその説明。
+     * プレフィックスを付けるとチャットの 1 行に収まりきらなくなるので、付けずに送る。
      */
     private fun section(sender: CommandSender, title: String, vararg entries: Pair<String, String>) {
         sender.sendMessage(Component.text(" $title", NamedTextColor.YELLOW))
         for ((usage, description) in entries) {
-            // Clicking a line puts the command in the chat box, up to where its arguments begin.
+            // 行をクリックすると、コマンドのうち引数の手前までをチャット欄に入力する。
             val typed = "/vehicle " + usage.takeWhile { it != '<' && it != '[' }
             sender.sendMessage(
                 Component.text(" /vehicle $usage", NamedTextColor.WHITE)

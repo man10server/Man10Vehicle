@@ -8,24 +8,24 @@ import java.io.IOException
 import java.io.InputStreamReader
 
 /**
- * The settings in use. Whatever needs one reads it from here at the time, not once at startup,
- * so that config.yml can be read again without a restart.
+ * 今使っている設定。再起動せずに config.yml を読み直せるように、設定が必要な処理は
+ * 起動時に 1 度だけ読むのではなく、必要になるたびにここから読む。
  */
 class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
 
-    /** The settings the plugin was enabled with. What is only used then, like the database, stays as these say. */
+    /** プラグインを有効にしたときの設定。データベースのように有効化のときにしか使わないものは、この設定のままになる。 */
     val atStartup: Settings = initial
 
     var current: Settings = initial
         private set
 
     /**
-     * Reads config.yml again and puts what it says to use. Throws [IllegalArgumentException] with a readable
-     * reason, leaving the settings as they were, when the file cannot be read or says something unusable.
+     * config.yml を読み直し、その内容を使い始める。ファイルを読めないときや内容が使えないときは、
+     * 設定を前のままにして、理由の分かる [IllegalArgumentException] を投げる。
      */
     fun reload(): Settings {
         plugin.saveDefaultConfig()
-        // Not JavaPlugin.reloadConfig, which answers a file it cannot parse with the bundled defaults.
+        // JavaPlugin.reloadConfig は、解析できないファイルの代わりに同梱のデフォルトを返してしまうので使わない。
         val config = YamlConfiguration()
         try {
             config.load(file)
@@ -41,8 +41,8 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
     }
 
     /**
-     * Makes [worlds] the worlds vehicles may be used in: writes them to config.yml and puts the file to use.
-     * Throws like [reload], and then leaves the file as it was.
+     * 車を使えるワールドを [worlds] にする。config.yml に書き込んでから、そのファイルを使い始める。
+     * 失敗したときは [reload] と同じように例外を投げ、ファイルは元の内容に戻す。
      */
     fun allowWorlds(worlds: List<String>): Settings {
         plugin.saveDefaultConfig()
@@ -63,8 +63,8 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
 
     companion object {
         /**
-         * [text], a config.yml, with [items] as the list under its top-level [key], and every other line as it was
-         * written: saving the file through Bukkit would lay the whole of it out anew. Without the key, it is added.
+         * config.yml の中身 [text] の、最上位の [key] の下のリストを [items] にしたもの。ほかの行は書かれたまま残す。
+         * Bukkit を通して保存すると、ファイル全体が書き直されてしまうため。[key] がなければ追加する。
          */
         internal fun withList(text: String, key: String, items: List<String>): String {
             val written = if (items.isEmpty()) {
@@ -75,13 +75,13 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
             val lines = text.lines()
             val start = lines.indexOfFirst { it.startsWith("$key:") }
             if (start < 0) return text.trimEnd('\n') + "\n\n" + written.joinToString("\n") + "\n"
-            // The list goes on over the lines after the key that are its items, however they are indented.
+            // キーの次の行から、リストの項目の行が続く間をリストとみなす。項目の字下げの深さは問わない。
             var end = start + 1
             while (end < lines.size && lines[end].trimStart().startsWith("-")) end++
             return (lines.subList(0, start) + written + lines.subList(end, lines.size)).joinToString("\n")
         }
 
-        // Names YAML reads as the text they are without quotes around them.
+        // 引用符で囲まなくても、YAML がそのままの文字列として読む名前。
         private val PLAIN = Regex("[A-Za-z_][A-Za-z0-9_-]*")
     }
 }

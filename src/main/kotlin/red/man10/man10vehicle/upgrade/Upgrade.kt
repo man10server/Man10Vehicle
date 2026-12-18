@@ -3,8 +3,8 @@ package red.man10.man10vehicle.upgrade
 import red.man10.man10vehicle.payment.Cost
 
 /**
- * What can be improved about a vehicle, one level at a time. The effect of a level either [multiplies]
- * what the vehicle's class does by itself, or is a number from 0 to 1 that the upgrade gives a meaning of its own.
+ * 車の強化できる項目。1 レベルずつ上げる。各レベルの効果は、車種そのものの性能に掛ける倍率（[multiplies]）か、
+ * 強化ごとに独自の意味を持つ 0〜1 の数のどちらか。
  */
 enum class Upgrade(val displayName: String, val multiplies: Boolean) {
     SPEED("最高速度", multiplies = true),
@@ -12,35 +12,35 @@ enum class Upgrade(val displayName: String, val multiplies: Boolean) {
     HANDLING("まがりやすさ", multiplies = true),
     BRAKING("止まりやすさ", multiplies = true),
 
-    /** Its effect is how many times its top speed the vehicle reaches while its nitro burns. At 1 it has no nitro. */
+    /** 効果は、ニトロを使っている間に車が出せる速さが、最高速度の何倍か。1 ならニトロなし。 */
     NITRO("ニトロ", multiplies = true),
 
-    /** Its effect is the chance that a crash does the body no damage. */
+    /** 効果は、衝突しても車体がダメージを受けない確率。 */
     TOUGHNESS("壊れにくさ", multiplies = false),
 
-    /** Changes nothing about the vehicle: its key glints like an enchanted item once the effect is above 0. */
+    /** 車そのものは何も変わらない。効果が 0 より大きくなると、鍵がエンチャントされたアイテムのように光る。 */
     KEY_GLINT("鍵のエフェクト", multiplies = false),
     ;
 
-    /** Name used in config.yml, commands and the database. */
+    /** config.yml・コマンド・データベースで使う名前。 */
     val key: String = name.lowercase()
 }
 
 /**
- * What an upgrade does at each level and what the levels cost. [effects] starts with level 0,
- * the vehicle as it was built; [costs] starts with the price of level 1.
+ * 強化の各レベルの効果と費用。[effects] はレベル 0（強化する前の状態）から始まり、
+ * [costs] はレベル 1 の費用から始まる。
  */
 class UpgradeSpec(val effects: List<Double>, val costs: List<Cost>) {
     val maxLevel: Int get() = effects.lastIndex
 
-    /** What it costs to go from [level] to the next. */
+    /** [level] から次のレベルに上げる費用。 */
     fun costAfter(level: Int): Cost = costs[level]
 
-    /** The effect at [level], or at the highest level there is when the vehicle has more than that. */
+    /** [level] での効果。車のレベルが最高レベルを超えているときは、最高レベルでの効果。 */
     fun effect(level: Int): Double = effects[level.coerceIn(0, maxLevel)]
 }
 
-/** The upgrade levels of one vehicle. An upgrade it has no level for is at level 0. */
+/** 1 台の車の強化のレベル。レベルが記録されていない強化はレベル 0 とみなす。 */
 class Tuning(private val levels: Map<Upgrade, Int>) {
 
     fun level(upgrade: Upgrade): Int = levels[upgrade] ?: 0
@@ -48,7 +48,7 @@ class Tuning(private val levels: Map<Upgrade, Int>) {
     fun with(upgrade: Upgrade, level: Int): Tuning = Tuning(levels + (upgrade to level))
 
     companion object {
-        /** A vehicle nothing has been done to. */
+        /** 何も強化していない車。 */
         val STOCK = Tuning(emptyMap())
     }
 }

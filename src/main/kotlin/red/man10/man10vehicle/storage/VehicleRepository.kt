@@ -10,40 +10,40 @@ import java.sql.SQLIntegrityConstraintViolationException
 import java.time.LocalDateTime
 import java.util.UUID
 
-/** A registered vehicle. */
+/** 登録された車。 */
 class VehicleRecord(
     val id: UUID,
-    /** What players know the vehicle by, next to who registered it: 0 to 9999, and no two vehicles of one player share it. */
+    /** 登録者と組み合わせて、プレイヤーが車を見分けるためのナンバー。0〜9999 で、同じプレイヤーの車どうしでは重ならない。 */
     val number: Int,
     val name: String,
-    /** The vehicle's model, by its name in config.yml. */
+    /** 車の車種。config.yml での名前で持つ。 */
     val model: String,
-    /** Keys issued for the vehicle carry this count, and only those that still match it work. */
+    /** 車に発行した鍵はこの数を持ち、今もこの数と一致する鍵だけが使える。 */
     val keyVersion: Int,
-    /** The player the vehicle was registered for, when it was bought or handed out. */
+    /** 車の登録者。車が買われたとき、または渡されたときに、その人の車として登録される。 */
     val registeredBy: UUID,
     val tuning: Tuning,
-    /** How many damaging crashes the body has taken since it was last repaired. */
+    /** 最後に修理してから、車体がダメージを受けた衝突の回数。 */
     val damage: Int,
     val appearance: Appearance,
 ) {
-    /** [number] the way players see it, always four digits. */
+    /** プレイヤーに見せる形の [number]。常に 4 桁。 */
     val plate: String get() = formatPlate(number)
 }
 
-/** What a list of registered vehicles says of each. */
+/** 登録された車の一覧で、1 台ごとに表示する内容。 */
 class VehicleSummary(val number: Int, val name: String, val model: String, val keyVersion: Int) {
     val plate: String get() = formatPlate(number)
 }
 
 private fun formatPlate(number: Int): String = number.toString().padStart(4, '0')
 
-/** The vehicle table. Every call blocks on the database, so none of them belongs on the server thread. */
+/** vehicle テーブル。どの呼び出しもデータベースを待ってブロックするので、サーバースレッドから呼んではいけない。 */
 class VehicleRepository(private val db: Database) {
 
     /**
-     * Stores a new vehicle of [model] and returns it with the number it was given, picked at random
-     * from those [registeredBy] has no vehicle with yet. Throws [SQLException] when they have none left.
+     * [model] の車を新しく保存し、割り当てたナンバーとともに返す。ナンバーは、[registeredBy] の車がまだ
+     * 使っていないものから無作為に選ぶ。空いているナンバーがなければ [SQLException] を投げる。
      */
     fun insert(id: UUID, name: String, model: String, registeredBy: UUID, registeredAt: LocalDateTime): VehicleRecord =
         db.withConnection { connection ->
@@ -67,7 +67,7 @@ class VehicleRepository(private val db: Database) {
                     }
                     return@withConnection record
                 } catch (e: SQLIntegrityConstraintViolationException) {
-                    // The same player had another vehicle registered elsewhere in between, with this number; pick again.
+                    // その間に、同じプレイヤーの別の車がほかの場所でこのナンバーで登録された。選び直す。
                 }
             }
             throw SQLException("$registeredBy の車に空きナンバーを割り当てられませんでした")
@@ -80,7 +80,7 @@ class VehicleRepository(private val db: Database) {
         }
     }
 
-    /** The vehicles registered for [registrant], oldest first. */
+    /** 登録者 [registrant] の車。登録の古い順に並べる。 */
     fun listByRegistrant(registrant: UUID): List<VehicleSummary> = db.withConnection { connection ->
         connection.prepareStatement(SELECT_BY_REGISTRANT).use { statement ->
             statement.setString(1, registrant.toString())
@@ -102,8 +102,8 @@ class VehicleRepository(private val db: Database) {
     }
 
     /**
-     * Makes every key issued so far for the vehicle registered for [registrant] under [number] stop working, and
-     * returns the vehicle as it is now, for a new key to be made from. Null when there is no such vehicle.
+     * 登録者 [registrant] のナンバー [number] の車について、これまでに発行した鍵をすべて使えなくする。
+     * 新しい鍵を作れるように、今の状態の車を返す。そのような車がなければ null。
      */
     fun reissueKey(registrant: UUID, number: Int): VehicleRecord? = db.withConnection { connection ->
         val updated = connection.prepareStatement(BUMP_KEY_VERSION).use { statement ->
@@ -120,8 +120,8 @@ class VehicleRepository(private val db: Database) {
     }
 
     /**
-     * Raises [upgrade] of vehicle [id] from level [from] to the next. False when the vehicle is not
-     * at that level any more, as when the same upgrade was bought twice at once.
+     * 車 [id] の [upgrade] を、レベル [from] から次のレベルに上げる。車がもうそのレベルでなければ false を返す
+     * （同じ強化が同時に 2 回買われたときなど）。
      */
     fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean = db.withConnection { connection ->
         val column = levelColumn(upgrade)
@@ -150,7 +150,7 @@ class VehicleRepository(private val db: Database) {
         }
     }
 
-    /** What is in the trunk of vehicle [id], as [setTrunk] was given it. Null when nothing was ever put in it. */
+    /** 車 [id] のトランクの中身。[setTrunk] に渡されたままの形で返す。一度も何も入れていなければ null。 */
     fun trunk(id: UUID): ByteArray? = db.withConnection { connection ->
         connection.prepareStatement("SELECT trunk FROM vehicle WHERE id = ?").use { statement ->
             statement.setString(1, id.toString())
@@ -191,7 +191,7 @@ class VehicleRepository(private val db: Database) {
     private fun levelColumn(upgrade: Upgrade): String = "${upgrade.key}_level"
 
     companion object {
-        /** Vehicle numbers run from 0 to one less than this. */
+        /** 車のナンバーは、0 からこの数より 1 小さい数まで。 */
         const val NUMBERS = 10_000
 
         private const val FIRST_KEY_VERSION = 1
@@ -202,7 +202,7 @@ class VehicleRepository(private val db: Database) {
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """
 
-        // Everything but the trunk, which is large and only wanted when it is opened.
+        // トランク以外のすべての列。トランクは大きく、開けるときにしか要らないので外す。
         private val SELECT_RECORD =
             "SELECT id, number, name, model, key_version, registered_by, damage, colors, choices, " +
                 Upgrade.entries.joinToString { "${it.key}_level" } + " FROM vehicle"

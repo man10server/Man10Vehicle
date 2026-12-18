@@ -1,10 +1,10 @@
 package red.man10.man10vehicle.command
 
-/** The permissions paper-plugin.yml declares. Whoever holds a key needs none to use it. */
+/** paper-plugin.yml で宣言している権限。鍵を持っていれば、その車を使うのに権限は要らない。 */
 internal object Permissions {
-    /** Buying vehicles. */
+    /** 車を買う。 */
     const val BUY = "man10vehicle.buy"
 
-    /** Everything under `/vehicle admin`. */
+    /** `/vehicle admin` 以下のすべて。 */
     const val ADMIN = "man10vehicle.admin"
 }
