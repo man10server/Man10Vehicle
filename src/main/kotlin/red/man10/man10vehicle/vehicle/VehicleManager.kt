@@ -5,6 +5,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
+import org.bukkit.Particle
 import org.bukkit.Sound
 import org.bukkit.SoundCategory
 import org.bukkit.attribute.Attribute
@@ -75,6 +76,9 @@ class VehicleManager(
 
         // The server tick until which the driver is left to read what the action bar was last used for.
         var meterHidden = 0
+
+        // Whether its nitro was burning a tick ago.
+        var boosted = false
     }
 
     /** Told the id of a vehicle and its new damage whenever a crash damages it. */
@@ -202,7 +206,8 @@ class VehicleManager(
             if (entry.condition.isBroken) {
                 player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" $BROKEN_HELP")))
             } else {
-                player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
+                val help = if (vehicle.nitro == null) DRIVING_HELP else "$DRIVING_HELP ・ $NITRO_HELP"
+                player.sendActionBar(Component.text(help, NamedTextColor.GREEN))
                 entry.meterHidden = plugin.server.currentTick + HELP_TICKS
             }
         } else if (seat == null) {
@@ -303,7 +308,19 @@ class VehicleManager(
     private fun tick() {
         val settings = settings.current
         for (entry in entries) {
-            val impact = entry.vehicle.tick() ?: continue
+            val vehicle = entry.vehicle
+            val impact = vehicle.tick()
+            if (vehicle.boosting && !entry.boosted) {
+                val at = vehicle.location
+                at.world.playSound(at, Sound.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, NITRO_VOLUME, NITRO_PITCH)
+            }
+            entry.boosted = vehicle.boosting
+            if (vehicle.boosting) {
+                // The flame the model shows is as short as a model has room for: these trail behind it.
+                val tail = vehicle.tail
+                tail.world.spawnParticle(Particle.SOUL_FIRE_FLAME, tail, NITRO_PARTICLES, NITRO_SPREAD, 0.05, NITRO_SPREAD, 0.01)
+            }
+            if (impact == null) continue
             when {
                 impact.speed >= settings.crashSpeed -> crashed(entry, "ぶつかって車体にダメージが入った！")
                 impact.fall >= settings.fallHeight -> crashed(entry, "落下の衝撃で車体にダメージが入った！")
@@ -332,12 +349,17 @@ class VehicleManager(
         }
         // A block is a metre and a tick a twentieth of a second.
         val kmh = (abs(velocity) * 20 * 3.6).roundToInt()
-        driver.sendActionBar(
-            Component.text(if (velocity < 0) "R " else "", NamedTextColor.GRAY)
-                .append(Component.text("▮".repeat(lit), color))
-                .append(Component.text("▮".repeat(METER_SEGMENTS - lit), NamedTextColor.DARK_GRAY))
-                .append(Component.text(" $kmh km/h", NamedTextColor.WHITE)),
-        )
+        var meter = Component.text(if (velocity < 0) "R " else "", NamedTextColor.GRAY)
+            .append(Component.text("▮".repeat(lit), color))
+            .append(Component.text("▮".repeat(METER_SEGMENTS - lit), NamedTextColor.DARK_GRAY))
+            .append(Component.text(" $kmh km/h", NamedTextColor.WHITE))
+        vehicle.nitro?.let { tank ->
+            val full = (tank * NITRO_SEGMENTS).roundToInt()
+            meter = meter.append(Component.text("  N ", NamedTextColor.GRAY))
+                .append(Component.text("▮".repeat(full), if (vehicle.boosting) NamedTextColor.GOLD else NamedTextColor.AQUA))
+                .append(Component.text("▮".repeat(NITRO_SEGMENTS - full), NamedTextColor.DARK_GRAY))
+        }
+        driver.sendActionBar(meter)
     }
 
     /**
@@ -420,9 +442,20 @@ class VehicleManager(
 
         const val DRIVING_HELP = "W/S 前後 ・ A/D 旋回 ・ スペース ブレーキ ・ F ライト ・ 左クリック ホーン ・ スニーク 降りる"
 
-        // How often the driver is shown their speed, and in how many segments of a bar.
+        // What the driver of a vehicle with nitro is told on top of that.
+        private const val NITRO_HELP = "ダッシュ ニトロ"
+
+        // How often the driver is shown their speed, and in how many segments of a bar; then the nitro tank's.
         private const val METER_TICKS = 2
         private const val METER_SEGMENTS = 10
+        private const val NITRO_SEGMENTS = 5
+
+        // How many particles a burning nitro leaves behind each tick, and how far to either side of the tail's middle.
+        private const val NITRO_PARTICLES = 3
+        private const val NITRO_SPREAD = 0.3
+
+        private const val NITRO_VOLUME = 1.5f
+        private const val NITRO_PITCH = 0.7f
 
         // How long the action bar is left to what else it says: how to drive, and what a crash did.
         private const val HELP_TICKS = 60

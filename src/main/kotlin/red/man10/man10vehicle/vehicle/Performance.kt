@@ -8,4 +8,6 @@ data class Performance(
     val turnRate: Double,
     /** How fast the vehicle slows down while its driver brakes or steers against the way it is going. */
     val braking: Double,
+    /** How many times [maxSpeed] the vehicle reaches while its nitro burns. It has no nitro unless this is above 1. */
+    val boost: Double,
 )

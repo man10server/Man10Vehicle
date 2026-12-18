@@ -86,6 +86,7 @@ class Database(private val logger: Logger) {
                 acceleration_level TINYINT NOT NULL DEFAULT 0,
                 handling_level     TINYINT NOT NULL DEFAULT 0,
                 braking_level      TINYINT NOT NULL DEFAULT 0,
+                nitro_level        TINYINT NOT NULL DEFAULT 0,
                 toughness_level    TINYINT NOT NULL DEFAULT 0,
                 key_glint_level    TINYINT NOT NULL DEFAULT 0,
                 damage      INT         NOT NULL DEFAULT 0,
