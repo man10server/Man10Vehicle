@@ -109,12 +109,33 @@ class VehicleManager(
         others.forEach(::remove)
         val vehicle = Vehicle.spawn(model, look, performance, ground, heading)
         vehicle.immobile = condition.isBroken
-        val entry = Entry(vehicle, key, condition, idleSeconds, bringer)
-        entries += entry
-        byEntity[vehicle.hitbox.uniqueId] = entry
-        vehicle.seats.forEach { byEntity[it.carrier.uniqueId] = entry }
-        byId[key.vehicleId] = entry
+        register(Entry(vehicle, key, condition, idleSeconds, bringer))
         return others.isNotEmpty()
+    }
+
+    /**
+     * Stands [count] vehicles of [model] that look like [look] and drive as [performance] says around [center],
+     * for measuring what vehicles cost the server. They drive as [autopilot] says, or stand still without one.
+     * They belong to nobody, nothing damages them, and they stay until [stopStress] takes them away.
+     */
+    fun startStress(model: VehicleModel, look: ItemStack, performance: Performance, center: Location, count: Int, autopilot: Vehicle.Controls?) {
+        // The same places every time, so that one run can be compared with another.
+        val places = Random(STRESS_SEED)
+        repeat(count) {
+            val ground = center.clone().add(places.nextDouble(-STRESS_SPREAD, STRESS_SPREAD), 0.0, places.nextDouble(-STRESS_SPREAD, STRESS_SPREAD))
+            val vehicle = Vehicle.spawn(model, look, performance, ground, places.nextDouble(-180.0, 180.0).toFloat())
+            vehicle.autopilot = autopilot
+            // A crash never counts against a toughness of 1, and no key opens a vehicle nobody registered.
+            val untouchable = Condition(Int.MAX_VALUE, 0, toughness = 1.0)
+            register(Entry(vehicle, KeyData(UUID.randomUUID(), 0), untouchable, Int.MAX_VALUE, STRESS))
+        }
+    }
+
+    /** Takes the vehicles [startStress] put out away again, and answers how many there were. */
+    fun stopStress(): Int {
+        val stressed = entries.filter { it.bringer == STRESS }
+        stressed.forEach(::remove)
+        return stressed.size
     }
 
     /**
@@ -288,6 +309,13 @@ class VehicleManager(
         }
     }
 
+    private fun register(entry: Entry) {
+        entries += entry
+        byEntity[entry.vehicle.hitbox.uniqueId] = entry
+        entry.vehicle.seats.forEach { byEntity[it.carrier.uniqueId] = entry }
+        byId[entry.key.vehicleId] = entry
+    }
+
     private fun remove(entry: Entry) {
         entries.remove(entry)
         byEntity.values.removeIf { it === entry }
@@ -296,6 +324,13 @@ class VehicleManager(
     }
 
     companion object {
+        // Who the vehicles of a stress test count as brought out by.
+        private val STRESS = UUID(0L, 0L)
+
+        // How far from the middle of a stress test its vehicles start, in blocks, and what picks where.
+        private const val STRESS_SPREAD = 15.0
+        private const val STRESS_SEED = 611
+
         // How far from the seat the server may put someone who simply got out, in blocks.
         private const val GOT_OUT_RANGE = 3.0
 
