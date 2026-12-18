@@ -52,6 +52,10 @@ internal class ActiveVehicle(
 
     // このサーバー tick までは、速度計を出さない（アクションバーに出したほかの文を読ませるため）。
     var meterHeldUntil = 0
+
+    // 最後に出した速度計の内容と、それを出したサーバー tick。同じ内容を毎回送り直さないために覚えておく。
+    var meterShown: MeterReading? = null
+    var meterShownAt = 0
 }
 
 /**
