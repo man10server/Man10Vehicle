@@ -13,6 +13,14 @@ class Help(private val tickets: Tickets) {
 
     fun show(sender: CommandSender) {
         sender.sendMessage(Messages.header("コマンド一覧"))
+        if (sender.hasPermission(Permissions.BUY)) {
+            section(
+                sender,
+                "車を買う",
+                "buy" to "販売中の車の一覧",
+                "buy <車種> [名前]" to "車を購入する",
+            )
+        }
         section(
             sender,
             "車を使う (鍵を手に持って実行)",
@@ -23,6 +31,7 @@ class Help(private val tickets: Tickets) {
             section(
                 sender,
                 "管理",
+                "admin give <プレイヤー> <車種>" to "車を渡す",
                 "admin list <登録者>" to "登録されている車の一覧",
                 "admin rekey <登録者> <ナンバー>" to "鍵を再発行",
                 "admin ticket <プレイヤー> [枚数]" to "${tickets.name}を渡す",

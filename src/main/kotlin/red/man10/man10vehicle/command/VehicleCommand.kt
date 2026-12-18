@@ -3,6 +3,7 @@ package red.man10.man10vehicle.command
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.tree.LiteralCommandNode
@@ -12,17 +13,20 @@ import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
 import org.bukkit.entity.Player
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.message.Messages
+import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.storage.VehicleRepository
 
 /** The `/vehicle` command: its subcommands, who may run each, and whom each hands the work to. */
 class VehicleCommand(
+    private val dealer: Dealer,
     private val garage: Garage,
     private val lookup: VehicleLookup,
     private val workshop: Workshop,
@@ -39,6 +43,7 @@ class VehicleCommand(
                 help.show(context.source.sender)
                 Command.SINGLE_SUCCESS
             }
+            .then(buyCommand())
             .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
             .then(Commands.literal("status").executes(withKey { player, key -> workshop.status(player, key) }))
             .then(
@@ -55,12 +60,13 @@ class VehicleCommand(
                         ),
                     )
                     .then(
+                        Commands.literal("give").then(
+                            onlinePlayerArgument().then(modelArgument().executes(::giveVehicle)),
+                        ),
+                    )
+                    .then(
                         Commands.literal("ticket").then(
-                            Commands.argument("player", StringArgumentType.word())
-                                .suggests { _, builder ->
-                                    Bukkit.getOnlinePlayers().forEach { builder.suggest(it.name) }
-                                    builder.buildFuture()
-                                }
+                            onlinePlayerArgument()
                                 .executes { context -> giveTickets(context, 1) }
                                 .then(
                                     Commands.argument("amount", IntegerArgumentType.integer(1, MAX_TICKETS_AT_ONCE))
@@ -104,15 +110,72 @@ class VehicleCommand(
             )
             .build()
 
-    /** Hands car tickets to the player named in the command. Unlike the rest, it also runs from the console. */
+    /**
+     * `buy` by itself lists the models on offer. Followed by a model, and optionally by a name
+     * for the vehicle, which may contain spaces, it buys one.
+     */
+    private fun buyCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("buy")
+            .requires { it.sender.hasPermission(Permissions.BUY) }
+            .executes(playerOnly { player -> dealer.showCatalog(player) })
+            .then(
+                modelArgument()
+                    .executes(playerOnly { player, context -> modelNamed(context)?.let { dealer.buy(player, it, null) } })
+                    .then(
+                        Commands.argument("name", StringArgumentType.greedyString()).executes(
+                            playerOnly { player, context ->
+                                modelNamed(context)?.let { dealer.buy(player, it, StringArgumentType.getString(context, "name")) }
+                            },
+                        ),
+                    ),
+            )
+
+    /** The name of a model, completed from those config.yml lists at the time. */
+    private fun modelArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
+        Commands.argument("model", StringArgumentType.word()).suggests { _, builder ->
+            store.current.models.keys.forEach { builder.suggest(it) }
+            builder.buildFuture()
+        }
+
+    /** The model named in the command, or null after telling the sender that there is none by that name. */
+    private fun modelNamed(context: CommandContext<CommandSourceStack>): VehicleModel? {
+        val name = StringArgumentType.getString(context, "model")
+        val model = store.current.model(name)
+        if (model == null) {
+            context.source.sender.sendMessage(Messages.error("「$name」という車種はありません。"))
+        }
+        return model
+    }
+
+    /** The name of a player, completed from those who are online. */
+    private fun onlinePlayerArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
+        Commands.argument("player", StringArgumentType.word()).suggests { _, builder ->
+            Bukkit.getOnlinePlayers().forEach { builder.suggest(it.name) }
+            builder.buildFuture()
+        }
+
+    /** The player named in the command, or null after telling the sender that they are not online. */
+    private fun onlinePlayerNamed(context: CommandContext<CommandSourceStack>): Player? {
+        val name = StringArgumentType.getString(context, "player")
+        val player = Bukkit.getPlayerExact(name)
+        if (player == null) {
+            context.source.sender.sendMessage(Messages.error("$name はオンラインではありません。"))
+        }
+        return player
+    }
+
+    /** Hands a vehicle of the model named in the command to the player named in it. It also runs from the console. */
+    private fun giveVehicle(context: CommandContext<CommandSourceStack>): Int {
+        val receiver = onlinePlayerNamed(context) ?: return 0
+        val model = modelNamed(context) ?: return 0
+        dealer.give(context.source.sender, receiver, model)
+        return Command.SINGLE_SUCCESS
+    }
+
+    /** Hands car tickets to the player named in the command. Unlike most of the rest, it also runs from the console. */
     private fun giveTickets(context: CommandContext<CommandSourceStack>, amount: Int): Int {
         val sender = context.source.sender
-        val name = StringArgumentType.getString(context, "player")
-        val receiver = Bukkit.getPlayerExact(name)
-        if (receiver == null) {
-            sender.sendMessage(Messages.error("$name はオンラインではありません。"))
-            return 0
-        }
+        val receiver = onlinePlayerNamed(context) ?: return 0
         tickets.give(receiver, amount)
         receiver.sendMessage(Messages.success("${tickets.name}を $amount 枚受け取りました。"))
         if (sender != receiver) {
@@ -227,7 +290,7 @@ class VehicleCommand(
     }
 
     companion object {
-        const val DESCRIPTION = "Upgrades vehicles and manages them"
+        const val DESCRIPTION = "Buys vehicles, upgrades them and manages them"
 
         private const val MAX_TICKETS_AT_ONCE = 640
     }

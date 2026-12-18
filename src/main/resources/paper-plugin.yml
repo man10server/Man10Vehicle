@@ -11,6 +11,9 @@ dependencies:
       required: false
       join-classpath: true
 permissions:
+  man10vehicle.buy:
+    description: Allows buying vehicles with /vehicle buy
+    default: true
   man10vehicle.admin:
-    description: Allows listing registered vehicles, reissuing their keys, handing out car tickets, reloading config.yml and choosing the worlds vehicles may be used in with /vehicle admin
+    description: Allows handing out vehicles and car tickets, listing registered vehicles, reissuing their keys, reloading config.yml and choosing the worlds vehicles may be used in with /vehicle admin
     default: op
