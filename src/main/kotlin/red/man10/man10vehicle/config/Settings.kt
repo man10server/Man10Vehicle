@@ -5,6 +5,7 @@ import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.body.BodySpec
 import red.man10.man10vehicle.body.BodyType
+import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.TicketSpec
 import red.man10.man10vehicle.upgrade.Tuning
@@ -31,6 +32,8 @@ data class Settings(
     /** Whether players shrink to the scale of the body while they ride it. */
     val shrinkRiders: Boolean,
     private val bodies: Map<BodyType, BodySpec>,
+    /** The vehicles on offer, by their name in config.yml and in the order it lists them. */
+    val models: Map<String, VehicleModel>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
     /** Share of its top speed from which a vehicle that runs into something is damaged by it. */
     val crashSpeed: Double,
@@ -110,6 +113,13 @@ data class Settings(
                 ) { "$path.performance: max_speed, acceleration, turn_rate and braking must all be more than 0" }
                 spec
             }
+            // Either the models the file lists or the ones bundled with the plugin, never a mix of the two.
+            val listed = (if (config.isSet("models")) config else config.defaultSection)?.getConfigurationSection("models")
+            requireNotNull(listed) { "models is missing" }
+            val models = listed.getKeys(false).associateWithTo(LinkedHashMap()) { id ->
+                val section = requireNotNull(listed.get(id, null) as? ConfigurationSection) { "models.$id must describe a model" }
+                VehicleModel.parse(id, section, "models.$id")
+            }
             val mysql = MysqlSettings(
                 host = config.getString("mysql.host") ?: "localhost",
                 port = config.getInt("mysql.port", 3306),
@@ -156,6 +166,7 @@ data class Settings(
                 idleSeconds,
                 config.getBoolean("shrink_riders"),
                 bodies,
+                models,
                 upgrades,
                 crashSpeed,
                 fallHeight,

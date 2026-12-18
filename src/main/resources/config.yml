@@ -162,3 +162,64 @@ bodies:
     durability: 20
     price_multiplier: 3.0
     registration_cost: { ticket: 10 }
+
+# 車種。リソースパックの 3D モデル 1 つが、1 つの車種になります。
+# 車種の名前（chiron など）は、半角の英小文字・数字・_ で付けます。
+# 登録済みの車は車種をこの名前で覚えているので、名前を変えたり消したりすると、その車種の車は出せなくなります。
+#   name:             表示名。
+#   item_model:       リソースパックのアイテムモデル。man10vehicle:chiron なら
+#                     assets/man10vehicle/items/chiron.json を指します。
+#                     モデルは「底面の中心が (8, 0, 8)、前が北」になるように作ります。
+#   scale:            モデルを何倍の大きさで表示するか。
+#   size:             当たり判定の大きさ（ブロック数）。width が左右、length が前後、height が高さです。
+#                     障害物との衝突、車を出せる場所の判定、乗るときのクリック範囲に使います。
+#   seats:            座席の位置（ブロック数）。車体の底面の中心から、right が右、up が上、forward が前です。
+#                     最初の 1 つが運転席で、書いた数が乗れる人数になります。
+#   rider_scale:      乗っている間のプレイヤーの大きさ。1 で元のままです。降りると元に戻ります。
+#   performance:      走行性能。
+#     max_speed:      最高速度（ブロック/tick）。0.4 で秒速 8 ブロックです。
+#     acceleration:   前進キーを押している間、1 tick ごとに増える速度。
+#     turn_rate:      最高速度で走っているときに、1 tick で曲がる角度（度）。
+#                     回転半径（ブロック）は「max_speed ÷ (turn_rate × 3.1416 ÷ 180)」で、速度によらず一定です。
+#                     まがりやすさを強化すると、その倍率の分だけ小さくなります。
+#     braking:        ブレーキをかけている間、1 tick ごとに減る速度。
+#   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
+#   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
+#   price:            車の価格。書き方は upgrades の costs と同じです。
+models:
+  chiron:
+    name: シロン
+    item_model: man10vehicle:chiron
+    scale: 1.6
+    size: { width: 2.0, length: 4.5, height: 1.2 }
+    seats:
+      - { right: 0.42, up: 0.2, forward: 0.1 }
+      - { right: -0.42, up: 0.2, forward: 0.1 }
+    rider_scale: 0.8
+    performance:
+      max_speed: 0.8
+      acceleration: 0.2
+      turn_rate: 4
+      braking: 0.1
+    durability: 15
+    price_multiplier: 3.0
+    price: { ticket: 10 }
+  cybertruck:
+    name: サイバートラック
+    item_model: man10vehicle:cybertruck
+    scale: 2.0
+    size: { width: 2.2, length: 4.7, height: 1.5 }
+    seats:
+      - { right: 0.5, up: 0.5, forward: 0.5 }
+      - { right: -0.5, up: 0.5, forward: 0.5 }
+      - { right: 0.5, up: 0.5, forward: -0.6 }
+      - { right: -0.5, up: 0.5, forward: -0.6 }
+    rider_scale: 0.9
+    performance:
+      max_speed: 0.6
+      acceleration: 0.3
+      turn_rate: 4
+      braking: 0.1
+    durability: 20
+    price_multiplier: 1.5
+    price: { ticket: 6 }
