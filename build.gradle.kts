@@ -16,9 +16,9 @@ dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
     compileOnly("com.github.MilkBowl:VaultAPI:1.7.1") { isTransitive = false }
 
-    // The MySQL driver itself is not bundled: the server ships one, and that is the one that gets loaded.
+    // MySQL のドライバーは同梱しない。サーバーに入っているものが読み込まれるため。
     implementation("com.zaxxer:HikariCP:7.1.0") {
-        // The server already provides SLF4J; a second copy in the jar would log nowhere.
+        // SLF4J はサーバーが用意している。jar にもう 1 つ入れると、そちらのログはどこにも出なくなる。
         exclude(group = "org.slf4j")
     }
 }
@@ -42,7 +42,7 @@ tasks {
 
     shadowJar {
         archiveClassifier.set("")
-        // Transformers below must see every duplicate entry, not just the first one.
+        // 下の transformer には、重複したエントリーを最初の 1 つだけでなく、すべて見せる必要がある。
         duplicatesStrategy = DuplicatesStrategy.INCLUDE
         mergeServiceFiles()
     }
@@ -51,7 +51,7 @@ tasks {
         dependsOn(shadowJar)
     }
 
-    // The sample resource pack that draws the vehicles of the bundled config.yml, zipped for a server to send.
+    // 同梱の config.yml にある車を描くサンプルのリソースパックを、サーバーから配れるように zip にする。
     register<Zip>("samplePack") {
         from("resourcepack/pack")
         archiveFileName.set("Man10Vehicle-sample-pack.zip")
