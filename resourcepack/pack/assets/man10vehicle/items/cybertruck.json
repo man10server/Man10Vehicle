@@ -1,0 +1,120 @@
+{
+  "model": {
+    "type": "minecraft:composite",
+    "models": [
+      {
+        "type": "minecraft:model",
+        "model": "man10vehicle:cybertruck/body",
+        "tints": [
+          {
+            "type": "minecraft:custom_model_data",
+            "index": 0,
+            "default": 8947848
+          }
+        ]
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 0,
+        "cases": [
+          {
+            "when": "stripe",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/pattern_stripe",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 1,
+                  "default": 2236962
+                }
+              ]
+            }
+          },
+          {
+            "when": "flame",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/pattern_flame",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 1,
+                  "default": 2236962
+                }
+              ]
+            }
+          },
+          {
+            "when": "checker",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/pattern_checker",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 1,
+                  "default": 2236962
+                }
+              ]
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 1,
+        "cases": [
+          {
+            "when": "sport",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/wheels_sport",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 2,
+                  "default": 12632256
+                }
+              ]
+            }
+          },
+          {
+            "when": "dish",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/wheels_dish",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 2,
+                  "default": 12632256
+                }
+              ]
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:cybertruck/wheels_standard",
+          "tints": [
+            {
+              "type": "minecraft:custom_model_data",
+              "index": 2,
+              "default": 12632256
+            }
+          ]
+        }
+      },
+      {
+        "type": "minecraft:model",
+        "model": "man10vehicle:cybertruck/glass"
+      }
+    ]
+  }
+}
