@@ -98,6 +98,10 @@ internal class VehicleEntities private constructor(
     private var shown = Stance(heading, 0.0, 0.0)
     private var ticks = 0
 
+    // 車を動かした回数と、空席のエンティティを古い位置に置いたままにしているかどうか。
+    private var moves = 0
+    private var seatsBehind = false
+
     // 最後に車体へ渡したフラグ。アイテムモデルが知っている順に並べてある。
     private var flags = flagsOf(braking = false, headlights = false, boosting = false)
 
@@ -116,19 +120,34 @@ internal class VehicleEntities private constructor(
     /** 底面の中心から右に [right]、上に [up]、前に [forward] ブロックの位置。 */
     fun point(right: Double, up: Double, forward: Double): Location = place(location, right, up, forward, heading)
 
-    /** 底面の中心を ([x], [y], [z]) に、向きを [heading] にする。変わっていなければ何も送らない。 */
+    /**
+     * 底面の中心を ([x], [y], [z]) に、向きを [heading] にする。変わっていなければ、車体は動かさない。
+     *
+     * 人が座っている座席は、車体と同じ tick に動かす。そうすれば、クライアントは車体と座席を同じように滑らかに動かす。
+     * 空席は見えないので、毎 tick は動かさない（動かすたびに、見ている人全員へ位置を送ることになる）。
+     * 車から離れすぎないように [EMPTY_SEAT_TICKS] tick ごとに追いつかせ、車が止まったらすべて正しい位置に戻す。
+     */
     fun moveTo(x: Double, y: Double, z: Double, heading: Float) {
-        if (x == this.x && y == this.y && z == this.z && heading == this.heading) return
+        if (x == this.x && y == this.y && z == this.z && heading == this.heading) {
+            if (seatsBehind) seats.forEach(::moveSeat)
+            seatsBehind = false
+            return
+        }
         this.x = x
         this.y = y
         this.z = z
         this.heading = heading
-        val to = location
-        body.teleport(to, TeleportFlag.EntityState.RETAIN_PASSENGERS)
-        // 座席も同じ tick に動かす。そうすれば、クライアントは車体と座席を同じように滑らかに動かす。
+        body.teleport(location, TeleportFlag.EntityState.RETAIN_PASSENGERS)
+        val everySeat = ++moves % EMPTY_SEAT_TICKS == 0
         for (seat in seats) {
-            seat.carrier.teleport(seatLocation(to, seat.spec, heading), TeleportFlag.EntityState.RETAIN_PASSENGERS)
+            if (everySeat || seat.rider != null) moveSeat(seat) else seatsBehind = true
         }
+        if (everySeat) seatsBehind = false
+    }
+
+    /** [seat] のエンティティを、車のいまの位置と向きに合った場所へ動かす。 */
+    private fun moveSeat(seat: Seat) {
+        seat.carrier.teleport(seatLocation(location, seat.spec, heading), TeleportFlag.EntityState.RETAIN_PASSENGERS)
     }
 
     /** ブレーキランプ・ヘッドライト・ニトロの炎の状態を車体に反映する。前回と同じなら何も送らない。 */
@@ -187,9 +206,12 @@ internal class VehicleEntities private constructor(
      */
     fun board(player: Player, mayDrive: Boolean): Seat? {
         val from = player.location
+        val at = location
+        // 空席のエンティティは車に追いついていないことがあるので、近さはエンティティではなく、座席のあるべき位置で比べる。
         val seat = seats.filter { it.rider == null && (mayDrive || it !== seats.first()) }
-            .minByOrNull { it.carrier.location.distanceSquared(from) }
+            .minByOrNull { seatLocation(at, it.spec, heading).distanceSquared(from) }
             ?: return null
+        if (seatsBehind) moveSeat(seat)
         return if (seat.carrier.addPassenger(player)) seat else null
     }
 
@@ -235,6 +257,9 @@ internal class VehicleEntities private constructor(
          * 乗っている人にはカクつきとして感じられる。3 tick かけて追いつかせると目立たない（バニラのエンティティの動きと同じ）。
          */
         const val GLIDE_TICKS = 3
+
+        // 走っている間、空席のエンティティを車に追いつかせる間隔（tick）。
+        private const val EMPTY_SEAT_TICKS = 10
 
         // タイヤを別表示にしない車の、車体を描き直す間隔（tick）。クライアントが車体を回すのにかける時間でもある。
         // 「次の描き直しまでの時間」と「回すのにかける時間」が同じなら、毎 tick 送るのと変わらない滑らかさになる。

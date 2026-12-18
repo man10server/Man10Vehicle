@@ -128,6 +128,8 @@ class Vehicle private constructor(
             // だれも操作していない車が止まっている。位置は変わらないので、見た目だけを落ち着かせる。
             braking = false
             tank.tick(wanted = false)
+            // 位置は同じでも呼んでおく。走っている間に置いていかれた空席が、ここで正しい位置に戻る。
+            entities.moveTo(x, y, z, heading)
             entities.light(braking, headlights, tank.burning)
             // ハンドルを離すと前輪はまっすぐに戻る。タイヤを、止まった位置で描いておく。
             entities.animate(speed, steer = 0, now = true)
