@@ -82,6 +82,9 @@ class Vehicle private constructor(
     /** What drives the vehicle while nobody sits in the driver's seat. With none, it rolls to a stop. */
     var autopilot: Controls? = null
 
+    /** The sound the horn makes, by its name in the game or the resource pack. Null when the vehicle has no horn. */
+    var horn: String? = null
+
     /** Whether the headlights are on, which is for the driver to say. */
     var headlights = false
         set(value) {

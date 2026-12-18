@@ -161,6 +161,8 @@ repair:
 #     choices:        選択肢。最初の 1 つが、買ったときの状態です。
 #                     id がリソースパック側での名前（半角の英小文字・数字・_）、name が表示名、
 #                     cost がそれに変える費用（省略すると無料。書き方は upgrades の costs と同じ）です。
+#                     sound を書いた選択肢はクラクションになり、運転手が左クリックするとその音が鳴ります。
+#                     音は、ゲームやリソースパックにある音の名前で書きます。
 models:
   chiron:
     name: シロン
@@ -230,6 +232,13 @@ models:
           - { id: none, name: なし }
           - { id: number, name: ゼッケン, cost: { money: 10000 } }
           - { id: star, name: スター, cost: { money: 10000 } }
+      - name: クラクション
+        icon: GOAT_HORN
+        choices:
+          - { id: horn, name: ノーマル, sound: 'minecraft:item.goat_horn.sound.1' }
+          - { id: deep, name: 低音, sound: 'minecraft:item.goat_horn.sound.6', cost: { money: 10000 } }
+          - { id: air, name: エアホーン, sound: 'minecraft:item.goat_horn.sound.5', cost: { money: 10000 } }
+          - { id: bell, name: ベル, sound: 'minecraft:block.bell.use', cost: { money: 10000 } }
   cybertruck:
     name: サイバートラック
     item_model: man10vehicle:cybertruck
@@ -298,3 +307,10 @@ models:
         choices:
           - { id: none, name: なし }
           - { id: guard, name: あり, cost: { ticket: 2 } }
+      - name: クラクション
+        icon: GOAT_HORN
+        choices:
+          - { id: horn, name: ノーマル, sound: 'minecraft:item.goat_horn.sound.1' }
+          - { id: deep, name: 低音, sound: 'minecraft:item.goat_horn.sound.6', cost: { money: 10000 } }
+          - { id: air, name: エアホーン, sound: 'minecraft:item.goat_horn.sound.5', cost: { money: 10000 } }
+          - { id: bell, name: ベル, sound: 'minecraft:block.bell.use', cost: { money: 10000 } }

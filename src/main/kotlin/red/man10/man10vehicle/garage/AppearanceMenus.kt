@@ -121,7 +121,8 @@ class AppearanceMenus(
             val current = model.choiceOf(record.appearance, option)
             part.choices.zip(GRID).forEach { (choice, at) ->
                 val name = Component.text(choice.name, NamedTextColor.WHITE, TextDecoration.BOLD)
-                val look = model.item(record.appearance.withChoice(option, choice.id), record.number)
+                // A horn does not show: its choices are told apart by their names alone.
+                val look = if (choice.sound != null) ItemStack(part.icon) else model.item(record.appearance.withChoice(option, choice.id), record.number)
                 if (choice === current) {
                     menu.inventory.setItem(at, described(look, name, listOf(Component.text("装着中", NamedTextColor.GOLD))))
                 } else {
