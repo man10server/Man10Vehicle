@@ -108,7 +108,9 @@ class AppearanceMenus(
                         Component.text("クリックで塗装", NamedTextColor.GREEN),
                     )
                     menu.button(at, swatch(color.rgb, name, lore)) {
-                        buy({ done -> workshop.paint(player, menu.key, slot, color, done) }) { fresh, now -> colors(fresh, now, slot) }
+                        menu.buy(player, keys, { done -> workshop.paint(player, menu.key, slot, color, done) }) {
+                            turn { fresh, now -> colors(fresh, now, slot) }
+                        }
                     }
                 }
             }
@@ -132,7 +134,9 @@ class AppearanceMenus(
                         Component.text("クリックで変更", NamedTextColor.GREEN),
                     )
                     menu.button(at, described(look, name, lore)) {
-                        buy({ done -> workshop.fit(player, menu.key, option, choice.id, done) }) { fresh, now -> choices(fresh, now, option) }
+                        menu.buy(player, keys, { done -> workshop.fit(player, menu.key, option, choice.id, done) }) {
+                            turn { fresh, now -> choices(fresh, now, option) }
+                        }
                     }
                 }
             }
@@ -146,20 +150,6 @@ class AppearanceMenus(
                 PREVIEW_SLOT,
                 described(model.item(record.appearance, record.number), Component.text(heading, NamedTextColor.WHITE, TextDecoration.BOLD), emptyList()),
             )
-        }
-
-        /** Runs [purchase] for a click on a button, then draws [page] with the vehicle as it has become. */
-        private fun buy(purchase: ((Boolean) -> Unit) -> Unit, page: (VehicleRecord, VehicleModel) -> Unit) {
-            // The key may have left the player's hands since the screen was opened.
-            if (!keys.holds(player, menu.key)) {
-                player.closeInventory()
-                return
-            }
-            Menu.click(player)
-            purchase { bought ->
-                if (bought) Menu.bought(player)
-                turn(page)
-            }
         }
 
         /** Loads the vehicle again and draws [page] with it, if [player] still has the screen open. */

@@ -37,6 +37,23 @@ internal class Menu(val key: KeyData, plugin: Plugin, rows: Int, title: Componen
         buttons[slot] = action
     }
 
+    /**
+     * Runs [purchase] for a click on a button of this screen, and calls [then] once it is known whether
+     * it went through. The key may have left the hands of [player] since the screen was opened:
+     * without it, the screen is closed instead.
+     */
+    fun buy(player: Player, keys: VehicleKeys, purchase: ((Boolean) -> Unit) -> Unit, then: () -> Unit) {
+        if (!keys.holds(player, key)) {
+            player.closeInventory()
+            return
+        }
+        click(player)
+        purchase { bought ->
+            if (bought) bought(player)
+            then()
+        }
+    }
+
     companion object {
         const val COLUMNS = 9
 

@@ -169,7 +169,9 @@ class TuningMenus(
             ),
         )
         if (level < spec.maxLevel) {
-            menu.buttons[button] = { buy(menu, player) { done -> workshop.upgrade(player, menu.key, upgrade, done) } }
+            menu.buttons[button] = {
+                menu.buy(player, keys, { done -> workshop.upgrade(player, menu.key, upgrade, done) }) { refresh(menu, player) }
+            }
         }
     }
 
@@ -193,7 +195,9 @@ class TuningMenus(
             lore += labelled("費用", Messages.price(payments.describe(settings.repairCost)))
             lore += Component.empty()
             lore += Component.text("クリックで修理", NamedTextColor.GREEN)
-            menu.buttons[REPAIR_SLOT] = { buy(menu, player) { done -> workshop.repair(player, menu.key, done) } }
+            menu.buttons[REPAIR_SLOT] = {
+                menu.buy(player, keys, { done -> workshop.repair(player, menu.key, done) }) { refresh(menu, player) }
+            }
         } else {
             lore += Component.empty()
             lore += Component.text("修理の必要はありません", NamedTextColor.GRAY)
@@ -202,20 +206,6 @@ class TuningMenus(
             REPAIR_SLOT,
             item(Material.ANVIL, Component.text("修理", NamedTextColor.AQUA, TextDecoration.BOLD), lore),
         )
-    }
-
-    /** Runs [purchase] for a click on a button of [menu], then shows [player] what came of it. */
-    private fun buy(menu: Menu, player: Player, purchase: ((Boolean) -> Unit) -> Unit) {
-        // The key may have left the player's hands since the screen was opened.
-        if (!keys.holds(player, menu.key)) {
-            player.closeInventory()
-            return
-        }
-        Menu.click(player)
-        purchase { bought ->
-            if (bought) Menu.bought(player)
-            refresh(menu, player)
-        }
     }
 
     /** What [upgrade] does [now] and, when there is a level left to buy, would do at the [next]. */
