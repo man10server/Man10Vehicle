@@ -96,10 +96,11 @@ class TuningMenus(
             described(
                 model.item(record.appearance, record.number),
                 Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD),
-                listOf(
+                listOfNotNull(
                     labelled("車種", model.displayName),
                     labelled("ナンバー", record.plate),
                     labelled("耐久力", health(left, model.durability)),
+                    labelled("トランク", "${model.trunk} スロット").takeIf { model.trunk > 0 },
                 ),
             ),
         )

@@ -35,6 +35,8 @@ class VehicleModel(
     val priceMultiplier: Double,
     /** What buying one costs. */
     val price: Cost,
+    /** How many slots its trunk has: none, or whole rows of a chest. */
+    val trunk: Int,
     /** What of it can be painted, in the order the item model takes the colours in. */
     val colors: List<ColorSlot>,
     /** What of it can be changed for something else, in the order the item model takes the choices in. */
@@ -148,6 +150,12 @@ class VehicleModel(
             val durability = number("durability").toInt()
             require(durability >= 1) { "$path.durability must be 1 or more, got $durability" }
             val price = requireNotNull(section.get("price", null) as? ConfigurationSection) { "$path.price is missing" }
+            val trunk = section.get("trunk", null)?.let { slots ->
+                require(slots is Int && slots in 0..MAX_TRUNK && slots % TRUNK_ROW == 0) {
+                    "$path.trunk must be 0 or whole rows of $TRUNK_ROW slots, up to $MAX_TRUNK, got $slots"
+                }
+                slots
+            } ?: 0
             return VehicleModel(
                 id = id,
                 displayName = name,
@@ -169,6 +177,7 @@ class VehicleModel(
                 durability = durability,
                 priceMultiplier = positive("price_multiplier"),
                 price = Cost.parse(price.getValues(false), "$path.price"),
+                trunk = trunk,
                 colors = colors,
                 options = options,
             )
@@ -194,5 +203,9 @@ class VehicleModel(
         // As many colour slots as the screen that lists them has room for in a row, and as many options as in two.
         private const val MAX_COLORS = 7
         private const val MAX_OPTIONS = 14
+
+        // A trunk is a chest screen: rows of nine slots, six of them at the most.
+        private const val TRUNK_ROW = 9
+        private const val MAX_TRUNK = 54
     }
 }
