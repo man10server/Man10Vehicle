@@ -187,8 +187,21 @@ class Vehicle private constructor(
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
     }
 
-    /** Removes the vehicle from the world. Anyone riding it is left where their seat was. */
+    /**
+     * Takes whoever sits in [seat] out and puts them beside the vehicle, or at the foot of the seat when
+     * there is no room beside it. A seat is lower than someone standing there would be, so a rider merely
+     * let go of ends up in the ground.
+     */
+    fun unseat(seat: Seat) {
+        val rider = seat.rider ?: return
+        val to = exitLocation(seat) ?: place(body.location, seat.spec.right, 0.0, seat.spec.forward, heading)
+        rider.leaveVehicle()
+        rider.teleport(to.setDirection(rider.location.direction))
+    }
+
+    /** Removes the vehicle from the world, after getting everyone out of it. */
     fun remove() {
+        seats.forEach(::unseat)
         seats.forEach { it.carrier.remove() }
         hitbox.remove()
         body.remove()

@@ -15,6 +15,7 @@ import org.bukkit.event.entity.EntityDismountEvent
 import org.bukkit.event.entity.EntityMountEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
@@ -204,6 +205,14 @@ class VehicleManager(
                 }
             },
         )
+    }
+
+    // Someone who leaves the server in a seat would come back where the seat was, which is in the ground.
+    @EventHandler
+    fun onQuit(event: PlayerQuitEvent) {
+        val carrier = event.player.vehicle ?: return
+        val vehicle = byEntity[carrier.uniqueId]?.vehicle ?: return
+        vehicle.seatOn(carrier)?.let(vehicle::unseat)
     }
 
     private fun tick() {
