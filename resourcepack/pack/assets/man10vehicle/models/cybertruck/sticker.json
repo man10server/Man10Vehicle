@@ -1,0 +1,10 @@
+{
+  "parent": "man10vehicle:cybertruck/base",
+  "textures": {
+    "sticker": "man10vehicle:item/vehicle/sticker/number"
+  },
+  "elements": [
+    {"from": [-1.1207, 4.2617, 0.1453], "to": [-1.0407, 8.6617, 4.5453], "faces": {"west": {"uv": [0, 0, 16, 16], "texture": "#sticker"}}},
+    {"from": [16.9905, 4.2617, 0.1453], "to": [17.0705, 8.6617, 4.5453], "faces": {"east": {"uv": [0, 0, 16, 16], "texture": "#sticker"}}}
+  ]
+}

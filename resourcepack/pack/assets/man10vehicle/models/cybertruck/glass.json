@@ -1,7 +1,7 @@
 {
   "parent": "man10vehicle:cybertruck/base",
   "textures": {
-    "glass": "man10vehicle:item/vehicle/glass"
+    "glass": "man10vehicle:item/vehicle/glass/clear"
   },
   "elements": [
     {"from": [-0.9411, 12.1148, 3.6238], "to": [-0.9411, 13.0148, 8.9738], "rotation": {"angle": 0, "axis": "x", "origin": [5.4589, 5.6148, -3.7762]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#glass"}, "east": {"uv": [0, 0, 16, 16], "texture": "#glass"}, "south": {"uv": [0, 0, 16, 16], "texture": "#glass"}, "west": {"uv": [0, 0, 16, 16], "texture": "#glass"}, "up": {"uv": [0, 0, 16, 16], "texture": "#glass"}, "down": {"uv": [0, 0, 16, 16], "texture": "#glass"}}},

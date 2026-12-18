@@ -10,6 +10,11 @@
             "type": "minecraft:custom_model_data",
             "index": 0,
             "default": 8947848
+          },
+          {
+            "type": "minecraft:custom_model_data",
+            "index": 3,
+            "default": 2236962
           }
         ]
       },
@@ -112,8 +117,150 @@
         }
       },
       {
-        "type": "minecraft:model",
-        "model": "man10vehicle:cybertruck/glass"
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 6,
+        "cases": [
+          {
+            "when": "guard",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/guard",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 3,
+                  "default": 2236962
+                }
+              ]
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 3,
+        "cases": [
+          {
+            "when": "on",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/neon",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 4,
+                  "default": 1356970
+                }
+              ]
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 4,
+        "cases": [
+          {
+            "when": "red",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/beacon",
+              "tints": [
+                {
+                  "type": "minecraft:constant",
+                  "value": 16722474
+                }
+              ]
+            }
+          },
+          {
+            "when": "blue",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/beacon",
+              "tints": [
+                {
+                  "type": "minecraft:constant",
+                  "value": 2780159
+                }
+              ]
+            }
+          },
+          {
+            "when": "amber",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/beacon",
+              "tints": [
+                {
+                  "type": "minecraft:constant",
+                  "value": 16756736
+                }
+              ]
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 5,
+        "cases": [
+          {
+            "when": "number",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/sticker_number"
+            }
+          },
+          {
+            "when": "star",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/sticker_star"
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 2,
+        "cases": [
+          {
+            "when": "smoke",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/glass_smoke"
+            }
+          },
+          {
+            "when": "dark",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:cybertruck/glass_dark"
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:cybertruck/glass_clear"
+        }
       }
     ]
   }
