@@ -22,7 +22,7 @@ import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.VehicleRecord
 
 /**
- * The paint shop of a vehicle, for whoever holds its key. Its first page shows the vehicle as it looks,
+ * The custom shop of a vehicle, for whoever holds its key. Its first page shows the vehicle as it looks,
  * what of it can be painted and what can be changed for something else. Clicking one of those turns
  * the page to the colours or the parts there are to pick from, each at its price.
  */
@@ -37,17 +37,17 @@ class AppearanceMenus(
 
     private val settings: Settings get() = store.current
 
-    /** Opens the paint shop of the vehicle [key] opens for [player]. [back] is where its first page leads back to. */
+    /** Opens the custom shop of the vehicle [key] opens for [player]. [back] is where its first page leads back to. */
     fun open(player: Player, key: KeyData, back: () -> Unit) {
         lookup.lookUp(player, key) { record ->
             val model = record?.let { lookup.modelOf(player, it) } ?: return@lookUp
-            val menu = Menu(key, plugin, ROWS, Menu.title("ペイント", record.name))
+            val menu = Menu(key, plugin, ROWS, Menu.title("カスタム", record.name))
             Visit(menu, player, back).overview(record, model)
             player.openInventory(menu.inventory)
         }
     }
 
-    /** One player's time in the paint shop: the pages they turn on the one screen they were opened. */
+    /** One player's time in the custom shop: the pages they turn on the one screen they were opened. */
     private inner class Visit(val menu: Menu, val player: Player, val back: () -> Unit) {
 
         /** The first page: the vehicle, a button for each thing that can be painted, and one for each option. */
@@ -73,15 +73,21 @@ class AppearanceMenus(
                     turn { fresh, now -> colors(fresh, now, index) }
                 }
             }
-            spread(model.options.size).forEachIndexed { index, column ->
-                val option = model.options[index]
-                val lore = listOf(
-                    labelled("現在", model.choiceOf(record.appearance, index).name),
-                    Component.empty(),
-                    Component.text("クリックで選ぶ", NamedTextColor.GREEN),
-                )
-                menu.button(slot(OPTION_ROW, column), item(option.icon, Component.text(option.name, NamedTextColor.AQUA, TextDecoration.BOLD), lore)) {
-                    turn { fresh, now -> choices(fresh, now, index) }
+            // More options than a row has room for go on two rows, as evenly as they divide.
+            val options = model.options.indices.toList()
+            val perRow = if (options.size > PER_ROW) (options.size + 1) / 2 else options.size.coerceAtLeast(1)
+            options.chunked(perRow).forEachIndexed { row, indices ->
+                spread(indices.size).zip(indices).forEach { (column, index) ->
+                    val option = model.options[index]
+                    val lore = listOf(
+                        labelled("現在", model.choiceOf(record.appearance, index).name),
+                        Component.empty(),
+                        Component.text("クリックで選ぶ", NamedTextColor.GREEN),
+                    )
+                    val name = Component.text(option.name, NamedTextColor.AQUA, TextDecoration.BOLD)
+                    menu.button(slot(OPTION_ROW + row, column), item(option.icon, name, lore)) {
+                        turn { fresh, now -> choices(fresh, now, index) }
+                    }
                 }
             }
         }
@@ -174,8 +180,11 @@ class AppearanceMenus(
 
         val BACK_SLOT = slot(0, 0)
         val PREVIEW_SLOT = slot(0, 4)
-        const val COLOR_ROW = 2
-        const val OPTION_ROW = 3
+        const val COLOR_ROW = 1
+        const val OPTION_ROW = 2
+
+        // How many buttons a row takes, a column left free at either side.
+        const val PER_ROW = Menu.COLUMNS - 2
 
         // Where the things to pick from go: the four rows under the top one, a column left free at either side.
         val GRID = (1 until ROWS).flatMap { row -> (1 until Menu.COLUMNS - 1).map { column -> slot(row, column) } }

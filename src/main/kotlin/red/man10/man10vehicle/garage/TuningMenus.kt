@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * The tuning screen of a vehicle, for whoever holds its key: a chest laid out like the garage of a
  * racing game. Every upgrade is a column, a meter of its levels that fills from the bottom up and
  * the button that buys the next one beneath it. The bottom row is the body's durability, with repairs.
- * A button in the corner leads on to the paint shop, where the looks of the vehicle are changed.
+ * A button in the corner leads on to the custom shop, where the looks of the vehicle are changed.
  */
 class TuningMenus(
     private val plugin: Plugin,
@@ -107,7 +107,7 @@ class TuningMenus(
         if (model.colors.isNotEmpty() || model.options.isNotEmpty()) {
             val paintShop = item(
                 Material.BRUSH,
-                Component.text("ペイント", NamedTextColor.AQUA, TextDecoration.BOLD),
+                Component.text("カスタム", NamedTextColor.AQUA, TextDecoration.BOLD),
                 listOf(
                     Component.text("色やパーツを変えて、見た目をカスタマイズ", NamedTextColor.GRAY),
                     Component.empty(),
