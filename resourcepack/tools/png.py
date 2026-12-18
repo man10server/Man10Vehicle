@@ -1,10 +1,10 @@
-"""Minimal PNG reading and writing, RGBA only, with nothing but the standard library."""
+"""標準ライブラリだけで PNG を読み書きする、RGBA 専用の最小限の実装。"""
 import struct
 import zlib
 
 
 def write(path, width, height, pixels):
-    """pixels: a list of rows, each a list of (r, g, b, a)."""
+    """pixels: 行のリスト。各行は (r, g, b, a) のリスト。"""
     raw = bytearray()
     for row in pixels:
         raw.append(0)
@@ -23,7 +23,7 @@ def write(path, width, height, pixels):
 
 
 def read(path):
-    """Returns (width, height, rows of (r, g, b, a)). Handles 8-bit grey, RGB, palette and RGBA, not interlaced."""
+    """(width, height, (r, g, b, a) の行のリスト) を返す。8 ビットのグレースケール・RGB・パレット・RGBA に対応し、インターレースには対応しない。"""
     data = open(path, "rb").read()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", path
     pos = 8

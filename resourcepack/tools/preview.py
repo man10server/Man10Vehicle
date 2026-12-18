@@ -1,10 +1,10 @@
-"""Draws Minecraft JSON models from the side, the top, the front and at an angle, to look at without the game.
+"""Minecraft の JSON モデルを横・上・前・斜めから描き、ゲームを起動せずに形を確かめられるようにする。
 
 usage: preview.py out.png model.json [model.json ...] [--colour key=RRGGBB ...]
 
-Several models are drawn together, as the parts of one vehicle are. Faces are flat colours, not textures:
-one colour per texture, unless --colour gives another. Its key is part of a texture's path, or tintN
-for the faces of tint index N. What a texture leaves clear is drawn all the same.
+複数のモデルは、1 台の車のパーツと同じように重ねて描く。面はテクスチャではなく単色で塗る。
+色はテクスチャごとに 1 色で、--colour で別の色を指定できる。key はテクスチャのパスの一部か、
+tintindex が N の面を指す tintN。テクスチャで透明な部分も、ほかと同じように塗って描く。
 """
 import json
 import math
@@ -156,7 +156,7 @@ def main():
         for quad in all_quads:
             draw(canvas, depth, quad, project, width / 2 - cx * scale, height / 2 + cy * scale, scale, light)
         tiles.append(canvas)
-    # Two rows of two views, each view padded to the size of its cell.
+    # 図を 2 つずつ 2 段に並べ、各図はマスの大きさまで余白で埋める。
     blank = (235, 235, 235, 255)
     rows = []
     for left, right in ((tiles[0], tiles[1]), (tiles[2], tiles[3])):
