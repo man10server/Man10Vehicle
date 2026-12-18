@@ -21,9 +21,8 @@ import java.util.UUID
 import java.util.logging.Level
 
 /**
- * The trunks of vehicles: a chest as large as the model says, which whoever carries the key opens at
- * the vehicle. What is in it stays with the vehicle wherever it is brought out next, and is saved
- * each time the last of those looking into it closes it.
+ * 車のトランク。車種で決まった大きさのチェストで、鍵を持っている人が車のところで開ける。
+ * 中身は車についていき、次にどこで出しても同じものが入っている。中を見ている最後の 1 人が閉じるたびに保存する。
  */
 class Trunks(
     private val plugin: Plugin,
@@ -33,14 +32,14 @@ class Trunks(
     vehicles: VehicleManager,
 ) : Listener {
 
-    /** The trunk of the vehicle [vehicle] while it is open, and after that until what is in it has been saved. */
+    /** 車 [vehicle] のトランク。開いている間と、閉じてから中身を保存し終えるまでの間だけ使う。 */
     private class Trunk(val vehicle: UUID, plugin: Plugin, size: Int, title: Component, stored: List<ItemStack?>) : InventoryHolder {
         private val chest = plugin.server.createInventory(this, size, title)
 
-        // What it holds beyond the slots it now has, as when its model had more of them once: kept, though not shown.
+        // 今のスロット数を超える分の中身（以前は車種のスロットが多かった場合など）。表示はしないが、捨てずに残す。
         private val beyond = stored.drop(size)
 
-        // How many times its contents are on their way to the database.
+        // 中身のデータベースへの保存が、いま何件進行中か。
         var saving = 0
 
         init {
@@ -49,21 +48,21 @@ class Trunks(
 
         override fun getInventory(): Inventory = chest
 
-        /** Everything in it, as the database keeps it. */
+        /** 中身すべてを、データベースに保存する形にしたもの。 */
         fun packed(): ByteArray = ItemStack.serializeItemsAsBytes((chest.contents.toList() + beyond).toTypedArray())
     }
 
-    // By the id of the vehicle. There is one chest for everyone who looks into the same trunk.
+    // 車の ID ごとのトランク。同じトランクを見る人は全員、1 つのチェストを共有する。
     private val trunks = HashMap<UUID, Trunk>()
 
-    // Players whose trunk is being loaded, so that a second click does not load it twice.
+    // トランクを読み込み中のプレイヤー。2 回目のクリックで二重に読み込まないようにする。
     private val opening = HashSet<UUID>()
 
     init {
         vehicles.onTrunk = ::open
     }
 
-    /** Opens the trunk of the vehicle [id], which is one of [model], for [player]. */
+    /** 車種 [model] の車 [id] のトランクを [player] に開く。 */
     fun open(player: Player, id: UUID, model: VehicleModel) {
         trunks[id]?.let { trunk ->
             show(player, trunk)
@@ -78,12 +77,12 @@ class Trunks(
                 return@run
             }
             if (!player.isOnline) return@run
-            // Someone else may have opened it while this was loading.
+            // 読み込んでいる間に、ほかの人が開いているかもしれない。
             val trunk = trunks[id] ?: try {
                 val stored = packed?.let { ItemStack.deserializeItemsFromBytes(it).toList() }.orEmpty()
                 Trunk(id, plugin, model.trunk, Menu.title("トランク", model.displayName), stored).also { trunks[id] = it }
             } catch (e: RuntimeException) {
-                // Left closed, so that nothing is saved over what could not be read.
+                // 読み込めなかった中身を上書き保存しないように、開かずにおく。
                 plugin.logger.log(Level.SEVERE, "車 $id のトランクの中身を復元できませんでした", e)
                 player.sendMessage(Messages.error("トランクの中身を読み込めませんでした。管理者に連絡してください。"))
                 return@run
@@ -97,15 +96,15 @@ class Trunks(
         val trunk = event.inventory.holder as? Trunk ?: return
         val player = event.player as? Player ?: return
         returnKeys(trunk, player)
-        // Whoever is closing it still counts among those looking in.
+        // 閉じようとしている本人も、まだ見ている人に数えられている。
         if (trunk.inventory.viewers.all { it == player }) save(trunk, player)
-        // What the player carries is saved with the trunk, so that a crash cannot bring back what they put in it.
+        // プレイヤーの持ち物もトランクと一緒に保存する。サーバーがクラッシュしても、トランクに入れた物が持ち物に戻らないように。
         player.saveData()
     }
 
     /**
-     * Closes every trunk and saves what is in it before returning, for when the plugin is disabled:
-     * no event tells of a screen closed from then on, and nothing can be run in the background.
+     * プラグインの無効化時に使う。すべてのトランクを閉じ、中身の保存まで済ませてから戻る。
+     * 無効化のあとは、画面を閉じたことを知らせるイベントが届かず、バックグラウンドで処理を動かすこともできないため。
      */
     fun close() {
         for (trunk in trunks.values) {
@@ -128,8 +127,8 @@ class Trunks(
     }
 
     /**
-     * Takes the keys of the vehicle itself out of [trunk] and hands them to [player]:
-     * with its key locked in it, nobody could open the trunk again.
+     * [trunk] からその車自身の鍵を取り出して [player] に返す。
+     * 鍵がトランクに閉じ込められると、だれもそのトランクを開けられなくなるため。
      */
     private fun returnKeys(trunk: Trunk, player: Player) {
         val chest = trunk.inventory
@@ -144,7 +143,7 @@ class Trunks(
         if (returned) player.sendMessage(Messages.warn("この車の鍵はトランクにしまえないので、お返ししました。"))
     }
 
-    /** Saves what is in [trunk], which [player] was the last to close. */
+    /** [trunk] の中身を保存する。[player] は最後にトランクを閉じた人。 */
     private fun save(trunk: Trunk, player: Player) {
         val packed = trunk.packed()
         trunk.saving++
@@ -152,7 +151,7 @@ class Trunks(
             trunk.saving--
             val failure = result.exceptionOrNull()
             if (failure != null) {
-                // Kept here, where it is whole, to be saved the next time it is closed or when the server stops.
+                // 中身はここに欠けずに残っているので、そのまま持っておき、次に閉じたときかサーバーの停止時に保存する。
                 plugin.logger.log(Level.SEVERE, "車 ${trunk.vehicle} のトランクを保存できませんでした", failure)
                 player.sendMessage(Messages.error("トランクの中身を保存できませんでした。管理者に連絡してください。"))
             } else if (trunk.saving == 0 && trunk.inventory.viewers.isEmpty()) {

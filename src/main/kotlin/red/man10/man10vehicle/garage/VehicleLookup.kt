@@ -10,7 +10,7 @@ import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
 import java.util.logging.Level
 
-/** Finds the vehicle a key stands for, telling the player who asked why when it stands for none. */
+/** 鍵に対応する車を探す。対応する車がなければ、問い合わせたプレイヤーにその理由を伝える。 */
 class VehicleLookup(
     private val plugin: Plugin,
     private val repository: VehicleRepository,
@@ -19,7 +19,7 @@ class VehicleLookup(
     private val settings: SettingsStore,
 ) {
 
-    /** The key [player] holds in their main hand, or null after telling them to hold one. */
+    /** [player] が利き手に持っている鍵。持っていなければ、鍵を持つように伝えて null を返す。 */
     fun heldKey(player: Player): KeyData? {
         val key = keys.read(player.inventory.itemInMainHand)
         if (key == null) {
@@ -29,9 +29,9 @@ class VehicleLookup(
     }
 
     /**
-     * Loads the vehicle [key] opens and hands it to [then], or hands it null after telling [player]
-     * why the key opens nothing. [then] gets null as well when [player] has left meanwhile: callers
-     * mark vehicles as being worked on, and have to hear back to unmark them.
+     * [key] の車を読み込んで [then] に渡す。鍵で開けられる車がなければ、その理由を [player] に伝えて null を渡す。
+     * その間に [player] がログアウトしていたときも null を渡す。呼び出し側は車に処理中の印を付けているので、
+     * 印を外すために必ず結果を受け取る必要がある。
      */
     fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
         background.run({ repository.find(key.vehicleId) }) { result ->
@@ -50,7 +50,7 @@ class VehicleLookup(
         }
     }
 
-    /** The model of [record], or null after telling [player] that config.yml no longer lists it. */
+    /** [record] の車種。config.yml からその車種がなくなっていれば、[player] にそう伝えて null を返す。 */
     fun modelOf(player: Player, record: VehicleRecord): VehicleModel? {
         val model = settings.current.model(record.model)
         if (model == null) {
@@ -60,7 +60,7 @@ class VehicleLookup(
         return model
     }
 
-    /** What the model of [record] is called, or its name in config.yml when that no longer lists it. */
+    /** [record] の車種の名前。config.yml にその車種がもうなければ、config.yml で使っていた名前を返す。 */
     fun modelName(record: VehicleRecord): String = modelName(record.model)
 
     fun modelName(model: String): String = settings.current.model(model)?.displayName ?: model

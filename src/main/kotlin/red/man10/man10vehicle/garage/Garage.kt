@@ -27,8 +27,8 @@ import java.util.UUID
 import java.util.logging.Level
 
 /**
- * Registered vehicles and their keys: bringing a vehicle out and putting it away when its key is used,
- * keeping what crashes do to it, and what administrators may do about the keys.
+ * 登録された車と鍵を扱う。鍵を使ったときに車を出す・しまう処理、衝突で受けたダメージの保存、
+ * 鍵に関する管理者の操作を受け持つ。
  */
 class Garage(
     private val plugin: Plugin,
@@ -42,10 +42,10 @@ class Garage(
 
     private val settings: Settings get() = store.current
 
-    // Vehicles being looked up, so that a second click does not bring out a second one.
+    // 読み込み中の車。2 回目のクリックで 2 台目を出さないようにする。
     private val loading = HashSet<UUID>()
 
-    // Server tick of each player's last use of a key.
+    // プレイヤーごとの、最後に鍵を使ったときのサーバーの tick。
     private val lastUse = HashMap<UUID, Int>()
 
     init {
@@ -58,7 +58,7 @@ class Garage(
         }
     }
 
-    /** Shows [viewer] the vehicles registered for [registrant], each with a button that reissues its key. */
+    /** [registrant] に登録された車の一覧を [viewer] に表示する。車ごとに鍵を再発行するボタンを付ける。 */
     fun list(viewer: Player, registrant: OfflinePlayer) {
         background.run({ repository.listByRegistrant(registrant.uniqueId) }) { result ->
             val vehicles = result.getOrElse { e ->
@@ -75,7 +75,7 @@ class Garage(
             for (vehicle in vehicles) {
                 val rekey = "/vehicle admin rekey $name ${vehicle.plate}"
                 viewer.sendMessage(
-                    // Only put in the chat box: every key issued before stops working once it is run.
+                    // クリックではチャット欄にコマンドを入れるだけにする。実行すると、それまでに発行した鍵がすべて使えなくなるため。
                     Messages.line(Messages.button("再発行", rekey, "クリックで鍵の再発行コマンドを入力").clickEvent(ClickEvent.suggestCommand(rekey)))
                         .append(Component.text(" ${vehicle.name}", NamedTextColor.WHITE))
                         .append(Messages.note(" (${lookup.modelName(vehicle.model)} / ${vehicle.plate} / 鍵 ${vehicle.keyVersion} 本目)")),
@@ -85,8 +85,8 @@ class Garage(
     }
 
     /**
-     * Gives [admin] a new key for the vehicle registered for [registrant] under [number], and makes every key issued
-     * before stop working. The vehicle is put away if it is out, since it was brought out with one of those.
+     * [registrant] に登録されたナンバー [number] の車の鍵を新しく発行して [admin] に渡し、それまでの鍵をすべて使えなくする。
+     * 車が出ていればしまう。古い鍵のどれかで出したものだから。
      */
     fun reissueKey(admin: Player, registrant: OfflinePlayer, number: Int) {
         background.run({ repository.reissueKey(registrant.uniqueId, number) }) { result ->
@@ -113,12 +113,12 @@ class Garage(
     fun onUse(event: PlayerInteractEvent) {
         if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
         val key = keys.read(event.item) ?: return
-        // A key is a tripwire hook, which the click would otherwise place.
+        // 鍵はトリップワイヤーフックなので、キャンセルしないとクリックで設置されてしまう。
         event.isCancelled = true
         val player = event.player
-        // Sneaking with the key opens the tuning screen instead, which is not the garage's to do.
+        // スニーク中に鍵を使ったときは強化画面が開く。それは Garage の担当ではない。
         if (event.hand != EquipmentSlot.HAND || player.isSneaking) return
-        // One click on a block can arrive twice, as a click on the block and as a click in the air.
+        // ブロックへの 1 回のクリックが、ブロックへのクリックと空中へのクリックの 2 回分届くことがある。
         val now = plugin.server.currentTick
         val last = lastUse.put(player.uniqueId, now)
         if (last != null && now - last < USE_COOLDOWN_TICKS) return
@@ -146,7 +146,7 @@ class Garage(
         lastUse.remove(event.player.uniqueId)
     }
 
-    /** Brings out the vehicle [key] opens: onto [clicked], or where [player] stands when they clicked no ground. */
+    /** [key] の車を [clicked] の位置に出す。地面をクリックしていなければ、[player] の立っている場所に出す。 */
     private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
         if (!loading.add(key.vehicleId)) return
         lookup.lookUp(player, key) { record ->
@@ -178,7 +178,7 @@ class Garage(
         }
     }
 
-    /** What [player] is called, or their id when this server never learnt their name. */
+    /** [player] の名前。このサーバーが名前を知らないプレイヤーなら ID を返す。 */
     private fun nameOf(player: OfflinePlayer): String = player.name ?: player.uniqueId.toString()
 
     private companion object {

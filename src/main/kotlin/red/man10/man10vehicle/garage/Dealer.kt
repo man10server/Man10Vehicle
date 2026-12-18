@@ -20,8 +20,8 @@ import java.util.UUID
 import java.util.logging.Level
 
 /**
- * Where vehicles come from: players buy one of the models on offer, and administrators hand them out.
- * Either way the vehicle is registered for the player who gets it, and they are given its key.
+ * 車の入手口。プレイヤーは販売中の車種から買い、管理者は車を配る。
+ * どちらの場合も、受け取ったプレイヤーを登録者として車を登録し、その人に鍵を渡す。
  */
 class Dealer(
     private val plugin: Plugin,
@@ -34,7 +34,7 @@ class Dealer(
 
     private val settings: Settings get() = store.current
 
-    /** Shows [player] the models on offer, each with its price and a button that starts buying it. */
+    /** 販売中の車種を [player] に表示する。車種ごとに費用と、購入を始めるボタンを付ける。 */
     fun showCatalog(player: Player) {
         val models = settings.models.values
         if (models.isEmpty()) {
@@ -45,7 +45,7 @@ class Dealer(
         for (model in models) {
             val command = "/vehicle buy ${model.id}"
             player.sendMessage(
-                // Only put in the chat box: sending it is what buys the vehicle.
+                // クリックではチャット欄にコマンドを入れるだけにする。送信した時点で購入になるため。
                 Messages.line(Messages.button("購入", command, "クリックで購入コマンドを入力").clickEvent(ClickEvent.suggestCommand(command)))
                     .append(Component.text(" ${model.displayName}", NamedTextColor.WHITE))
                     .append(Messages.note(" ${model.seats.size}人乗り / "))
@@ -55,7 +55,7 @@ class Dealer(
         player.sendMessage(Messages.detail("/vehicle buy <車種> [名前] で購入できます。"))
     }
 
-    /** Sells [player] a vehicle of [model] for its price, called [givenName] or after its model. */
+    /** 車種 [model] の車をその費用で [player] に売る。車の名前は [givenName]、なければ車種の名前にする。 */
     fun buy(player: Player, model: VehicleModel, givenName: String?) {
         val name = givenName?.trim() ?: model.displayName
         if (name.isEmpty() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() || it == '§' }) {
@@ -84,7 +84,7 @@ class Dealer(
         }
     }
 
-    /** Registers a vehicle of [model] for [receiver] at no cost and gives them its key, telling [sender] how it went. */
+    /** 車種 [model] の車を無料で [receiver] に登録して鍵を渡し、結果を [sender] に伝える。 */
     fun give(sender: CommandSender, receiver: Player, model: VehicleModel) {
         register(receiver, model, model.displayName) { record ->
             if (record == null) {
@@ -102,8 +102,8 @@ class Dealer(
     }
 
     /**
-     * Registers a vehicle of [model] called [name] for [player] and gives them its key. [then] hears
-     * of the vehicle once that is done, or null when it could not be stored.
+     * 車種 [model] の車を [name] という名前で [player] に登録し、鍵を渡す。
+     * 終わったら [then] に車を渡す。データベースに保存できなかったときは null を渡す。
      */
     private fun register(player: Player, model: VehicleModel, name: String, then: (VehicleRecord?) -> Unit) {
         val id = UUID.randomUUID()
@@ -114,7 +114,7 @@ class Dealer(
                 return@run then(null)
             }
             val key = keys.create(record, model.displayName, player.name, settings.keyGlints(record.tuning))
-            // Someone who has left meanwhile finds the key where they stood.
+            // 登録中にログアウトした人には、最後にいた場所に鍵を落としておく。
             val dropped = player.giveOrDrop(key)
             then(record)
             if (dropped && player.isOnline) {

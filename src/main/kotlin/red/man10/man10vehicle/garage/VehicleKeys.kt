@@ -12,18 +12,18 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.storage.VehicleRecord
 import java.util.UUID
 
-/** What a key item says it opens. Whether it still does is for the vehicle's record to tell. */
+/** 鍵のアイテムに書かれた、開けられるはずの車。今も開けられるかどうかは、車の登録情報を見て判断する。 */
 data class KeyData(val vehicleId: UUID, val version: Int)
 
-/** Makes and reads the key items of registered vehicles. Whoever holds a vehicle's key owns the vehicle. */
+/** 登録された車の鍵のアイテムを作り、読み取る。車の鍵を持っている人が、その車の持ち主になる。 */
 class VehicleKeys(plugin: Plugin) {
 
     private val idKey = NamespacedKey(plugin, "vehicle_id")
     private val versionKey = NamespacedKey(plugin, "key_version")
 
     /**
-     * The key of [record]. [modelName] is what its model is called and [registrantName] whom it was registered for,
-     * as players know them. With [glint] the key glints like an enchanted item.
+     * [record] の鍵を作る。[modelName] は車種の名前、[registrantName] は登録者の名前で、どちらもプレイヤーに見せる呼び名。
+     * [glint] なら、鍵をエンチャントされたアイテムのように光らせる。
      */
     fun create(record: VehicleRecord, modelName: String, registrantName: String, glint: Boolean): ItemStack {
         val key = ItemStack(Material.TRIPWIRE_HOOK)
@@ -44,7 +44,7 @@ class VehicleKeys(plugin: Plugin) {
         return key
     }
 
-    /** What [item] opens, or null when it is not a key. */
+    /** [item] で開けられる車の情報。鍵でなければ null を返す。 */
     fun read(item: ItemStack?): KeyData? {
         if (item == null || item.isEmpty) return null
         val data = item.persistentDataContainer
@@ -57,17 +57,17 @@ class VehicleKeys(plugin: Plugin) {
         }
     }
 
-    /** Makes every copy of [key] that [player] carries glint like an enchanted item. */
+    /** [player] が持っている [key] の鍵をすべて、エンチャントされたアイテムのように光らせる。 */
     fun glint(player: Player, key: KeyData) {
         for (item in player.inventory.contents) {
             if (read(item) == key) item?.editMeta { it.setEnchantmentGlintOverride(true) }
         }
     }
 
-    /** Whether [player] carries the key [key] anywhere on them. */
+    /** [player] が鍵 [key] を持ち物のどこかに持っているか。 */
     fun holds(player: Player, key: KeyData): Boolean = player.inventory.contents.any { read(it) == key }
 
-    // Item names and lore are italic unless told otherwise.
+    // アイテムの名前と説明文は、指定しないと斜体になる。
     private fun plain(text: String, color: NamedTextColor): Component =
         Component.text(text, color).decoration(TextDecoration.ITALIC, false)
 }

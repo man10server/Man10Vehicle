@@ -16,8 +16,8 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 
 /**
- * A chest screen about the vehicle [key] opens, [rows] rows tall. Its items are only pictures: none of them
- * can be taken, and [buttons] maps the slots that do something when clicked to what they do.
+ * [key] の車についての、[rows] 行のチェスト画面。中のアイテムは絵として置くだけで、どれも取り出せない。
+ * クリックで何かが起きるスロットと、そのときの処理を [buttons] が対応づける。
  */
 internal class Menu(val key: KeyData, plugin: Plugin, rows: Int, title: Component) : InventoryHolder {
     val buttons = HashMap<Int, () -> Unit>()
@@ -25,22 +25,21 @@ internal class Menu(val key: KeyData, plugin: Plugin, rows: Int, title: Componen
 
     override fun getInventory(): Inventory = inventory
 
-    /** Takes every button off the screen and covers it with the panel its items are laid out on. */
+    /** 画面からボタンをすべて外し、アイテムを並べる下地のパネルで埋める。 */
     fun clear() {
         buttons.clear()
         for (slot in 0 until inventory.size) inventory.setItem(slot, PANEL)
     }
 
-    /** Puts [item] in [slot], to do [action] when it is clicked. */
+    /** [slot] に [item] を置き、クリックされたら [action] を実行する。 */
     fun button(slot: Int, item: ItemStack, action: () -> Unit) {
         inventory.setItem(slot, item)
         buttons[slot] = action
     }
 
     /**
-     * Runs [purchase] for a click on a button of this screen, and calls [then] once it is known whether
-     * it went through. The key may have left the hands of [player] since the screen was opened:
-     * without it, the screen is closed instead.
+     * この画面のボタンがクリックされたときに [purchase] を実行し、成否が決まったら [then] を呼ぶ。
+     * 画面を開いてから [player] が鍵を手放していることもある。鍵がなければ、購入せずに画面を閉じる。
      */
     fun buy(player: Player, keys: VehicleKeys, purchase: ((Boolean) -> Unit) -> Unit, then: () -> Unit) {
         if (!keys.holds(player, key)) {
@@ -61,7 +60,7 @@ internal class Menu(val key: KeyData, plugin: Plugin, rows: Int, title: Componen
 
         fun slot(row: Int, column: Int): Int = row * COLUMNS + column
 
-        /** The title of the screen called [screen] of the vehicle called [vehicle]. */
+        /** 画面の名前 [screen] と車の名前 [vehicle] から作る、画面のタイトル。 */
         fun title(screen: String, vehicle: String): Component =
             Component.text(screen, NamedTextColor.DARK_GRAY, TextDecoration.BOLD)
                 .append(Component.text(" ｜ $vehicle").decoration(TextDecoration.BOLD, false))
@@ -69,9 +68,9 @@ internal class Menu(val key: KeyData, plugin: Plugin, rows: Int, title: Componen
         fun item(material: Material, name: Component, lore: List<Component> = emptyList(), glint: Boolean = false): ItemStack =
             described(ItemStack(material), name, lore, glint)
 
-        /** [item] under [name], with [lore] for its description. */
+        /** [item] に名前 [name] と説明文 [lore] を付けて返す。 */
         fun described(item: ItemStack, name: Component, lore: List<Component>, glint: Boolean = false): ItemStack {
-            // Item names and lore are italic unless told otherwise.
+            // アイテムの名前と説明文は、指定しないと斜体になる。
             item.editMeta { meta ->
                 meta.displayName(name.decoration(TextDecoration.ITALIC, false))
                 meta.lore(lore.map { it.decoration(TextDecoration.ITALIC, false) })
@@ -80,18 +79,18 @@ internal class Menu(val key: KeyData, plugin: Plugin, rows: Int, title: Componen
             return item
         }
 
-        /** A line of an item's description: what it is about in grey, and what it says after it. */
+        /** アイテムの説明文の 1 行。何についての行かを灰色で書き、その後ろに内容を続ける。 */
         fun labelled(label: String, value: Component): Component =
             Component.text("$label: ", NamedTextColor.GRAY).append(value)
 
         fun labelled(label: String, value: String): Component = labelled(label, Component.text(value, NamedTextColor.WHITE))
 
-        /** What pressing a button sounds like to [player]. */
+        /** ボタンを押したときの音を [player] に鳴らす。 */
         fun click(player: Player) {
             player.playSound(player.location, Sound.UI_BUTTON_CLICK, CLICK_VOLUME, 1f)
         }
 
-        /** What it sounds like to [player] when what a button buys has been bought. */
+        /** ボタンでの購入が済んだときの音を [player] に鳴らす。 */
         fun bought(player: Player) {
             player.playSound(player.location, Sound.BLOCK_ANVIL_USE, BOUGHT_VOLUME, BOUGHT_PITCH)
         }
@@ -102,13 +101,13 @@ internal class Menu(val key: KeyData, plugin: Plugin, rows: Int, title: Componen
     }
 }
 
-/** Makes the [Menu]s work: clicks reach their buttons, and nothing in them moves. */
+/** [Menu] の画面の操作を受け持つ。クリックをボタンに届け、中のアイテムは動かせないようにする。 */
 internal class MenuClicks : Listener {
 
     @EventHandler
     fun onClick(event: InventoryClickEvent) {
         val menu = event.view.topInventory.holder as? Menu ?: return
-        // Nothing moves while the screen is open, in either inventory: its items are only pictures.
+        // 画面を開いている間は、上下どちらのインベントリでも何も動かせない。画面のアイテムは絵として置いているだけなので。
         event.isCancelled = true
         if (event.clickedInventory === event.view.topInventory) menu.buttons[event.slot]?.invoke()
     }
