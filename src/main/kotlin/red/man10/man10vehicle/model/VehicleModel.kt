@@ -113,7 +113,7 @@ class VehicleModel(
                 val at = "$path.colors[$index]"
                 ColorSlot(text(slot["name"], "$at.name"), PaintSpec.parseColor(slot["default"], "$at.default"))
             }
-            require(colors.size <= MAX_SLOTS) { "$path.colors must list at most $MAX_SLOTS, got ${colors.size}" }
+            require(colors.size <= MAX_COLORS) { "$path.colors must list at most $MAX_COLORS, got ${colors.size}" }
             val options = section.getMapList("options").mapIndexed { index, option ->
                 val at = "$path.options[$index]"
                 val icon = option["icon"]?.let { name ->
@@ -133,7 +133,7 @@ class VehicleModel(
                 require(choices.distinctBy { it.id }.size == choices.size) { "$at.choices must not name a choice twice" }
                 Option(text(option["name"], "$at.name"), icon ?: DEFAULT_ICON, choices)
             }
-            require(options.size <= MAX_SLOTS) { "$path.options must list at most $MAX_SLOTS, got ${options.size}" }
+            require(options.size <= MAX_OPTIONS) { "$path.options must list at most $MAX_OPTIONS, got ${options.size}" }
 
             val durability = number("durability").toInt()
             require(durability >= 1) { "$path.durability must be 1 or more, got $durability" }
@@ -177,7 +177,8 @@ class VehicleModel(
 
         private val DEFAULT_ICON = Material.ITEM_FRAME
 
-        // As many colour slots, and as many options, as the screen that lists them has room for in a row.
-        private const val MAX_SLOTS = 7
+        // As many colour slots as the screen that lists them has room for in a row, and as many options as in two.
+        private const val MAX_COLORS = 7
+        private const val MAX_OPTIONS = 14
     }
 }

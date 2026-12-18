@@ -24,7 +24,7 @@ class Help(private val tickets: Tickets) {
         section(
             sender,
             "車を使う (鍵を手に持って実行)",
-            "tune" to "強化・修理・ペイントの画面を開く",
+            "tune" to "強化・修理・カスタムの画面を開く",
             "status" to "車の状態を見る",
         )
         if (sender.hasPermission(Permissions.ADMIN)) {

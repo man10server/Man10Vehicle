@@ -22,11 +22,14 @@ pack/assets/man10vehicle/
     base.json                    インベントリでの見え方（display）。各パーツの親
     body.json                    車体。塗装する面は白いテクスチャ + 色番号（tintindex）
     pattern.json                 模様を貼るための、車体より少しだけ大きい重ねモデル
-    pattern_<模様>.json          pattern.json のテクスチャを差し替えたもの
     wheels.json                  タイヤ 4 本と、リムの絵を貼る板
-    wheels_<リム>.json           wheels.json のリムのテクスチャを差し替えたもの
-    wing.json                    リアウイング（chiron のみ）
     glass.json                   窓。半透明のテクスチャ
+    wing_<種類>.json             リアウイング（chiron のみ）
+    guard.json                   グリルガード（cybertruck のみ）
+    neon.json                    車体の下の光。発光する面（light_emission）で作る
+    beacon.json                  屋根の回転灯。点滅はテクスチャのアニメーション
+    sticker.json                 ドアに貼るステッカーの板
+    <パーツ>_<種類>.json         上のモデルのテクスチャだけを差し替えたもの（模様・リム・窓・ステッカー）
   textures/item/vehicle/         上のモデルが使うテクスチャ
 ```
 
@@ -46,10 +49,22 @@ pack/assets/man10vehicle/
 | colors[0] | ボディ | ボディ |
 | colors[1] | サブカラー（後ろ半分とウイング） | 模様 |
 | colors[2] | 模様 | ホイール |
-| colors[3] | ホイール | - |
-| strings[0] | 模様: `stripe` / `flame` / `checker`（それ以外は模様なし） | 同じ |
+| colors[3] | ホイール | トリム（ガードも同じ色） |
+| colors[4] | トリム | ネオン |
+| colors[5] | ネオン | - |
+| strings[0] | 模様: `stripe` / `flame` / `checker` | 同じ |
 | strings[1] | ホイール: `sport` / `dish`（それ以外は標準） | 同じ |
-| strings[2] | `wing` でリアウイングあり | - |
+| strings[2] | リアウイング: `sport` / `gt` | 窓: `smoke` / `dark`（それ以外は標準） |
+| strings[3] | 窓: `smoke` / `dark`（それ以外は標準） | ネオン: `on` |
+| strings[4] | ネオン: `on` | 回転灯: `red` / `blue` / `amber` |
+| strings[5] | 回転灯: `red` / `blue` / `amber` | ステッカー: `number` / `star` |
+| strings[6] | ステッカー: `number` / `star` | グリルガード: `guard` |
+
+どれにも一致しない値のときは、そのパーツは付きません（ホイールと窓は標準のものになります）。
+
+色の付け方は 3 通り使っています。プレイヤーが選んだ色で塗るもの（ボディ・トリム・ネオンなど）、
+パックの側で決めた色で塗るもの（回転灯の赤・青・黄。同じモデルを色だけ変えて使い回す）、
+テクスチャの色をそのまま出すもの（ステッカー）です。
 
 config.yml では、車種ごとの `colors` と `options` がこの並びに対応します。`colors` の 1 番目が colors[0]、
 `options` の 1 番目で選ばれている選択肢の `id` が strings[0] です。

@@ -1,0 +1,6 @@
+{
+  "parent": "man10vehicle:cybertruck/glass",
+  "textures": {
+    "glass": "man10vehicle:item/vehicle/glass/smoke"
+  }
+}

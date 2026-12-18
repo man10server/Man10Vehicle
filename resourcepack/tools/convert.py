@@ -12,7 +12,11 @@ can change by the item's components:
   pattern   the painted elements once more, a hair larger, textured by projection from the side, the
             top, the front and the rear. A pattern is a texture for it that is clear where no pattern is.
   wheels    made anew where the wheels were: a tyre, and a plate on its outer side that shows a rim texture.
-  wing      for cars that are given one: a rear wing, to show a part that is there or not.
+  wing      for cars that are given one: rear wings of two kinds, to show a part there is a choice of.
+  guard     for cars that are given one: a guard of bars before the grille.
+  neon      light under the car, drawn at full brightness and tinted like paint.
+  beacon    a lamp on the roof, with an animated texture that blinks.
+  sticker   a plate on either side of the car that shows a picture in colours of its own.
 
 and writes the item definition that puts them together. Everything is moved so that the car stands on
 y = 0 with its middle at x = 8, z = 8 and its front to the north, which is where the plugin expects it.
@@ -48,31 +52,39 @@ CARS = {
         # Wheel centres as (z, y) in the source model, the radius to make them, how far from a centre
         # the source's own wheel reaches, and the x of the outer side of the left and the right wheels.
         "wheels": {"centres": [(-5.8, 2.4), (22.5, 2.4)], "radius": 2.7, "reach": 2.95, "outer": (-2.39, 18.39), "width": 1.3},
-        # One entry per colour slot of the paint: the texture that is painted, and where on the car.
+        # The colour slots, in the order the item takes its colours in, each with what it is until it is painted.
+        "colours": {"body": 0x6495ED, "sub": 0x222222, "pattern": 0xFFFFFF, "rim": 0xC0C0C0, "trim": 0xFFFFFF, "neon": 0x14B4AA},
+        # What of the body is painted: the colour slot, the texture that is painted over, where on the car,
+        # and whether a pattern goes over it.
         "paint": [
-            ("man10/common/cornflowerblue", lambda x, y, z: True),
-            ("man10/common/gray13", lambda x, y, z: z >= -1.5),
+            ("body", "man10/common/cornflowerblue", lambda x, y, z: True, True),
+            ("sub", "man10/common/gray13", lambda x, y, z: z >= -1.5, True),
+            ("trim", "man10/common/gray0", lambda x, y, z: True, False),
         ],
-        # The windows: their texture, and where on the car, the grille being of the same.
+        # The windows: their texture, and where on the car, the headlights being of the same.
         "glass": ("man10/common/gray10", lambda x, y, z: y > 6),
-        "wing": True,
-        # Defaults of the colour slots: the paints first, then the pattern, then the rims.
-        "colours": [0x6495ED, 0x222222, 0xFFFFFF, 0xC0C0C0],
+        # What there is a choice of, in the order the item takes its strings in.
+        "options": ["pattern", "wheels", "wing", "window", "neon", "beacon", "sticker"],
     },
     "cybertruck": {
         "source": "cybertruck",
         "wheels": {"centres": [(-1.0, 5.5), (22.0, 5.5)], "radius": 3.19, "reach": 2.9, "outer": (-1.0, 17.0), "width": 1.5},
+        "colours": {"body": 0x888888, "pattern": 0x222222, "rim": 0xC0C0C0, "trim": 0x222222, "neon": 0x14B4AA},
         "paint": [
-            ("man10/common/gray7", lambda x, y, z: True),
+            ("body", "man10/common/gray7", lambda x, y, z: True, True),
+            ("trim", "man10/common/gray13", lambda x, y, z: True, False),
         ],
         "glass": ("man10/common/gray11", lambda x, y, z: True),
-        "wing": False,
-        "colours": [0x888888, 0x222222, 0xC0C0C0],
+        "options": ["pattern", "wheels", "window", "neon", "beacon", "sticker", "guard"],
     },
 }
 
 PATTERNS = ["stripe", "flame", "checker"]
 RIMS = ["standard", "sport", "dish"]
+WINDOWS = ["clear", "smoke", "dark"]
+WINGS = ["sport", "gt"]
+STICKERS = ["number", "star"]
+BEACONS = {"red": 0xFF2A2A, "blue": 0x2A6BFF, "amber": 0xFFB000}
 
 
 # --- geometry ---------------------------------------------------------------------------------
@@ -161,30 +173,49 @@ def glass_part(elements):
 
 
 def body_part(model, elements, paint):
-    """The elements with their painted faces turned white and tinted, and the textures the part needs."""
+    """
+    The elements with their painted faces turned white and tinted, each with the number its entry of [paint]
+    has in that list. Also answers the textures the part needs, which elements were painted under which
+    entry, and the textures that were left as they were.
+    """
     textures = {"paint": f"{NAMESPACE}:item/vehicle/paint", "particle": f"{NAMESPACE}:item/vehicle/paint"}
     keys = {}
     out = []
     painted = []
     for element in elements:
         path = texture_of(model, element)
-        slot = next((i for i, (texture, where) in enumerate(paint) if texture == path and where(*middle(element))), None)
+        entry = next((i for i, (_, texture, where, _) in enumerate(paint) if texture == path and where(*middle(element))), None)
         faces = {}
         for name, face in element["faces"].items():
             source = model["textures"][face["texture"][1:]]
             kept = {k: v for k, v in face.items() if k in ("uv", "rotation")}
-            if slot is not None and source == path:
+            if entry is not None and source == path:
                 kept["texture"] = "#paint"
-                kept["tintindex"] = slot
+                kept["tintindex"] = entry
             else:
                 key = keys.setdefault(source, os.path.basename(source))
                 textures[key] = f"{NAMESPACE}:item/vehicle/{key}"
                 kept["texture"] = "#" + key
             faces[name] = kept
         out.append(dict(element, faces=faces))
-        if slot is not None:
-            painted.append(element)
+        if entry is not None:
+            painted.append((element, entry))
     return out, textures, painted, keys
+
+
+def reach(elements, axis, sign, at):
+    """
+    How far the car reaches along [axis], towards its high end when [sign] is positive, where the other two
+    coordinates are those of [at]. None when nothing of it is there.
+    """
+    best = None
+    for element in elements:
+        lo, hi = bounds([element])
+        if all(i == axis or lo[i] - 0.05 <= at[i] <= hi[i] + 0.05 for i in range(3)):
+            edge = hi[axis] if sign > 0 else lo[axis]
+            if best is None or (edge > best if sign > 0 else edge < best):
+                best = edge
+    return best
 
 
 NORMALS = {"north": (0, 0, -1), "south": (0, 0, 1), "west": (-1, 0, 0), "east": (1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
@@ -345,21 +376,88 @@ def wheel_part(spec, shift):
     return out
 
 
-def wing_part(elements):
-    """A rear wing over the tail: two posts, a blade and its end plates."""
+def glowing(element):
+    """[element], drawn at full brightness whatever the light around it."""
+    return dict(element, light_emission=15)
+
+
+def wing_part(elements, style):
+    """A rear wing over the tail: two posts, a blade and its end plates. The GT one stands taller and wider."""
     lo, hi = bounds(elements)
     tail = [e for e in elements if middle(e)[2] > hi[2] - 4]
     deck = bounds(tail)[1][1]
-    z0, z1 = hi[2] - 4.6, hi[2] - 0.6
-    top = deck + 3.0
     paint = all_faces("#paint", 0)
-    return [
+    if style == "sport":
+        z0, z1, top, half, plate = hi[2] - 4.6, hi[2] - 0.6, deck + 3.0, 7.6, 1.3
+    else:
+        z0, z1, top, half, plate = hi[2] - 5.6, hi[2] - 0.4, deck + 5.0, 9.6, 2.4
+    out = [
         box([4.0, deck - 0.6, z0 + 1.6], [4.6, top, z0 + 3.0], paint),
         box([11.4, deck - 0.6, z0 + 1.6], [12.0, top, z0 + 3.0], paint),
-        box([0.4, top, z0], [15.6, top + 0.45, z1], paint),
-        box([0.0, top - 0.9, z0 - 0.2], [0.4, top + 1.3, z1 + 0.2], paint),
-        box([15.6, top - 0.9, z0 - 0.2], [16.0, top + 1.3, z1 + 0.2], paint),
+        box([8 - half, top, z0], [8 + half, top + 0.45, z1], paint),
+        box([8 - half - 0.4, top - 0.9, z0 - 0.2], [8 - half, top + plate, z1 + 0.2], paint),
+        box([8 + half, top - 0.9, z0 - 0.2], [8 + half + 0.4, top + plate, z1 + 0.2], paint),
     ]
+    if style == "gt":
+        # A lip along the trailing edge of the blade.
+        out.append(box([8 - half, top + 0.45, z1 - 0.5], [8 + half, top + 1.1, z1], paint))
+    return out
+
+
+def guard_part(elements):
+    """A guard of bars before the grille: two posts and two rails."""
+    lo, hi = bounds(elements)
+    front = lo[2]
+    paint = all_faces("#paint", 0)
+    return [
+        box([4.4, 1.6, front - 0.9], [5.1, 8.0, front - 0.3], paint),
+        box([10.9, 1.6, front - 0.9], [11.6, 8.0, front - 0.3], paint),
+        box([3.2, 3.2, front - 1.0], [12.8, 3.9, front - 0.4], paint),
+        box([3.2, 6.4, front - 1.0], [12.8, 7.1, front - 0.4], paint),
+    ]
+
+
+def neon_part(elements, axles):
+    """Light under the car: a bar under either sill, and a sheet of glow on the ground that reaches out past the body."""
+    lo, hi = bounds(elements)
+    bar = all_faces("#paint", 0)
+    # A model has no room beyond -16 and 32, which a long car all but fills.
+    sheet = box(
+        [max(lo[0] - 4, -16), 0.1, max(lo[2] - 4, -16)],
+        [min(hi[0] + 4, 32), 0.12, min(hi[2] + 4, 32)],
+        {"up": {"uv": [0, 0, 16, 16], "texture": "#glow", "tintindex": 0}},
+    )
+    front, rear = min(axles), max(axles)
+    return [glowing(e) for e in (
+        sheet,
+        box([lo[0] + 2.2, 0.35, front + 3], [lo[0] + 2.6, 0.65, rear - 3], bar),
+        box([hi[0] - 2.6, 0.35, front + 3], [hi[0] - 2.2, 0.65, rear - 3], bar),
+    )]
+
+
+def beacon_part(elements, windows):
+    """A lamp on the roof, over the middle of the cabin, that takes an animated texture."""
+    glass_lo, glass_hi = bounds(windows)
+    z = (glass_lo[2] + glass_hi[2]) / 2
+    roof = reach(elements + windows, 1, 1, [8, 0, z])
+    return [
+        box([6.8, roof, z - 1.2], [9.2, roof + 0.35, z + 1.2], all_faces("#tire")),
+        glowing(box([7.2, roof + 0.35, z - 0.8], [8.8, roof + 1.35, z + 0.8], all_faces("#beacon", 0))),
+    ]
+
+
+def sticker_part(elements, axles):
+    """A sticker on either side of the car, below the windows and ahead of where a door has its handle."""
+    lo, hi = bounds(elements)
+    y = lo[1] + (hi[1] - lo[1]) * 0.4
+    z = min(axles) + (max(axles) - min(axles)) * 0.3
+    half = 2.2
+    out = []
+    for sign, face in ((-1, "west"), (1, "east")):
+        side = reach(elements, 0, sign, [0, y, z])
+        skin = {face: {"uv": [0, 0, 16, 16], "texture": "#sticker"}}
+        out.append(box([side, y - half, z - half], [side + sign * 0.08, y + half, z + half], skin))
+    return out
 
 
 # --- textures ---------------------------------------------------------------------------------
@@ -420,6 +518,72 @@ def checker(view, u, v):
     if view == "top" and v < 0.82:
         return 0
     return 255
+
+
+# The digits, five pixels wide and seven tall, a row to a string.
+DIGITS = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+}
+
+
+def glow_texture(path):
+    """Light on the ground under a car: full under the body, fading out to nothing at the edge of the sheet."""
+    size = 32
+    rows = []
+    for py in range(size):
+        row = []
+        for px in range(size):
+            u, v = (px + 0.5) / size, (py + 0.5) / size
+            edge = min(u, 1 - u, v, 1 - v)
+            row.append((255, 255, 255, int(170 * min(edge / 0.14, 1.0))))
+        rows.append(row)
+    png.write(path, size, size, rows)
+
+
+def beacon_texture(path):
+    """A lamp that is lit and then all but out, a frame for each, with the metadata that makes it an animation."""
+    rows = [[(255, 255, 255, 255)] * 16 for _ in range(16)] + [[(70, 70, 70, 255)] * 16 for _ in range(16)]
+    png.write(path, 16, 32, rows)
+    write_json(path + ".mcmeta", {"animation": {"frametime": 6}})
+
+
+def sticker_texture(path, style):
+    """A sticker in colours of its own: a race number in a roundel, or a star."""
+    size = 32
+    half = size / 2
+    clear, white, black, yellow = (0, 0, 0, 0), (245, 245, 245, 255), (20, 20, 20, 255), (250, 205, 30, 255)
+    rows = [[clear] * size for _ in range(size)]
+    for py in range(size):
+        for px in range(size):
+            x, y = px + 0.5 - half, py + 0.5 - half
+            r = math.hypot(x, y)
+            if style == "number":
+                if r <= 15:
+                    rows[py][px] = black if r > 13 else white
+            else:
+                # A point of the star every fifth of a turn, and a notch half-way between two.
+                turn = (math.atan2(x, -y) / math.tau * 5) % 1.0
+                edge = 15 / (1 + 1.6 * min(turn, 1 - turn) * 2)
+                if r <= edge:
+                    rows[py][px] = black if r > edge - 1.6 else yellow
+    if style == "number":
+        for index, digit in enumerate("10"):
+            for row, line in enumerate(DIGITS[digit]):
+                for column, bit in enumerate(line):
+                    if bit == "1":
+                        for dy in range(2):
+                            for dx in range(2):
+                                rows[9 + row * 2 + dy][5 + index * 12 + column * 2 + dx] = black
+    png.write(path, size, size, rows)
 
 
 def rim_texture(path, style):
@@ -502,20 +666,49 @@ def chosen(index, cases, fallback):
     }
 
 
+def constant(colour):
+    return {"type": "minecraft:constant", "value": colour}
+
+
 def convert(name, spec, source_root, pack):
     model = json.load(open(os.path.join(source_root, "models/man10/vehicle", spec["source"] + ".json")))
     # The wings over the wheels are as near the axles as the wheels themselves, and of the first paint.
-    wheels = [e for e in model["elements"] if is_wheel(model, e, spec["wheels"], spec["paint"][0][0])]
+    wheels = [e for e in model["elements"] if is_wheel(model, e, spec["wheels"], spec["paint"][0][1])]
     rest = [e for e in model["elements"] if not any(e is w for w in wheels)]
 
     lo, hi = bounds(rest)
     ground = min(lo[1], min(y for _, y in spec["wheels"]["centres"]) - spec["wheels"]["radius"])
     shift = [8 - (lo[0] + hi[0]) / 2, -ground, 8 - (lo[2] + hi[2]) / 2]
     rest = [moved(e, shift) for e in rest]
+    axles = [z + shift[2] for z, _ in spec["wheels"]["centres"]]
 
     models = os.path.join(pack, "assets", NAMESPACE, "models", name)
     textures_dir = os.path.join(pack, "assets", NAMESPACE, "textures/item/vehicle")
     ref = f"{NAMESPACE}:{name}"
+    texture = f"{NAMESPACE}:item/vehicle"
+
+    def colour(slot):
+        """The tint that reads the colour slot called [slot] off the item."""
+        return tint(list(spec["colours"]).index(slot), spec["colours"][slot])
+
+    def part(file, textures, elements):
+        """Writes a part of the car, and answers what an item model calls it."""
+        write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/base", "textures": textures, "elements": elements})
+        return f"{ref}/{file}"
+
+    def variant(of, file, textures):
+        """Writes a part that is another with other textures."""
+        write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/{of}", "textures": textures})
+        return f"{ref}/{file}"
+
+    def shown(model_name, *tints):
+        return {"type": "minecraft:model", "model": model_name, "tints": list(tints)} if tints else {"type": "minecraft:model", "model": model_name}
+
+    def choice(option, cases, fallback={"type": "minecraft:empty"}):
+        """One of [cases], by what the item says of [option]. An option the car does not have is left out."""
+        if option not in spec["options"]:
+            return []
+        return [chosen(spec["options"].index(option), cases, fallback)]
 
     lo, hi = bounds(rest)
     size = [hi[i] - lo[i] for i in range(3)]
@@ -536,77 +729,54 @@ def convert(name, spec, source_root, pack):
     windows = [e for e in model["elements"] if texture_of(model, e) == glass and where(*middle(e))]
     windows = [e for e in rest if any(moved(w, shift) == e for w in windows)]
     rest = [e for e in rest if not any(e is w for w in windows)]
-    write_model(
-        os.path.join(models, "glass.json"),
-        {"parent": f"{ref}/base", "textures": {"glass": f"{NAMESPACE}:item/vehicle/glass"}, "elements": glass_part(windows)},
-    )
+    solid_parts = rest + windows
 
     elements, textures, painted, copied = body_part(model, rest, spec["paint"])
-    write_model(os.path.join(models, "body.json"), {"parent": f"{ref}/base", "textures": textures, "elements": elements})
     for source, key in copied.items():
         _, _, rows = png.read(os.path.join(source_root, "textures", source + ".png"))
         solid(os.path.join(textures_dir, key + ".png"), rows[0][0])
+    parts = [shown(part("body", textures, elements), *[colour(slot) for slot, _, _, _ in spec["paint"]])]
 
-    write_model(
-        os.path.join(models, "pattern.json"),
-        {"parent": f"{ref}/base", "textures": {"pattern": f"{NAMESPACE}:item/vehicle/pattern/{PATTERNS[0]}"}, "elements": pattern_part(painted, rest + windows)},
-    )
-    for pattern in PATTERNS:
-        write_model(
-            os.path.join(models, f"pattern_{pattern}.json"),
-            {"parent": f"{ref}/pattern", "textures": {"pattern": f"{NAMESPACE}:item/vehicle/pattern/{pattern}"}},
-        )
+    patterned = [element for element, entry in painted if spec["paint"][entry][3]]
+    part("pattern", {"pattern": f"{texture}/pattern/{PATTERNS[0]}"}, pattern_part(patterned, solid_parts))
+    parts += choice("pattern", [
+        (p, shown(variant("pattern", f"pattern_{p}", {"pattern": f"{texture}/pattern/{p}"}), colour("pattern"))) for p in PATTERNS
+    ])
 
-    write_model(
-        os.path.join(models, "wheels.json"),
-        {
-            "parent": f"{ref}/base",
-            "textures": {"tire": f"{NAMESPACE}:item/vehicle/tire", "rim": f"{NAMESPACE}:item/vehicle/rim/{RIMS[0]}"},
-            "elements": wheel_part(spec["wheels"], shift),
-        },
-    )
-    for rim in RIMS:
-        write_model(
-            os.path.join(models, f"wheels_{rim}.json"),
-            {"parent": f"{ref}/wheels", "textures": {"rim": f"{NAMESPACE}:item/vehicle/rim/{rim}"}},
-        )
+    part("wheels", {"tire": f"{texture}/tire", "rim": f"{texture}/rim/{RIMS[0]}"}, wheel_part(spec["wheels"], shift))
+    rims = [(r, shown(variant("wheels", f"wheels_{r}", {"rim": f"{texture}/rim/{r}"}), colour("rim"))) for r in RIMS]
+    parts += choice("wheels", rims[1:], rims[0][1])
 
-    colours = spec["colours"]
-    paints = len(spec["paint"])
-    pattern_slot, rim_slot = paints, paints + 1
-    parts = [
-        {"type": "minecraft:model", "model": f"{ref}/body", "tints": [tint(i, colours[i]) for i in range(paints)]},
-        chosen(
-            0,
-            [(p, {"type": "minecraft:model", "model": f"{ref}/pattern_{p}", "tints": [tint(pattern_slot, colours[pattern_slot])]}) for p in PATTERNS],
-            {"type": "minecraft:empty"},
-        ),
-        chosen(
-            1,
-            [(r, {"type": "minecraft:model", "model": f"{ref}/wheels_{r}", "tints": [tint(rim_slot, colours[rim_slot])]}) for r in RIMS[1:]],
-            {"type": "minecraft:model", "model": f"{ref}/wheels_{RIMS[0]}", "tints": [tint(rim_slot, colours[rim_slot])]},
-        ),
-    ]
-    if spec["wing"]:
-        write_model(
-            os.path.join(models, "wing.json"),
-            {"parent": f"{ref}/base", "textures": {"paint": f"{NAMESPACE}:item/vehicle/paint"}, "elements": wing_part(rest)},
-        )
-        parts.append(
-            chosen(2, [("wing", {"type": "minecraft:model", "model": f"{ref}/wing", "tints": [tint(1, colours[1])]})], {"type": "minecraft:empty"}),
-        )
+    parts += choice("wing", [
+        (w, shown(part(f"wing_{w}", {"paint": f"{texture}/paint"}, wing_part(rest, w)), colour("sub"))) for w in WINGS
+    ] if "wing" in spec["options"] else [])
+    parts += choice("guard", [
+        ("guard", shown(part("guard", {"paint": f"{texture}/paint"}, guard_part(rest)), colour("trim"))),
+    ] if "guard" in spec["options"] else [])
+    parts += choice("neon", [
+        ("on", shown(part("neon", {"paint": f"{texture}/paint", "glow": f"{texture}/glow"}, neon_part(rest, axles)), colour("neon"))),
+    ])
+    beacon = part("beacon", {"tire": f"{texture}/tire", "beacon": f"{texture}/beacon"}, beacon_part(rest, windows))
+    parts += choice("beacon", [(b, shown(beacon, constant(value))) for b, value in BEACONS.items()])
+    part("sticker", {"sticker": f"{texture}/sticker/{STICKERS[0]}"}, sticker_part(rest, axles))
+    parts += choice("sticker", [
+        (s, shown(variant("sticker", f"sticker_{s}", {"sticker": f"{texture}/sticker/{s}"}))) for s in STICKERS
+    ])
+
     # Last, for what is seen through the glass to be drawn before it.
-    parts.append({"type": "minecraft:model", "model": f"{ref}/glass"})
+    part("glass", {"glass": f"{texture}/glass/{WINDOWS[0]}"}, glass_part(windows))
+    panes = [(w, shown(variant("glass", f"glass_{w}", {"glass": f"{texture}/glass/{w}"}))) for w in WINDOWS]
+    parts += choice("window", panes[1:], panes[0][1]) or [panes[0][1]]
     write_json(
         os.path.join(pack, "assets", NAMESPACE, "items", name + ".json"),
         {"model": {"type": "minecraft:composite", "models": parts}},
     )
 
     blocks = [round(v / 16, 2) for v in size]
-    print(f"{name}: {len(elements)} body elements, {len(painted)} painted, {len(windows)} of glass, {len(wheels)} wheel elements replaced")
+    print(f"{name}: {len(elements)} body elements, {len(patterned)} under a pattern, {len(windows)} of glass, {len(wheels)} wheel elements replaced")
     print(f"  at scale 1: width {blocks[0]}, height {blocks[1]}, length {blocks[2]} blocks")
-    for z, y in spec["wheels"]["centres"]:
-        print(f"  axle {round((8 - (z + shift[2])) / 16, 2)} blocks ahead of the middle")
+    for z in axles:
+        print(f"  axle {round((8 - z) / 16, 2)} blocks ahead of the middle")
 
 
 def main():
@@ -615,7 +785,7 @@ def main():
     source_root = os.path.join(sys.argv[1], "assets/minecraft")
     pack = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pack"))
     textures_dir = os.path.join(pack, "assets", NAMESPACE, "textures/item/vehicle")
-    for sub in ("", "pattern", "rim"):
+    for sub in ("", "pattern", "rim", "glass", "sticker"):
         os.makedirs(os.path.join(textures_dir, sub), exist_ok=True)
 
     write_json(
@@ -624,7 +794,12 @@ def main():
     )
     solid(os.path.join(textures_dir, "paint.png"), (255, 255, 255, 255))
     solid(os.path.join(textures_dir, "tire.png"), (24, 24, 24, 255))
-    solid(os.path.join(textures_dir, "glass.png"), (30, 40, 52, 96))
+    for pane, colour in zip(WINDOWS, ((30, 40, 52, 96), (18, 22, 28, 175), (8, 8, 10, 238))):
+        solid(os.path.join(textures_dir, "glass", pane + ".png"), colour)
+    glow_texture(os.path.join(textures_dir, "glow.png"))
+    beacon_texture(os.path.join(textures_dir, "beacon.png"))
+    for sticker in STICKERS:
+        sticker_texture(os.path.join(textures_dir, "sticker", sticker + ".png"), sticker)
     for name, shade in (("stripe", stripe), ("flame", flame), ("checker", checker)):
         pattern_texture(os.path.join(textures_dir, "pattern", name + ".png"), shade)
     for rim in RIMS:

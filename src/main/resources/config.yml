@@ -184,6 +184,8 @@ models:
       - { name: サブカラー, default: '#222222' }
       - { name: 模様, default: '#FFFFFF' }
       - { name: ホイール, default: '#C0C0C0' }
+      - { name: トリム, default: '#FFFFFF' }
+      - { name: ネオン, default: '#14B4AA' }
     options:
       - name: 模様
         icon: PAINTING
@@ -202,7 +204,32 @@ models:
         icon: ELYTRA
         choices:
           - { id: none, name: なし }
-          - { id: wing, name: あり, cost: { ticket: 2 } }
+          - { id: sport, name: スポーツ, cost: { ticket: 2 } }
+          - { id: gt, name: GT, cost: { ticket: 4 } }
+      - name: ウィンドウ
+        icon: TINTED_GLASS
+        choices:
+          - { id: clear, name: 標準 }
+          - { id: smoke, name: スモーク, cost: { money: 10000 } }
+          - { id: dark, name: フルスモーク, cost: { money: 20000 } }
+      - name: アンダーネオン
+        icon: GLOWSTONE_DUST
+        choices:
+          - { id: none, name: なし }
+          - { id: on, name: あり, cost: { ticket: 2 } }
+      - name: 回転灯
+        icon: REDSTONE_LAMP
+        choices:
+          - { id: none, name: なし }
+          - { id: red, name: 赤, cost: { money: 30000 } }
+          - { id: blue, name: 青, cost: { money: 30000 } }
+          - { id: amber, name: 黄, cost: { money: 30000 } }
+      - name: ステッカー
+        icon: NAME_TAG
+        choices:
+          - { id: none, name: なし }
+          - { id: number, name: ゼッケン, cost: { money: 10000 } }
+          - { id: star, name: スター, cost: { money: 10000 } }
   cybertruck:
     name: サイバートラック
     item_model: man10vehicle:cybertruck
@@ -226,6 +253,8 @@ models:
       - { name: ボディ, default: '#888888' }
       - { name: 模様, default: '#222222' }
       - { name: ホイール, default: '#C0C0C0' }
+      - { name: トリム, default: '#222222' }
+      - { name: ネオン, default: '#14B4AA' }
     options:
       - name: 模様
         icon: PAINTING
@@ -240,3 +269,32 @@ models:
           - { id: standard, name: スタンダード }
           - { id: sport, name: スポーツ, cost: { money: 20000 } }
           - { id: dish, name: ディッシュ, cost: { money: 20000 } }
+      - name: ウィンドウ
+        icon: TINTED_GLASS
+        choices:
+          - { id: clear, name: 標準 }
+          - { id: smoke, name: スモーク, cost: { money: 10000 } }
+          - { id: dark, name: フルスモーク, cost: { money: 20000 } }
+      - name: アンダーネオン
+        icon: GLOWSTONE_DUST
+        choices:
+          - { id: none, name: なし }
+          - { id: on, name: あり, cost: { ticket: 2 } }
+      - name: 回転灯
+        icon: REDSTONE_LAMP
+        choices:
+          - { id: none, name: なし }
+          - { id: red, name: 赤, cost: { money: 30000 } }
+          - { id: blue, name: 青, cost: { money: 30000 } }
+          - { id: amber, name: 黄, cost: { money: 30000 } }
+      - name: ステッカー
+        icon: NAME_TAG
+        choices:
+          - { id: none, name: なし }
+          - { id: number, name: ゼッケン, cost: { money: 10000 } }
+          - { id: star, name: スター, cost: { money: 10000 } }
+      - name: グリルガード
+        icon: IRON_BARS
+        choices:
+          - { id: none, name: なし }
+          - { id: guard, name: あり, cost: { ticket: 2 } }

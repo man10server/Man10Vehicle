@@ -15,6 +15,11 @@
             "type": "minecraft:custom_model_data",
             "index": 1,
             "default": 2236962
+          },
+          {
+            "type": "minecraft:custom_model_data",
+            "index": 4,
+            "default": 16777215
           }
         ]
       },
@@ -122,10 +127,24 @@
         "index": 2,
         "cases": [
           {
-            "when": "wing",
+            "when": "sport",
             "model": {
               "type": "minecraft:model",
-              "model": "man10vehicle:chiron/wing",
+              "model": "man10vehicle:chiron/wing_sport",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 1,
+                  "default": 2236962
+                }
+              ]
+            }
+          },
+          {
+            "when": "gt",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/wing_gt",
               "tints": [
                 {
                   "type": "minecraft:custom_model_data",
@@ -141,8 +160,126 @@
         }
       },
       {
-        "type": "minecraft:model",
-        "model": "man10vehicle:chiron/glass"
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 4,
+        "cases": [
+          {
+            "when": "on",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/neon",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 5,
+                  "default": 1356970
+                }
+              ]
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 5,
+        "cases": [
+          {
+            "when": "red",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/beacon",
+              "tints": [
+                {
+                  "type": "minecraft:constant",
+                  "value": 16722474
+                }
+              ]
+            }
+          },
+          {
+            "when": "blue",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/beacon",
+              "tints": [
+                {
+                  "type": "minecraft:constant",
+                  "value": 2780159
+                }
+              ]
+            }
+          },
+          {
+            "when": "amber",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/beacon",
+              "tints": [
+                {
+                  "type": "minecraft:constant",
+                  "value": 16756736
+                }
+              ]
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 6,
+        "cases": [
+          {
+            "when": "number",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/sticker_number"
+            }
+          },
+          {
+            "when": "star",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/sticker_star"
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 3,
+        "cases": [
+          {
+            "when": "smoke",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/glass_smoke"
+            }
+          },
+          {
+            "when": "dark",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:chiron/glass_dark"
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:chiron/glass_clear"
+        }
       }
     ]
   }
