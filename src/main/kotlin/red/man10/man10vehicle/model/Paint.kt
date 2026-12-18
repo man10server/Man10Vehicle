@@ -22,7 +22,7 @@ class PaintSpec(val cost: Cost, val colors: List<PaintColor>) {
         fun parseColor(text: Any?, path: String): Int {
             val digits = (text as? String)?.removePrefix("#")
             val rgb = digits?.takeIf { it.length == 6 }?.toIntOrNull(16)
-            return requireNotNull(rgb) { "$path must be a colour in quotes, like '#6495ED'" }
+            return requireNotNull(rgb) { "$path には、色を引用符で囲んで書いてください（例: '#6495ED'）" }
         }
     }
 }

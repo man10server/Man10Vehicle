@@ -24,7 +24,7 @@ class Database(private val logger: Logger) {
         val opened = try {
             HikariDataSource(hikariConfig(target))
         } catch (e: Exception) {
-            logger.log(Level.SEVERE, "could not connect to ${target.jdbcUrl}", e)
+            logger.log(Level.SEVERE, "データベースに接続できませんでした: ${target.jdbcUrl}", e)
             return false
         }
         try {
@@ -32,12 +32,12 @@ class Database(private val logger: Logger) {
                 connection.createStatement().use { it.executeUpdate(CREATE_VEHICLE_TABLE) }
             }
         } catch (e: SQLException) {
-            logger.log(Level.SEVERE, "could not create the tables", e)
+            logger.log(Level.SEVERE, "テーブルを作成できませんでした", e)
             opened.close()
             return false
         }
         pool = opened
-        logger.info("connected to ${target.host}:${target.port}/${target.database}")
+        logger.info("データベースに接続しました: ${target.host}:${target.port}/${target.database}")
         return true
     }
 
@@ -49,7 +49,7 @@ class Database(private val logger: Logger) {
 
     /** Throws [SQLException] when there is no pool, so callers treat an outage like any other database error. */
     fun <T> withConnection(block: (Connection) -> T): T {
-        val source = pool ?: throw SQLException("the database is not connected")
+        val source = pool ?: throw SQLException("データベースに接続していません")
         return source.connection.use(block)
     }
 

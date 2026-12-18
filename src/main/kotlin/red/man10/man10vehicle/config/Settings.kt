@@ -82,9 +82,9 @@ data class Settings(
         fun parse(config: ConfigurationSection): Settings {
             // Either the models the file lists or the ones bundled with the plugin, never a mix of the two.
             val listed = (if (config.isSet("models")) config else config.defaultSection)?.getConfigurationSection("models")
-            requireNotNull(listed) { "models is missing" }
+            requireNotNull(listed) { "models がありません" }
             val models = listed.getKeys(false).associateWithTo(LinkedHashMap()) { id ->
-                val section = requireNotNull(listed.get(id, null) as? ConfigurationSection) { "models.$id must describe a model" }
+                val section = requireNotNull(listed.get(id, null) as? ConfigurationSection) { "models.$id に車種の設定を書いてください" }
                 VehicleModel.parse(id, section, "models.$id")
             }
             val mysql = MysqlSettings(
@@ -95,49 +95,49 @@ data class Settings(
                 password = config.getString("mysql.password") ?: "",
             )
             val idleSeconds = config.getInt("idle_seconds")
-            require(idleSeconds >= 1) { "idle_seconds must be 1 or more, got $idleSeconds" }
+            require(idleSeconds >= 1) { "idle_seconds は 1 以上にしてください（現在の値: $idleSeconds）" }
             val wheelUpdateTicks = config.getInt("wheel_update_ticks")
             require(wheelUpdateTicks in 1..MAX_WHEEL_UPDATE_TICKS) {
-                "wheel_update_ticks must be from 1 to $MAX_WHEEL_UPDATE_TICKS, got $wheelUpdateTicks"
+                "wheel_update_ticks は 1〜$MAX_WHEEL_UPDATE_TICKS にしてください（現在の値: $wheelUpdateTicks）"
             }
             val upgrades = Upgrade.entries.associateWith { upgrade ->
                 val path = "upgrades.${upgrade.key}"
                 val effects = config.getDoubleList("$path.effects")
                 val allowed = if (upgrade.multiplies) Double.MIN_VALUE..Double.MAX_VALUE else 0.0..1.0
                 require(effects.isNotEmpty() && effects.all { it in allowed }) {
-                    "$path.effects must list a value for every level, starting with level 0, " +
-                        if (upgrade.multiplies) "each above 0" else "each from 0 to 1"
+                    "$path.effects には、レベル 0 から順に各レベルの値を書いてください（値は" +
+                        (if (upgrade.multiplies) " 0 より大きい数" else " 0〜1 ") + "）"
                 }
                 val costs = config.getMapList("$path.costs").mapIndexed { index, map ->
                     Cost.parse(map, "$path.costs[$index]")
                 }
                 require(costs.size == effects.size - 1) {
-                    "$path.costs must list a price for each of the ${effects.size - 1} levels above 0, got ${costs.size}"
+                    "$path.costs には、レベル 1 以降の ${effects.size - 1} レベル分の費用を書いてください（現在 ${costs.size} 個）"
                 }
                 UpgradeSpec(effects, costs)
             }
             val crashSpeed = config.getDouble("crash.damage_speed")
-            require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed must be above 0 and at most 1, got $crashSpeed" }
+            require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed は 0 より大きく 1 以下にしてください（現在の値: $crashSpeed）" }
             val fallHeight = config.getDouble("crash.fall_height")
-            require(fallHeight > 0.0) { "crash.fall_height must be more than 0, got $fallHeight" }
+            require(fallHeight > 0.0) { "crash.fall_height は 0 より大きくしてください（現在の値: $fallHeight）" }
             val ticketMaterial = config.getString("ticket.material").orEmpty()
             val ticket = TicketSpec(
                 material = requireNotNull(Material.matchMaterial(ticketMaterial)?.takeIf { it.isItem && !it.isAir }) {
-                    "ticket.material: $ticketMaterial is not an item"
+                    "ticket.material: $ticketMaterial というアイテムはありません"
                 },
                 name = config.getString("ticket.name").orEmpty(),
                 lore = config.getStringList("ticket.lore"),
                 customModelData = config.getInt("ticket.custom_model_data"),
             )
-            require(ticket.name.isNotBlank()) { "ticket.name must not be empty" }
-            require(ticket.customModelData >= 0) { "ticket.custom_model_data must not be negative, got ${ticket.customModelData}" }
+            require(ticket.name.isNotBlank()) { "ticket.name を書いてください" }
+            require(ticket.customModelData >= 0) { "ticket.custom_model_data は 0 以上にしてください（現在の値: ${ticket.customModelData}）" }
             val paintColors = config.getMapList("paint.colors").mapIndexed { index, color ->
                 val at = "paint.colors[$index]"
                 val name = color["name"]?.toString()
-                require(!name.isNullOrBlank()) { "$at.name must not be empty" }
+                require(!name.isNullOrBlank()) { "$at.name を書いてください" }
                 PaintColor(name, PaintSpec.parseColor(color["color"], "$at.color"))
             }
-            require(paintColors.size in 1..PaintSpec.MAX_COLORS) { "paint.colors must list 1 to ${PaintSpec.MAX_COLORS} colours, got ${paintColors.size}" }
+            require(paintColors.size in 1..PaintSpec.MAX_COLORS) { "paint.colors の色は 1〜${PaintSpec.MAX_COLORS} 個にしてください（現在 ${paintColors.size} 個）" }
             val paint = PaintSpec(costAt(config, "paint.cost"), paintColors)
             val repairCost = costAt(config, "repair.cost")
             return Settings(
@@ -162,7 +162,7 @@ data class Settings(
          */
         private fun costAt(config: ConfigurationSection, path: String): Cost {
             val source = if (config.isSet(path)) config else config.defaultSection
-            val section = requireNotNull(source?.getConfigurationSection(path)) { "$path is missing" }
+            val section = requireNotNull(source?.getConfigurationSection(path)) { "$path がありません" }
             return Cost.parse(section.getValues(false), path)
         }
 

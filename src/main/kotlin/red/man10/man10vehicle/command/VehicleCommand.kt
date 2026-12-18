@@ -340,7 +340,7 @@ class VehicleCommand(
     }
 
     companion object {
-        const val DESCRIPTION = "Buys vehicles, upgrades them and manages them"
+        const val DESCRIPTION = "車の購入・カスタマイズ・管理"
 
         private const val MAX_TICKETS_AT_ONCE = 640
         private const val MAX_STRESS_VEHICLES = 500

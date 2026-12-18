@@ -110,7 +110,7 @@ class Dealer(
         val registrant = player.uniqueId
         background.run({ repository.insert(id, name, model.id, registrant, LocalDateTime.now()) }) { result ->
             val record = result.getOrElse { e ->
-                plugin.logger.log(Level.SEVERE, "could not store vehicle $id", e)
+                plugin.logger.log(Level.SEVERE, "車 $id を登録できませんでした", e)
                 return@run then(null)
             }
             val key = keys.create(record, model.displayName, player.name, settings.keyGlints(record.tuning))

@@ -38,7 +38,7 @@ class VehicleLookup(
             if (!player.isOnline) return@run then(null)
             val problem = when {
                 result.isFailure -> {
-                    plugin.logger.log(Level.SEVERE, "could not load vehicle ${key.vehicleId}", result.exceptionOrNull())
+                    plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} を読み込めませんでした", result.exceptionOrNull())
                     Messages.DATABASE_DOWN
                 }
                 result.getOrNull() == null -> "この鍵の車は登録されていません。"
@@ -54,7 +54,7 @@ class VehicleLookup(
     fun modelOf(player: Player, record: VehicleRecord): VehicleModel? {
         val model = settings.current.model(record.model)
         if (model == null) {
-            plugin.logger.warning("vehicle ${record.id} is of model ${record.model}, which config.yml does not list")
+            plugin.logger.warning("車 ${record.id} の車種 ${record.model} が config.yml にありません")
             player.sendMessage(Messages.error("この車の車種は、現在このサーバーで使えません。"))
         }
         return model

@@ -52,7 +52,7 @@ class Garage(
         vehicles.onDamaged = { id, damage ->
             background.run({ repository.setDamage(id, damage) }) { result ->
                 result.exceptionOrNull()?.let { e ->
-                    plugin.logger.log(Level.SEVERE, "could not store the damage to vehicle $id", e)
+                    plugin.logger.log(Level.SEVERE, "車 $id のダメージを保存できませんでした", e)
                 }
             }
         }
@@ -62,7 +62,7 @@ class Garage(
     fun list(viewer: Player, registrant: OfflinePlayer) {
         background.run({ repository.listByRegistrant(registrant.uniqueId) }) { result ->
             val vehicles = result.getOrElse { e ->
-                plugin.logger.log(Level.SEVERE, "could not list the vehicles of ${registrant.uniqueId}", e)
+                plugin.logger.log(Level.SEVERE, "${registrant.uniqueId} の車の一覧を取得できませんでした", e)
                 viewer.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }
@@ -91,7 +91,7 @@ class Garage(
     fun reissueKey(admin: Player, registrant: OfflinePlayer, number: Int) {
         background.run({ repository.reissueKey(registrant.uniqueId, number) }) { result ->
             val record = result.getOrElse { e ->
-                plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $number of ${registrant.uniqueId}", e)
+                plugin.logger.log(Level.SEVERE, "${registrant.uniqueId} の車 $number の鍵を再発行できませんでした", e)
                 admin.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }

@@ -122,77 +122,77 @@ class VehicleModel(
          * Throws [IllegalArgumentException], naming what is wrong and where, when it cannot be one.
          */
         fun parse(id: String, section: ConfigurationSection, path: String): VehicleModel {
-            require(ID.matches(id)) { "$path: a model is named with up to $MAX_ID_LENGTH of a-z, 0-9 and _" }
+            require(ID.matches(id)) { "$path: 車種の名前は、半角の a-z・0-9・_ で $MAX_ID_LENGTH 文字までにしてください" }
 
             // Asked with a default of its own each time: without one, a value the file leaves out
             // would be read from the model of the same name bundled with the plugin.
             fun number(key: String): Double {
                 val value = section.get(key, null)
-                require(value is Number) { "$path.$key must be a number" }
+                require(value is Number) { "$path.$key には数を書いてください" }
                 return value.toDouble()
             }
 
-            fun positive(key: String): Double = number(key).also { require(it > 0.0) { "$path.$key must be more than 0, got $it" } }
+            fun positive(key: String): Double = number(key).also { require(it > 0.0) { "$path.$key は 0 より大きくしてください（現在の値: $it）" } }
 
             val name = section.getString("name", null)
-            require(!name.isNullOrBlank()) { "$path.name must not be empty" }
+            require(!name.isNullOrBlank()) { "$path.name を書いてください" }
             val itemModel = section.getString("item_model", null)?.let(NamespacedKey::fromString)
-            requireNotNull(itemModel) { "$path.item_model must name an item model of the resource pack, like man10vehicle:chiron" }
+            requireNotNull(itemModel) { "$path.item_model には、リソースパックのアイテムモデルを書いてください（例: man10vehicle:chiron）" }
 
             val seats = section.getMapList("seats").mapIndexed { index, seat ->
                 fun at(key: String): Double =
-                    requireNotNull((seat[key] as? Number)?.toDouble()) { "$path.seats[$index].$key must be a number" }
+                    requireNotNull((seat[key] as? Number)?.toDouble()) { "$path.seats[$index].$key には数を書いてください" }
                 Seat(at("right"), at("up"), at("forward"))
             }
-            require(seats.isNotEmpty()) { "$path.seats must list at least the driver's seat" }
+            require(seats.isNotEmpty()) { "$path.seats には、少なくとも運転席を書いてください" }
 
             val colors = section.getMapList("colors").mapIndexed { index, slot ->
                 val at = "$path.colors[$index]"
                 ColorSlot(text(slot["name"], "$at.name"), PaintSpec.parseColor(slot["default"], "$at.default"))
             }
-            require(colors.size <= MAX_COLORS) { "$path.colors must list at most $MAX_COLORS, got ${colors.size}" }
+            require(colors.size <= MAX_COLORS) { "$path.colors は $MAX_COLORS 個までです（現在 ${colors.size} 個）" }
             val options = section.getMapList("options").mapIndexed { index, option ->
                 val at = "$path.options[$index]"
                 val icon = option["icon"]?.let { name ->
-                    requireNotNull(Material.matchMaterial(name.toString())?.takeIf { it.isItem && !it.isAir }) { "$at.icon: $name is not an item" }
+                    requireNotNull(Material.matchMaterial(name.toString())?.takeIf { it.isItem && !it.isAir }) { "$at.icon: $name というアイテムはありません" }
                 }
                 val choices = (option["choices"] as? List<*>).orEmpty().mapIndexed { number, choice ->
                     val here = "$at.choices[$number]"
-                    require(choice is Map<*, *>) { "$here must have an id and a name" }
+                    require(choice is Map<*, *>) { "$here には id と name を書いてください" }
                     val id = text(choice["id"], "$here.id")
-                    require(ID.matches(id)) { "$here.id: a choice is named with up to $MAX_ID_LENGTH of a-z, 0-9 and _" }
-                    val cost = choice["cost"]?.let { Cost.parse(requireNotNull(it as? Map<*, *>) { "$here.cost must be a price" }, "$here.cost") }
+                    require(ID.matches(id)) { "$here.id: 選択肢の id は、半角の a-z・0-9・_ で $MAX_ID_LENGTH 文字までにしてください" }
+                    val cost = choice["cost"]?.let { Cost.parse(requireNotNull(it as? Map<*, *>) { "$here.cost には費用を書いてください" }, "$here.cost") }
                     Choice(id, text(choice["name"], "$here.name"), cost ?: Cost.FREE, choice["sound"]?.toString())
                 }
                 require(choices.size in 1..PaintSpec.MAX_COLORS) {
-                    "$at.choices must list 1 to ${PaintSpec.MAX_COLORS} choices, the first being what the vehicle comes with"
+                    "$at.choices の選択肢は 1〜${PaintSpec.MAX_COLORS} 個にしてください（最初の 1 つが、買ったときの状態です）"
                 }
-                require(choices.distinctBy { it.id }.size == choices.size) { "$at.choices must not name a choice twice" }
+                require(choices.distinctBy { it.id }.size == choices.size) { "$at.choices に同じ id の選択肢が 2 つあります" }
                 Option(text(option["name"], "$at.name"), icon ?: DEFAULT_ICON, choices)
             }
-            require(options.size <= MAX_OPTIONS) { "$path.options must list at most $MAX_OPTIONS, got ${options.size}" }
+            require(options.size <= MAX_OPTIONS) { "$path.options は $MAX_OPTIONS 個までです（現在 ${options.size} 個）" }
 
             val wheels = (section.get("wheels", null) as? ConfigurationSection)?.let { wheels ->
                 val at = "$path.wheels"
                 val model = wheels.getString("item_model", null)?.let(NamespacedKey::fromString)
-                requireNotNull(model) { "$at.item_model must name the item model of a wheel, like man10vehicle:chiron_wheel" }
+                requireNotNull(model) { "$at.item_model には、タイヤのアイテムモデルを書いてください（例: man10vehicle:chiron_wheel）" }
                 val radius = (wheels.get("radius", null) as? Number)?.toDouble()
-                require(radius != null && radius > 0.0) { "$at.radius must be a number above 0" }
+                require(radius != null && radius > 0.0) { "$at.radius には 0 より大きい数を書いてください" }
                 val places = wheels.getMapList("places").mapIndexed { index, place ->
                     fun at(key: String): Double =
-                        requireNotNull((place[key] as? Number)?.toDouble()) { "$at.places[$index].$key must be a number" }
+                        requireNotNull((place[key] as? Number)?.toDouble()) { "$at.places[$index].$key には数を書いてください" }
                     Wheel(at("right"), at("forward"), place["steers"] == true)
                 }
-                require(places.isNotEmpty()) { "$at.places must list where the wheels are" }
+                require(places.isNotEmpty()) { "$at.places にタイヤの位置を書いてください" }
                 Wheels(model, radius, places)
             }
 
             val durability = number("durability").toInt()
-            require(durability >= 1) { "$path.durability must be 1 or more, got $durability" }
-            val price = requireNotNull(section.get("price", null) as? ConfigurationSection) { "$path.price is missing" }
+            require(durability >= 1) { "$path.durability は 1 以上にしてください（現在の値: $durability）" }
+            val price = requireNotNull(section.get("price", null) as? ConfigurationSection) { "$path.price がありません" }
             val trunk = section.get("trunk", null)?.let { slots ->
                 require(slots is Int && slots in 0..MAX_TRUNK && slots % TRUNK_ROW == 0) {
-                    "$path.trunk must be 0 or whole rows of $TRUNK_ROW slots, up to $MAX_TRUNK, got $slots"
+                    "$path.trunk は 0 か、$TRUNK_ROW の倍数で $MAX_TRUNK までにしてください（現在の値: $slots）"
                 }
                 slots
             } ?: 0
@@ -226,7 +226,7 @@ class VehicleModel(
 
         private fun text(value: Any?, path: String): String {
             val text = value?.toString()
-            require(!text.isNullOrBlank()) { "$path must not be empty" }
+            require(!text.isNullOrBlank()) { "$path を書いてください" }
             return text
         }
 

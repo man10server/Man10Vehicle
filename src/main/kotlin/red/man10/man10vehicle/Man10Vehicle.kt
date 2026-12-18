@@ -34,7 +34,7 @@ class Man10Vehicle : JavaPlugin() {
         val initial = try {
             Settings.parse(config)
         } catch (e: IllegalArgumentException) {
-            logger.severe("Invalid config.yml: ${e.message}")
+            logger.severe("config.yml に誤りがあるため、プラグインを無効にします: ${e.message}")
             server.pluginManager.disablePlugin(this)
             return
         }

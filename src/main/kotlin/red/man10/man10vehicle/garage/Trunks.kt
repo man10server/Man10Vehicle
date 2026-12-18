@@ -73,7 +73,7 @@ class Trunks(
         background.run({ repository.trunk(id) }) { result ->
             opening.remove(player.uniqueId)
             val packed = result.getOrElse { e ->
-                plugin.logger.log(Level.SEVERE, "could not load the trunk of vehicle $id", e)
+                plugin.logger.log(Level.SEVERE, "車 $id のトランクを読み込めませんでした", e)
                 player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }
@@ -84,7 +84,7 @@ class Trunks(
                 Trunk(id, plugin, model.trunk, Menu.title("トランク", model.displayName), stored).also { trunks[id] = it }
             } catch (e: RuntimeException) {
                 // Left closed, so that nothing is saved over what could not be read.
-                plugin.logger.log(Level.SEVERE, "could not read what is in the trunk of vehicle $id", e)
+                plugin.logger.log(Level.SEVERE, "車 $id のトランクの中身を復元できませんでした", e)
                 player.sendMessage(Messages.error("トランクの中身を読み込めませんでした。管理者に連絡してください。"))
                 return@run
             }
@@ -116,7 +116,7 @@ class Trunks(
             try {
                 repository.setTrunk(trunk.vehicle, trunk.packed())
             } catch (e: SQLException) {
-                plugin.logger.log(Level.SEVERE, "could not store the trunk of vehicle ${trunk.vehicle}", e)
+                plugin.logger.log(Level.SEVERE, "車 ${trunk.vehicle} のトランクを保存できませんでした", e)
             }
         }
         trunks.clear()
@@ -153,7 +153,7 @@ class Trunks(
             val failure = result.exceptionOrNull()
             if (failure != null) {
                 // Kept here, where it is whole, to be saved the next time it is closed or when the server stops.
-                plugin.logger.log(Level.SEVERE, "could not store the trunk of vehicle ${trunk.vehicle}", failure)
+                plugin.logger.log(Level.SEVERE, "車 ${trunk.vehicle} のトランクを保存できませんでした", failure)
                 player.sendMessage(Messages.error("トランクの中身を保存できませんでした。管理者に連絡してください。"))
             } else if (trunk.saving == 0 && trunk.inventory.viewers.isEmpty()) {
                 trunks.remove(trunk.vehicle, trunk)

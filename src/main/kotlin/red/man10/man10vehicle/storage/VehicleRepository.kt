@@ -50,7 +50,7 @@ class VehicleRepository(private val db: Database) {
             repeat(INSERT_ATTEMPTS) {
                 val taken = numbersOf(connection, registeredBy)
                 val free = (0 until NUMBERS).filter { it !in taken }
-                if (free.isEmpty()) throw SQLException("$registeredBy has a vehicle with every number already")
+                if (free.isEmpty()) throw SQLException("$registeredBy の車がすべてのナンバーを使い切っています")
                 val record = VehicleRecord(
                     id, free.random(), name, model, FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0, Appearance.STOCK,
                 )
@@ -70,7 +70,7 @@ class VehicleRepository(private val db: Database) {
                     // The same player had another vehicle registered elsewhere in between, with this number; pick again.
                 }
             }
-            throw SQLException("could not find a free number for $registeredBy")
+            throw SQLException("$registeredBy の車に空きナンバーを割り当てられませんでした")
         }
 
     fun find(id: UUID): VehicleRecord? = db.withConnection { connection ->
