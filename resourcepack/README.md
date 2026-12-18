@@ -51,6 +51,9 @@ pack/assets/man10vehicle/
 | strings[1] | ホイール: `sport` / `dish`（それ以外は標準） | 同じ |
 | strings[2] | `wing` でリアウイングあり | - |
 
+config.yml では、車種ごとの `colors` と `options` がこの並びに対応します。`colors` の 1 番目が colors[0]、
+`options` の 1 番目で選ばれている選択肢の `id` が strings[0] です。
+
 ## 車種を作るときの決まり
 
 - **位置と向き**: 車体の底面の中心を (8, 0, 8) に置き、前を北（-Z）に向けます。

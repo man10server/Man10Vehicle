@@ -33,6 +33,7 @@ import kotlin.math.roundToInt
  * The tuning screen of a vehicle, for whoever holds its key: a chest laid out like the garage of a
  * racing game. Every upgrade is a column, a meter of its levels that fills from the bottom up and
  * the button that buys the next one beneath it. The bottom row is the body's durability, with repairs.
+ * A button in the corner leads on to the paint shop, where the looks of the vehicle are changed.
  */
 class TuningMenus(
     private val plugin: Plugin,
@@ -41,6 +42,7 @@ class TuningMenus(
     private val keys: VehicleKeys,
     private val payments: Payments,
     private val store: SettingsStore,
+    private val appearance: AppearanceMenus,
 ) : Listener {
 
     private val settings: Settings get() = store.current
@@ -101,6 +103,19 @@ class TuningMenus(
                 ),
             ),
         )
+
+        if (model.colors.isNotEmpty() || model.options.isNotEmpty()) {
+            val paintShop = item(
+                Material.BRUSH,
+                Component.text("ペイント", NamedTextColor.AQUA, TextDecoration.BOLD),
+                listOf(
+                    Component.text("色やパーツを変えて、見た目をカスタマイズ", NamedTextColor.GRAY),
+                    Component.empty(),
+                    Component.text("クリックで開く", NamedTextColor.GREEN),
+                ),
+            )
+            menu.button(APPEARANCE_SLOT, paintShop) { appearance.open(player, menu.key) { open(player, menu.key) } }
+        }
 
         Upgrade.entries.zip(UPGRADE_COLUMNS).forEach { (upgrade, column) ->
             drawUpgrade(menu, player, record, model, upgrade, column)
@@ -240,6 +255,7 @@ class TuningMenus(
         const val ROWS = 6
 
         const val INFO_SLOT = 4
+        val APPEARANCE_SLOT = slot(0, 8)
 
         // Left to right in the order of the upgrades: the four that change how the vehicle drives, a gap, then the rest.
         val UPGRADE_COLUMNS = listOf(1, 2, 3, 4, 6, 7)

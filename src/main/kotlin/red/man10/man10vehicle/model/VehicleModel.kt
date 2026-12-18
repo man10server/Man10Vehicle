@@ -113,6 +113,7 @@ class VehicleModel(
                 val at = "$path.colors[$index]"
                 ColorSlot(text(slot["name"], "$at.name"), PaintSpec.parseColor(slot["default"], "$at.default"))
             }
+            require(colors.size <= MAX_SLOTS) { "$path.colors must list at most $MAX_SLOTS, got ${colors.size}" }
             val options = section.getMapList("options").mapIndexed { index, option ->
                 val at = "$path.options[$index]"
                 val icon = option["icon"]?.let { name ->
@@ -126,10 +127,13 @@ class VehicleModel(
                     val cost = choice["cost"]?.let { Cost.parse(requireNotNull(it as? Map<*, *>) { "$here.cost must be a price" }, "$here.cost") }
                     Choice(id, text(choice["name"], "$here.name"), cost ?: Cost.FREE)
                 }
-                require(choices.isNotEmpty()) { "$at.choices must list at least what the vehicle comes with" }
+                require(choices.size in 1..PaintSpec.MAX_COLORS) {
+                    "$at.choices must list 1 to ${PaintSpec.MAX_COLORS} choices, the first being what the vehicle comes with"
+                }
                 require(choices.distinctBy { it.id }.size == choices.size) { "$at.choices must not name a choice twice" }
                 Option(text(option["name"], "$at.name"), icon ?: DEFAULT_ICON, choices)
             }
+            require(options.size <= MAX_SLOTS) { "$path.options must list at most $MAX_SLOTS, got ${options.size}" }
 
             val durability = number("durability").toInt()
             require(durability >= 1) { "$path.durability must be 1 or more, got $durability" }
@@ -172,5 +176,8 @@ class VehicleModel(
         private val ITEM = Material.GOLDEN_SHOVEL
 
         private val DEFAULT_ICON = Material.ITEM_FRAME
+
+        // As many colour slots, and as many options, as the screen that lists them has room for in a row.
+        private const val MAX_SLOTS = 7
     }
 }

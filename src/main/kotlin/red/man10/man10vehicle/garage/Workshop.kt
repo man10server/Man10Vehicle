@@ -64,7 +64,7 @@ class Workshop(
                     },
                 )
             }
-            player.sendMessage(Messages.detail("強化と修理は、鍵を持って /vehicle tune でできます。"))
+            player.sendMessage(Messages.detail("カスタマイズは、鍵を持って /vehicle tune でできます。"))
         }
     }
 
