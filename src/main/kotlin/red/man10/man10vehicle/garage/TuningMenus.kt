@@ -94,7 +94,7 @@ class TuningMenus(
         inventory.setItem(
             INFO_SLOT,
             described(
-                model.item(record.appearance),
+                model.item(record.appearance, record.number),
                 Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD),
                 listOf(
                     labelled("車種", model.displayName),

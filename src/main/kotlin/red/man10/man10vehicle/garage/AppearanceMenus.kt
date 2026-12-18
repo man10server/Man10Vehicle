@@ -58,7 +58,7 @@ class AppearanceMenus(
                 model.options.indices.map { labelled(model.options[it].name, model.choiceOf(record.appearance, it).name) }
             menu.inventory.setItem(
                 PREVIEW_SLOT,
-                described(model.item(record.appearance), Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD), summary),
+                described(model.item(record.appearance, record.number), Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD), summary),
             )
 
             spread(model.colors.size).forEachIndexed { index, column ->
@@ -121,7 +121,7 @@ class AppearanceMenus(
             val current = model.choiceOf(record.appearance, option)
             part.choices.zip(GRID).forEach { (choice, at) ->
                 val name = Component.text(choice.name, NamedTextColor.WHITE, TextDecoration.BOLD)
-                val look = model.item(record.appearance.withChoice(option, choice.id))
+                val look = model.item(record.appearance.withChoice(option, choice.id), record.number)
                 if (choice === current) {
                     menu.inventory.setItem(at, described(look, name, listOf(Component.text("装着中", NamedTextColor.GOLD))))
                 } else {
@@ -143,7 +143,7 @@ class AppearanceMenus(
             menu.button(BACK_SLOT, item(Material.ARROW, Component.text("戻る", NamedTextColor.WHITE))) { turn(::overview) }
             menu.inventory.setItem(
                 PREVIEW_SLOT,
-                described(model.item(record.appearance), Component.text(heading, NamedTextColor.WHITE, TextDecoration.BOLD), emptyList()),
+                described(model.item(record.appearance, record.number), Component.text(heading, NamedTextColor.WHITE, TextDecoration.BOLD), emptyList()),
             )
         }
 

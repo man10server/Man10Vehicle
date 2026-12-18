@@ -64,9 +64,10 @@ class VehicleModel(
 
     /**
      * The item that looks like a vehicle of this model made to look as [appearance] says,
-     * for a display entity or a slot of a screen to show.
+     * for a display entity or a slot of a screen to show. With [number], which is that of a registered
+     * vehicle, it carries the number on its plates.
      */
-    fun item(appearance: Appearance): ItemStack {
+    fun item(appearance: Appearance, number: Int?): ItemStack {
         val item = ItemStack(ITEM)
         item.editMeta { meta ->
             meta.itemModel = itemModel
@@ -74,6 +75,8 @@ class VehicleModel(
             val data = meta.customModelDataComponent
             data.colors = colors.indices.map { Color.fromRGB(colorOf(appearance, it)) }
             data.strings = options.indices.map { choiceOf(appearance, it).id }
+            // Each digit one more than it is, so that an item model can tell a 0 from no number at all.
+            if (number != null) data.floats = number.toString().padStart(PLATE_DIGITS, '0').map { it.digitToInt() + 1f }
             meta.setCustomModelDataComponent(data)
         }
         return item
@@ -176,6 +179,8 @@ class VehicleModel(
         private val ITEM = Material.GOLDEN_SHOVEL
 
         private val DEFAULT_ICON = Material.ITEM_FRAME
+
+        private const val PLATE_DIGITS = 4
 
         // As many colour slots as the screen that lists them has room for in a row, and as many options as in two.
         private const val MAX_COLORS = 7

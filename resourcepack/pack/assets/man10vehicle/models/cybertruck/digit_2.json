@@ -1,0 +1,10 @@
+{
+  "parent": "man10vehicle:cybertruck/base",
+  "textures": {
+    "digit": "man10vehicle:item/vehicle/digit/0"
+  },
+  "elements": [
+    {"from": [6.825, 3.2148, -11.0062], "to": [7.975, 4.5148, -10.9762], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#digit"}}},
+    {"from": [8.025, 5.1308, 26.9819], "to": [9.175, 6.4308, 27.0119], "faces": {"south": {"uv": [0, 0, 16, 16], "texture": "#digit"}}}
+  ]
+}

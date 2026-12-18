@@ -163,7 +163,7 @@ class Garage(
                 player.uniqueId,
                 key,
                 model,
-                model.item(record.appearance),
+                model.item(record.appearance, record.number),
                 settings.performance(model, record.tuning),
                 Condition(model.durability, record.damage, settings.toughness(record.tuning)),
                 ground,
