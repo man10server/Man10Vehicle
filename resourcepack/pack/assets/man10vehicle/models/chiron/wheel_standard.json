@@ -1,0 +1,6 @@
+{
+  "parent": "man10vehicle:chiron/wheel",
+  "textures": {
+    "rim": "man10vehicle:item/vehicle/rim/standard"
+  }
+}

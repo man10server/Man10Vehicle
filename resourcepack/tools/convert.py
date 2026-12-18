@@ -12,6 +12,7 @@ can change by the item's components:
   pattern   the painted elements once more, a hair larger, textured by projection from the side, the
             top, the front and the rear. A pattern is a texture for it that is clear where no pattern is.
   wheels    made anew where the wheels were: a tyre, and a plate on its outer side that shows a rim texture.
+  wheel     one such wheel by itself, as an item of its own, for the plugin to show apart from the body and turn.
   wing      for cars that are given one: rear wings of two kinds, to show a part there is a choice of.
   guard     for cars that are given one: a guard of bars before the grille.
   neon      light under the car, drawn at full brightness and tinted like paint.
@@ -97,6 +98,9 @@ WINDOWS = ["clear", "smoke", "dark"]
 WINGS = ["sport", "gt"]
 STICKERS = ["number", "star"]
 BEACONS = {"red": 0xFF2A2A, "blue": 0x2A6BFF, "amber": 0xFFB000}
+
+# The flag the plugin sets on a body whose wheels it shows apart from it: the one after those of the lamps and the nitro.
+WHEELS_APART = 3
 
 # The colour of the light a burning nitro throws on the ground, and how far from the middle of the tail its nozzles are.
 NITRO_GLOW = 0x4FA8FF
@@ -361,35 +365,48 @@ def pattern_part(painted, solid):
     return out
 
 
-def wheel_part(spec, shift):
-    """Four wheels: each a sixteen-sided tyre and, on its outer side, a plate for the rim texture."""
-    radius = spec["radius"]
+def wheel(x0, x1, cy, cz, radius, plates):
+    """
+    One wheel on an axle along x, from [x0] to [x1]: a sixteen-sided tyre, and a plate that shows the rim
+    texture on each of the sides named in [plates], which are west and east.
+    """
     long = radius * math.cos(math.pi / 16)
     short = radius * math.sin(math.pi / 16)
     rim = radius * 0.8
+    lo, hi = min(x0, x1), max(x0, x1)
+    origin = [round((lo + hi) / 2, 4), round(cy, 4), round(cz, 4)]
+    out = []
+    for angle in (0, 22.5, 45, -22.5, -45):
+        rotation = {"angle": angle, "axis": "x", "origin": origin} if angle else None
+        out.append(box([lo, cy - short, cz - long], [hi, cy + short, cz + long], all_faces("#tire"), rotation))
+    for angle in (0, 22.5, -22.5):
+        rotation = {"angle": angle, "axis": "x", "origin": origin} if angle else None
+        out.append(box([lo, cy - long, cz - short], [hi, cy + long, cz + short], all_faces("#tire"), rotation))
+    for face in plates:
+        at = lo if face == "west" else hi
+        beyond = at - RIM_GAP if face == "west" else at + RIM_GAP
+        out.append(box([beyond, cy - rim, cz - rim], [at, cy + rim, cz + rim], {face: {"uv": [0, 0, 16, 16], "texture": "#rim", "tintindex": 0}}))
+    return out
+
+
+def wheel_part(spec, shift):
+    """The four wheels where they are on the car, each with its rim on its outer side."""
     out = []
     for z, y in spec["centres"]:
         for side, outer in enumerate(spec["outer"]):
-            inward = 1 if side == 0 else -1
-            cy, cz = y + shift[1], z + shift[2]
             x0 = outer + shift[0]
-            x1 = x0 + inward * spec["width"]
-            origin = [round((x0 + x1) / 2, 4), round(cy, 4), round(cz, 4)]
-            for angle in (0, 22.5, 45, -22.5, -45):
-                rotation = {"angle": angle, "axis": "x", "origin": origin} if angle else None
-                out.append(box([x0, cy - short, cz - long], [x1, cy + short, cz + long], all_faces("#tire"), rotation))
-            for angle in (0, 22.5, -22.5):
-                rotation = {"angle": angle, "axis": "x", "origin": origin} if angle else None
-                out.append(box([x0, cy - long, cz - short], [x1, cy + long, cz + short], all_faces("#tire"), rotation))
-            face = "west" if side == 0 else "east"
-            out.append(
-                box(
-                    [x0 - inward * RIM_GAP, cy - rim, cz - rim],
-                    [x0, cy + rim, cz + rim],
-                    {face: {"uv": [0, 0, 16, 16], "texture": "#rim", "tintindex": 0}},
-                ),
-            )
+            x1 = x0 + (spec["width"] if side == 0 else -spec["width"])
+            out += wheel(x0, x1, y + shift[1], z + shift[2], spec["radius"], ["west" if side == 0 else "east"])
     return out
+
+
+def lone_wheel(spec):
+    """
+    One wheel by itself, around the middle of the model, for the plugin to show apart from the body
+    and turn. It has its rim on both sides, so the one model does for either side of the car.
+    """
+    half = spec["width"] / 2
+    return wheel(8 - half, 8 + half, 8, 8, spec["radius"], ["west", "east"])
 
 
 def glowing(element):
@@ -818,6 +835,17 @@ def flagged(index, model):
     }
 
 
+def unflagged(index, model):
+    """[model] unless the flag at [index] of custom_model_data.flags is set."""
+    return {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": index,
+        "on_true": {"type": "minecraft:empty"},
+        "on_false": model,
+    }
+
+
 def constant(colour):
     return {"type": "minecraft:constant", "value": colour}
 
@@ -898,9 +926,17 @@ def convert(name, spec, source_root, pack):
         (p, shown(variant("pattern", f"pattern_{p}", {"pattern": f"{texture}/pattern/{p}"}), colour("pattern"))) for p in PATTERNS
     ])
 
+    def rimmed(shape):
+        """The model called [shape], wheels or wheel, with the rims the item says, in the rim colour."""
+        rims = [(r, shown(variant(shape, f"{shape}_{r}", {"rim": f"{texture}/rim/{r}"}), colour("rim"))) for r in RIMS]
+        return (choice("wheels", rims[1:], rims[0][1]) or [rims[0][1]])[0]
+
     part("wheels", {"tire": f"{texture}/tire", "rim": f"{texture}/rim/{RIMS[0]}"}, wheel_part(spec["wheels"], shift))
-    rims = [(r, shown(variant("wheels", f"wheels_{r}", {"rim": f"{texture}/rim/{r}"}), colour("rim"))) for r in RIMS]
-    parts += choice("wheels", rims[1:], rims[0][1])
+    # Left out when the plugin shows the wheels apart from the body, which it says with the flag after those below.
+    parts.append(unflagged(WHEELS_APART, rimmed("wheels")))
+    # A wheel by itself, which is given the same colours and choices as the whole car.
+    part("wheel", {"tire": f"{texture}/tire", "rim": f"{texture}/rim/{RIMS[0]}"}, lone_wheel(spec["wheels"]))
+    write_json(os.path.join(pack, "assets", NAMESPACE, "items", name + "_wheel.json"), {"model": rimmed("wheel")})
 
     parts += choice("wing", [
         (w, shown(part(f"wing_{w}", {"paint": f"{texture}/paint"}, wing_part(rest, w)), colour("sub"))) for w in WINGS
@@ -949,8 +985,10 @@ def convert(name, spec, source_root, pack):
     blocks = [round(v / 16, 2) for v in size]
     print(f"{name}: {len(elements)} body elements, {len(patterned)} under a pattern, {len(windows)} of glass, {len(wheels)} wheel elements replaced")
     print(f"  at scale 1: width {blocks[0]}, height {blocks[1]}, length {blocks[2]} blocks")
+    track = (spec["wheels"]["outer"][1] - spec["wheels"]["outer"][0] - spec["wheels"]["width"]) / 2
+    print(f"  wheels of radius {round(spec['wheels']['radius'] / 16, 3)}, {round(track / 16, 3)} to either side")
     for z in axles:
-        print(f"  axle {round((8 - z) / 16, 2)} blocks ahead of the middle")
+        print(f"  axle {round((8 - z) / 16, 3)} blocks ahead of the middle")
 
 
 def main():

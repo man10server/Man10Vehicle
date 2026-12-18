@@ -23,7 +23,6 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerSwapHandItemsEvent
 import org.bukkit.inventory.EquipmentSlot
-import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.KeyData
@@ -118,7 +117,7 @@ class VehicleManager(
         bringer: UUID,
         key: KeyData,
         model: VehicleModel,
-        look: ItemStack,
+        look: VehicleModel.Look,
         horn: String?,
         performance: Performance,
         condition: Condition,
@@ -129,7 +128,7 @@ class VehicleManager(
         byId.remove(key.vehicleId)?.let(::remove)
         val others = byId.values.filter { it.bringer == bringer }
         others.forEach(::remove)
-        val vehicle = Vehicle.spawn(model, look, performance, ground, heading)
+        val vehicle = Vehicle.spawn(model, look, performance, ground, heading, settings.current.wheelUpdateTicks)
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
         register(Entry(vehicle, key, condition, idleSeconds, bringer))
@@ -141,12 +140,13 @@ class VehicleManager(
      * for measuring what vehicles cost the server. They drive as [autopilot] says, or stand still without one.
      * They belong to nobody, nothing damages them, and they stay until [stopStress] takes them away.
      */
-    fun startStress(model: VehicleModel, look: ItemStack, performance: Performance, center: Location, count: Int, autopilot: Vehicle.Controls?) {
+    fun startStress(model: VehicleModel, look: VehicleModel.Look, performance: Performance, center: Location, count: Int, autopilot: Vehicle.Controls?) {
         // The same places every time, so that one run can be compared with another.
         val places = Random(STRESS_SEED)
         repeat(count) {
             val ground = center.clone().add(places.nextDouble(-STRESS_SPREAD, STRESS_SPREAD), 0.0, places.nextDouble(-STRESS_SPREAD, STRESS_SPREAD))
-            val vehicle = Vehicle.spawn(model, look, performance, ground, places.nextDouble(-180.0, 180.0).toFloat())
+            val heading = places.nextDouble(-180.0, 180.0).toFloat()
+            val vehicle = Vehicle.spawn(model, look, performance, ground, heading, settings.current.wheelUpdateTicks)
             vehicle.autopilot = autopilot
             // A crash never counts against a toughness of 1, and no key opens a vehicle nobody registered.
             val untouchable = Condition(Int.MAX_VALUE, 0, toughness = 1.0)
@@ -171,8 +171,8 @@ class VehicleManager(
         entry.condition.toughness = toughness
     }
 
-    /** Makes the vehicle [id] look like [look], an item of its model, and sound like [horn], if it is out. */
-    fun restyle(id: UUID, look: ItemStack, horn: String?) {
+    /** Makes the vehicle [id] look like [look] and sound like [horn], if it is out. */
+    fun restyle(id: UUID, look: VehicleModel.Look, horn: String?) {
         val vehicle = byId[id]?.vehicle ?: return
         vehicle.restyle(look)
         vehicle.horn = horn

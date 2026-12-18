@@ -32,7 +32,9 @@ import kotlin.math.sin
  * The display itself never turns either: which way the vehicle heads is part of how its model is drawn.
  * A client that is told where an entity has moved without being told how it is turned, as it is of
  * a vehicle that goes on after a turn, leaves the entity turned only as far as it had got in gliding
- * there, and that is short of where the vehicle heads. None of it is saved with the world.
+ * there, and that is short of where the vehicle heads.
+ * Wheels shown apart from the body ride it too, each a display that is told where under the body it is,
+ * how far it has rolled and which way it is steered. None of it is saved with the world.
  */
 class Vehicle private constructor(
     val model: VehicleModel,
@@ -41,6 +43,9 @@ class Vehicle private constructor(
     private var look: ItemStack,
     val hitbox: Interaction,
     val seats: List<Seat>,
+    private val wheels: List<Wheel>,
+    /** How many ticks pass between two times the body and the wheels are drawn anew as the vehicle stands. */
+    private val stanceTicks: Int,
     /** How the vehicle drives. It may change while the vehicle is out, as when it is upgraded. */
     var performance: Performance,
     heading: Float,
@@ -49,6 +54,12 @@ class Vehicle private constructor(
     class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
         val rider: Player? get() = carrier.passengers.firstNotNullOfOrNull { it as? Player }
     }
+
+    /** A wheel shown apart from the body, and how it was last [drawn]. */
+    private class Wheel(val spec: VehicleModel.Wheel, val display: ItemDisplay, var drawn: Transformation)
+
+    /** How a vehicle stands: where it heads, how far its wheels have rolled, and how far the steered ones are turned. */
+    private data class Stance(val heading: Float, val roll: Double, val lock: Double)
 
     /**
      * What is asked of a vehicle for a tick: [throttle] and [steer] are -1, 0 or 1, backwards and left being
@@ -75,8 +86,12 @@ class Vehicle private constructor(
 
     private val probes = footprint(model)
 
-    // Where the body was last drawn to head, and the ticks the vehicle has been moved for.
-    private var facing = heading
+    // How far the wheels have rolled, in radians, and how far the steered ones are turned to the right, in degrees.
+    private var roll = 0.0
+    private var lock = 0.0
+
+    // How the body and the wheels were last drawn to stand, and the ticks the vehicle has been moved for.
+    private var shown = Stance(heading, 0.0, 0.0)
     private var ticks = 0
 
     /** An immobile vehicle does not answer to the throttle. It still steers, brakes and rolls to a stop. */
@@ -165,7 +180,8 @@ class Vehicle private constructor(
             braking = false
             burn(wanted = false)
             light()
-            face(now = true)
+            // Left alone, the steering comes back to the middle, and the wheels are drawn where they came to rest.
+            stand(steer = 0, now = true)
             return null
         }
         // Braking is asking to stop: with the brake, or with the throttle against the way the vehicle is going.
@@ -250,27 +266,50 @@ class Vehicle private constructor(
             }
         }
         light()
-        face(now = false)
+        stand(steer, now = false)
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
     }
 
-    /** Draws the body heading where the vehicle now does, if it has turned: every [HEADING_TICKS] ticks, or at once when [now]. */
-    private fun face(now: Boolean) {
-        if (!now && ++ticks % HEADING_TICKS != 0) return
-        if (heading == facing) return
-        facing = heading
-        // From now, whatever it was told before, or a turn told in the middle of another would wait for that one to end.
-        body.interpolationDelay = 0
-        body.transformation = bodyTransformation(model, heading)
+    /**
+     * Rolls the wheels on by a tick at the speed the vehicle has, turns the steered ones a little further
+     * towards where [steer] wants them, and draws the body and the wheels as the vehicle now stands:
+     * every [stanceTicks] ticks, or at once when [now]. Drawn anew in the same tick and given as long
+     * to get there, the wheels stay under the body through a turn.
+     */
+    private fun stand(steer: Int, now: Boolean) {
+        model.wheels?.let { spec ->
+            roll = (roll + (speed / spec.radius).coerceIn(-MAX_ROLL, MAX_ROLL)) % (Math.PI * 2)
+            lock += (steer * MAX_LOCK - lock).coerceIn(-LOCK_RATE, LOCK_RATE)
+        }
+        if (!now && ++ticks % stanceTicks != 0) return
+        val stance = Stance(heading, roll, lock)
+        if (stance == shown) return
+        if (stance.heading != shown.heading) {
+            // From now, whatever it was told before, or a turn told in the middle of another would wait for that one to end.
+            body.interpolationDelay = 0
+            body.transformation = bodyTransformation(model, heading)
+        }
+        for (wheel in wheels) {
+            val drawn = wheelTransformation(model, wheel.spec, stance)
+            // A display told to start anew without anything new to get to goes through its last move once more.
+            if (drawn == wheel.drawn) continue
+            wheel.drawn = drawn
+            wheel.display.interpolationDelay = 0
+            wheel.display.transformation = drawn
+        }
+        shown = stance
     }
 
-    /** Makes the vehicle look like [look], an item of its model, from now on. Lamps that are lit stay lit. */
-    fun restyle(look: ItemStack) {
-        this.look = look
-        body.setItemStack(lighted(look, lit))
+    /** Makes the vehicle look like [look] from now on. Lamps that are lit stay lit. */
+    fun restyle(look: VehicleModel.Look) {
+        this.look = look.body
+        body.setItemStack(lighted(look.body, lit))
+        wheels.forEach { it.display.setItemStack(look.wheel) }
     }
 
-    private fun lamps(): List<Boolean> = listOf(braking, headlights, boosting)
+    // What the flags of the body's item say, in the order the item model knows them by: the lamps that are lit,
+    // the nitro burning, and the wheels being shown apart from the body, which takes them off its model.
+    private fun lamps(): List<Boolean> = listOf(braking, headlights, boosting, wheels.isNotEmpty())
 
     /** Shows the body with the lamps as they now are, if they are not as it was last shown. */
     private fun light() {
@@ -296,6 +335,7 @@ class Vehicle private constructor(
     fun remove() {
         seats.forEach(::unseat)
         seats.forEach { it.carrier.remove() }
+        wheels.forEach { it.display.remove() }
         hitbox.remove()
         body.remove()
     }
@@ -401,9 +441,18 @@ class Vehicle private constructor(
         // as stutter. Three ticks spreads the catch-up, like vanilla entity movement does.
         private const val TELEPORT_DURATION = 3
 
-        // How often the body is drawn anew while the vehicle turns, in ticks, and so the ticks clients take
-        // to turn it: a turn that takes as long as the wait for the next is as smooth as one told every tick.
+        // How often the body of a vehicle without wheels of its own is drawn anew while it turns, in ticks.
+        // That is also how long clients take to turn it: a turn that takes as long as the wait for the next
+        // is as smooth as one told every tick.
         private const val HEADING_TICKS = 2
+
+        // The most a wheel is shown to roll in a tick, in radians. A fast wheel really rolls further, but two
+        // stances more than half a turn apart would be joined the short way round, which is backwards.
+        private const val MAX_ROLL = 0.6
+
+        // How far the steered wheels turn at the most, and how fast they get there, in degrees and degrees a tick.
+        private const val MAX_LOCK = 28.0
+        private const val LOCK_RATE = 7.0
 
         // How far beyond its size a vehicle may show, in blocks: mirrors, a wing, whatever the model has sticking out.
         private const val CULLING_MARGIN = 1.0
@@ -450,19 +499,29 @@ class Vehicle private constructor(
         }
 
         /**
-         * Spawns a vehicle of [model] that looks like [look], an item of that model, standing on [ground]
-         * with its front pointing at [heading], to drive as [performance] says.
+         * Spawns a vehicle of [model] that looks like [look], standing on [ground] with its front pointing
+         * at [heading], to drive as [performance] says. If its wheels are shown apart from the body,
+         * they and the body are drawn anew every [wheelTicks] ticks while it moves.
          */
-        fun spawn(model: VehicleModel, look: ItemStack, performance: Performance, ground: Location, heading: Float): Vehicle {
+        fun spawn(
+            model: VehicleModel,
+            look: VehicleModel.Look,
+            performance: Performance,
+            ground: Location,
+            heading: Float,
+            wheelTicks: Int,
+        ): Vehicle {
             val base = ground.clone().apply {
                 yaw = 0f
                 pitch = 0f
             }
             val world = base.world
+            val stanceTicks = if (model.wheels == null) HEADING_TICKS else wheelTicks
             val body = world.spawn(base, ItemDisplay::class.java) { body ->
-                body.setItemStack(look)
+                // No lamp is lit and no nitro burns yet: all there is to say is whether the wheels are apart.
+                body.setItemStack(lighted(look.body, listOf(false, false, false, model.wheels != null)))
                 body.transformation = bodyTransformation(model, heading)
-                body.interpolationDuration = HEADING_TICKS
+                body.interpolationDuration = stanceTicks
                 body.teleportDuration = TELEPORT_DURATION
                 // Without a box to go by, clients draw a display wherever it is, behind them as well.
                 body.displayWidth = (hypot(model.width, model.length) + CULLING_MARGIN * 2).toFloat()
@@ -483,12 +542,28 @@ class Vehicle private constructor(
                 }
                 Seat(seat, carrier)
             }
-            return Vehicle(model, body, look, hitbox, seats, performance, heading)
+            // A wheel never turns as an entity either: where it is and how it is turned is all in its transformation.
+            val wheels = model.wheels?.places.orEmpty().map { place ->
+                val drawn = wheelTransformation(model, place, Stance(heading, 0.0, 0.0))
+                val display = world.spawn(base, ItemDisplay::class.java) { wheel ->
+                    wheel.setItemStack(look.wheel)
+                    wheel.transformation = drawn
+                    wheel.interpolationDuration = stanceTicks
+                    // It is drawn out from where the body is, anywhere under it.
+                    wheel.displayWidth = body.displayWidth
+                    wheel.displayHeight = body.displayHeight
+                    wheel.isPersistent = false
+                }
+                body.addPassenger(display)
+                Wheel(place, display, drawn)
+            }
+            return Vehicle(model, body, look.body, hitbox, seats, wheels, stanceTicks, performance, heading)
         }
 
         /**
          * [look] with [lamps] lit: the flags of its custom model data say which, the brake lamps first,
          * the headlights second and the flame of the nitro third, and the item model draws those that are.
+         * The flag after them takes the wheels off the model, for a body whose wheels are shown apart from it.
          */
         private fun lighted(look: ItemStack, lamps: List<Boolean>): ItemStack {
             val item = look.clone()
@@ -498,6 +573,19 @@ class Vehicle private constructor(
                 meta.setCustomModelDataComponent(data)
             }
             return item
+        }
+
+        /**
+         * What puts a wheel of [model] at [wheel] under a body that heads as [stance] says, rolled and steered
+         * as it says. The wheel rides the body where the middle of the body's footprint is, and is not turned
+         * with it, so this has to move it out to its place and turn it to the heading as well.
+         */
+        private fun wheelTransformation(model: VehicleModel, wheel: VehicleModel.Wheel, stance: Stance): Transformation {
+            val at = place(Location(null, 0.0, 0.0, 0.0), wheel.right, model.wheels?.radius ?: 0.0, wheel.forward, stance.heading)
+            // A display is drawn turned against the yaw it is given, and the wheel's axle is the x axis of its model.
+            val yaw = Math.toRadians(stance.heading + if (wheel.steers) stance.lock else 0.0)
+            val turned = Quaternionf().rotationY(-yaw.toFloat()).rotateX(stance.roll.toFloat())
+            return Transformation(Vector3f(at.x.toFloat(), at.y.toFloat(), at.z.toFloat()), turned, Vector3f(model.scale), Quaternionf())
         }
 
         /** What draws the body of [model] standing on the ground with its front pointing at [heading]. */
