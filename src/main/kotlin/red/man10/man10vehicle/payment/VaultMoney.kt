@@ -6,8 +6,8 @@ import org.bukkit.Server
 import org.bukkit.entity.Player
 
 /**
- * Money kept by whatever economy plugin registered itself with Vault.
- * Nothing may touch this class on a server without Vault, where the Vault classes it names do not exist.
+ * Vault に登録された経済プラグイン（種類は問わない）が管理するお金。
+ * Vault のないサーバーでは、このクラスが参照する Vault のクラスが存在しないので、どこからもこのクラスに触れてはいけない。
  */
 class VaultMoney private constructor(private val economy: Economy) : Money {
 
@@ -22,7 +22,7 @@ class VaultMoney private constructor(private val economy: Economy) : Money {
     override fun format(amount: Double): Component = Component.text(economy.format(amount))
 
     companion object {
-        /** The economy registered with Vault, or null when no plugin provides one. */
+        /** Vault に登録された経済プラグイン。どのプラグインも登録していなければ null。 */
         fun find(server: Server): Money? =
             server.servicesManager.getRegistration(Economy::class.java)?.provider?.let(::VaultMoney)
     }

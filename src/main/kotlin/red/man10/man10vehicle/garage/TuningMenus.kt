@@ -30,10 +30,9 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * The tuning screen of a vehicle, for whoever holds its key: a chest laid out like the garage of a
- * racing game. Every upgrade is a column, a meter of its levels that fills from the bottom up and
- * the button that buys the next one beneath it. The bottom row is the body's durability, with repairs.
- * A button in the corner leads on to the custom shop, where the looks of the vehicle are changed.
+ * 鍵を持っている人が使う、車の強化画面。レースゲームのガレージのような配置のチェスト画面にする。
+ * 強化は 1 種類につき 1 列で、下から上へ埋まっていくレベルのメーターと、その下に次のレベルを買うボタンを置く。
+ * 一番下の行は車体の耐久力と修理。隅のボタンからは、車の見た目を変えるカスタム画面に進める。
  */
 class TuningMenus(
     private val plugin: Plugin,
@@ -47,10 +46,10 @@ class TuningMenus(
 
     private val settings: Settings get() = store.current
 
-    // Players whose screen is being loaded, so that one click on a block does not open it twice.
+    // 画面を読み込み中のプレイヤー。ブロックへの 1 回のクリックで、画面が 2 回開かないようにする。
     private val opening = HashSet<UUID>()
 
-    /** Opens the tuning screen of the vehicle [key] opens for [player]. */
+    /** [key] の車の強化画面を [player] に開く。 */
     fun open(player: Player, key: KeyData) {
         if (!opening.add(player.uniqueId)) return
         lookup.lookUp(player, key) { record ->
@@ -62,7 +61,7 @@ class TuningMenus(
         }
     }
 
-    // Before the garage sees the click, which brings the vehicle out or puts it away when the player is not sneaking.
+    // Garage より先にクリックを処理する。Garage は、スニークしていないときのクリックで車を出したりしまったりする。
     @EventHandler(priority = EventPriority.LOW)
     fun onUse(event: PlayerInteractEvent) {
         if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
@@ -77,7 +76,7 @@ class TuningMenus(
         opening.remove(event.player.uniqueId)
     }
 
-    /** Loads the vehicle again and redraws [menu], if [player] still has it open. */
+    /** [player] がまだ [menu] を開いていれば、車を読み込み直して描き直す。 */
     private fun refresh(menu: Menu, player: Player) {
         lookup.lookUp(player, menu.key) { record ->
             if (player.openInventory.topInventory.holder !== menu) return@lookUp
@@ -124,7 +123,7 @@ class TuningMenus(
         drawDurability(menu, player, record, left, model.durability)
     }
 
-    /** One column: the meter of [upgrade] in the rows above, and under it the button that buys its next level. */
+    /** 強化 1 種類分の列。上の行に [upgrade] のメーター、その下に次のレベルを買うボタンを置く。 */
     private fun drawUpgrade(menu: Menu, player: Player, record: VehicleRecord, model: VehicleModel, upgrade: Upgrade, column: Int) {
         val spec = settings.upgrade(upgrade)
         val level = record.tuning.level(upgrade)
@@ -169,11 +168,13 @@ class TuningMenus(
             ),
         )
         if (level < spec.maxLevel) {
-            menu.buttons[button] = { buy(menu, player) { done -> workshop.upgrade(player, menu.key, upgrade, done) } }
+            menu.buttons[button] = {
+                menu.buy(player, keys, { done -> workshop.upgrade(player, menu.key, upgrade, done) }) { refresh(menu, player) }
+            }
         }
     }
 
-    /** The bottom row: a bar of what is left of the body's durability, and the button that repairs it. */
+    /** 一番下の行。車体の残りの耐久力を示すバーと、修理するボタンを置く。 */
     private fun drawDurability(menu: Menu, player: Player, record: VehicleRecord, left: Int, durability: Int) {
         val share = left.toDouble() / durability
         val lit = ceil(share * DURABILITY_SLOTS.size).toInt()
@@ -193,7 +194,9 @@ class TuningMenus(
             lore += labelled("費用", Messages.price(payments.describe(settings.repairCost)))
             lore += Component.empty()
             lore += Component.text("クリックで修理", NamedTextColor.GREEN)
-            menu.buttons[REPAIR_SLOT] = { buy(menu, player) { done -> workshop.repair(player, menu.key, done) } }
+            menu.buttons[REPAIR_SLOT] = {
+                menu.buy(player, keys, { done -> workshop.repair(player, menu.key, done) }) { refresh(menu, player) }
+            }
         } else {
             lore += Component.empty()
             lore += Component.text("修理の必要はありません", NamedTextColor.GRAY)
@@ -204,21 +207,7 @@ class TuningMenus(
         )
     }
 
-    /** Runs [purchase] for a click on a button of [menu], then shows [player] what came of it. */
-    private fun buy(menu: Menu, player: Player, purchase: ((Boolean) -> Unit) -> Unit) {
-        // The key may have left the player's hands since the screen was opened.
-        if (!keys.holds(player, menu.key)) {
-            player.closeInventory()
-            return
-        }
-        Menu.click(player)
-        purchase { bought ->
-            if (bought) Menu.bought(player)
-            refresh(menu, player)
-        }
-    }
-
-    /** What [upgrade] does [now] and, when there is a level left to buy, would do at the [next]. */
+    /** [upgrade] の今の効果 [now] と、まだ買えるレベルが残っていれば次のレベルでの効果 [next]。 */
     private fun describe(upgrade: Upgrade, now: Double, next: Double?): Component {
         fun write(effect: Double): String = when {
             upgrade == Upgrade.NITRO && effect <= 1.0 -> "なし"
@@ -243,7 +232,7 @@ class TuningMenus(
         )
     }
 
-    /** What is left of a body's durability, coloured by how much of it that is. */
+    /** 車体の残りの耐久力。残っている割合に応じて色を付ける。 */
     private fun health(left: Int, durability: Int): Component {
         val share = left.toDouble() / durability
         val color = when {
@@ -260,10 +249,10 @@ class TuningMenus(
         const val INFO_SLOT = 4
         val APPEARANCE_SLOT = slot(0, 8)
 
-        // Left to right in the order of the upgrades: the five that change how the vehicle drives, a gap, then the rest.
+        // 強化の順に左から並べる。走りを変える 5 種類のあと、1 列空けて残りを置く。
         val UPGRADE_COLUMNS = listOf(0, 1, 2, 3, 4, 6, 7)
 
-        // Level 1 lights the bottom row of the meter, and each level after it the row above, like a rev counter.
+        // タコメーターのように、レベル 1 でメーターの一番下の行が光り、レベルが上がるごとに 1 つ上の行が光る。
         const val METER_BOTTOM_ROW = 3
         val METER_LIGHTS = listOf(
             Material.LIME_STAINED_GLASS_PANE,

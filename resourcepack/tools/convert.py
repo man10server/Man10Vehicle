@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Makes the sample resource pack in ../pack out of vehicle models of the Man10 resource pack.
+"""Man10 のリソースパックにある車のモデルから、../pack のサンプルのリソースパックを作る。
 
 usage: convert.py <checkout of man10_resource_pack>
 
-The models there are one piece and one fixed colour each. This takes one apart into what the plugin
-can change by the item's components:
+元のモデルはどれも 1 つのかたまりで、色も 1 色に決まっている。これを、プラグインがアイテムの
+コンポーネントで変えられる部品に分ける。
 
-  body      everything but the wheels. Painted faces get a white texture and a tint index, one index
-            per colour slot, so that custom_model_data.colors paints them.
-  glass     the windows, with a texture one can see through, so that whoever sits inside sees out.
-  pattern   the painted elements once more, a hair larger, textured by projection from the side, the
-            top, the front and the rear. A pattern is a texture for it that is clear where no pattern is.
-  wheels    made anew where the wheels were: a tyre, and a plate on its outer side that shows a rim texture.
-  wheel     one such wheel by itself, as an item of its own, for the plugin to show apart from the body and turn.
-  wing      for cars that are given one: rear wings of two kinds, to show a part there is a choice of.
-  guard     for cars that are given one: a guard of bars before the grille.
-  neon      light under the car, drawn at full brightness and tinted like paint.
-  beacon    a lamp on the roof, with an animated texture that blinks.
-  sticker   a plate on either side of the car that shows a picture in colours of its own.
-  lamps     the brake lamps and the headlights once more, drawn at full brightness, for when the plugin says they are lit.
-  plate     number plates front and rear, and a part for each digit on them that shows the digit it is given.
+  body      タイヤ以外のすべて。塗装する面には白いテクスチャと tintindex（色の枠ごとに 1 つ）を付け、
+            custom_model_data.colors の色で塗られるようにする。
+  glass     窓。乗っている人から外が見えるよう、透けるテクスチャにする。
+  pattern   塗装する要素を、ほんの少し大きくしてもう一度並べたもの。テクスチャは横・上・前・後ろからの
+            投影で貼る。模様の 1 つ 1 つがこのパーツ用のテクスチャで、模様のない所は透明。
+  wheels    元のタイヤの位置に作り直したタイヤ。タイヤのゴム部分と、その外側に付けた、リムのテクスチャを貼る板。
+  wheel     そのタイヤ 1 本だけを単独のアイテムにしたもの。プラグインが車体とは別に表示して回転させる。
+  wing      指定した車だけ。2 種類のリアウイング。パーツを選べる例として用意している。
+  guard     指定した車だけ。グリルの前に付ける、棒を組んだグリルガード。
+  neon      車の下の光。最大の明るさで描き、塗装と同じように色付けする。
+  beacon    屋根の上の回転灯。点滅するアニメーションのテクスチャを使う。
+  sticker   車の左右に貼る板。テクスチャ自体の色で絵を表示する。
+  lamps     ブレーキランプとヘッドライトを、最大の明るさでもう一度描いたもの。プラグインが点灯を指示したときに表示する。
+  plate     前後のナンバープレートと、その上の桁ごとに、渡された数字を表示するパーツ。
 
-and writes the item definition that puts them together. Everything is moved so that the car stands on
-y = 0 with its middle at x = 8, z = 8 and its front to the north, which is where the plugin expects it.
+あわせて、それらをまとめるアイテムモデル定義も書き出す。車が y = 0 に立ち、中心が x = 8, z = 8、
+前が北を向くように全体を移動する。プラグインはこの置き方を前提にしている。
 """
 import json
 import math
@@ -34,16 +34,16 @@ import png  # noqa: E402
 
 NAMESPACE = "man10vehicle"
 
-# How far the pattern stands off the paint, in model units (sixteenths of a block before scaling).
+# 模様を塗装面からどれだけ浮かせるか。モデルの単位（拡大前で 1 ブロックの 1/16）。
 PATTERN_GAP = 0.04
 
-# How far the rim plate stands off the tyre.
+# リムの板をタイヤのゴム部分からどれだけ浮かせるか。
 RIM_GAP = 0.12
 
 PATTERN_SIZE = 128
 RIM_SIZE = 32
 
-# Where each view of the car lies in a pattern texture, in pixels: left, top, width, height.
+# 模様のテクスチャの中で、車を各方向から見た図が占める場所。ピクセル単位の 左, 上, 幅, 高さ。
 TOP = (0, 0, 64, 128)
 SIDE = (64, 0, 64, 32)
 FRONT = (64, 32, 32, 32)
@@ -52,27 +52,27 @@ REAR = (96, 32, 32, 32)
 CARS = {
     "chiron": {
         "source": "chiron",
-        # Wheel centres as (z, y) in the source model, the radius to make them, how far from a centre
-        # the source's own wheel reaches, and the x of the outer side of the left and the right wheels.
+        # 元のモデルでのタイヤの中心 (z, y)、作り直すタイヤの半径、元のタイヤが中心からどこまで広がっているか、
+        # 左右のタイヤの外側の面の x。
         "wheels": {"centres": [(-5.8, 2.4), (22.5, 2.4)], "radius": 2.7, "reach": 2.95, "outer": (-2.39, 18.39), "width": 1.3},
-        # The colour slots, in the order the item takes its colours in, each with what it is until it is painted.
+        # 色の枠を、アイテムが色を受け取る順に並べたもの。値は、塗られていないときの色。
         "colours": {"body": 0x6495ED, "sub": 0x222222, "pattern": 0xFFFFFF, "rim": 0xC0C0C0, "trim": 0xFFFFFF, "neon": 0x14B4AA},
-        # What of the body is painted: the colour slot, the texture that is painted over, where on the car,
-        # and whether a pattern goes over it.
+        # 車体のどこを塗装するか。色の枠、塗り替える元のテクスチャ、車のどの位置か、
+        # その上に模様を重ねるかどうか。
         "paint": [
             ("body", "man10/common/cornflowerblue", lambda x, y, z: True, True),
             ("sub", "man10/common/gray13", lambda x, y, z: z >= -1.5, True),
             ("trim", "man10/common/gray0", lambda x, y, z: True, False),
         ],
-        # The windows: their texture, and where on the car, the headlights being of the same.
+        # 窓のテクスチャと、車のどの位置か（ヘッドライトも同じテクスチャ）。
         "glass": ("man10/common/gray10", lambda x, y, z: y > 6),
-        # The lamps: their texture, where on the car, and how much of its brightness the texture keeps
-        # for when they are out. Lit, they are drawn over at full brightness.
+        # ランプのテクスチャ、車のどの位置か、消灯時にテクスチャの明るさをどれだけ残すか。
+        # 点灯時は、その上に最大の明るさで重ねて描く。
         "lamps": {
             "brake": ("man10/common/red", lambda x, y, z: True, 0.55),
             "head": ("man10/common/gray10", lambda x, y, z: y <= 6, 1.0),
         },
-        # What there is a choice of, in the order the item takes its strings in.
+        # 選べるパーツを、アイテムが strings を受け取る順に並べたもの。
         "options": ["pattern", "wheels", "wing", "window", "neon", "beacon", "sticker"],
     },
     "cybertruck": {
@@ -99,15 +99,15 @@ WINGS = ["sport", "gt"]
 STICKERS = ["number", "star"]
 BEACONS = {"red": 0xFF2A2A, "blue": 0x2A6BFF, "amber": 0xFFB000}
 
-# The flag the plugin sets on a body whose wheels it shows apart from it: the one after those of the lamps and the nitro.
+# タイヤを車体とは別に表示するとき、プラグインが車体に立てるフラグ。ランプとニトロのフラグの次の番号。
 WHEELS_APART = 3
 
-# The colour of the light a burning nitro throws on the ground, and how far from the middle of the tail its nozzles are.
+# ニトロの噴射中に地面に落ちる光の色と、噴射口が後端の中心からどれだけ離れているか。
 NITRO_GLOW = 0x4FA8FF
 NOZZLE_OFFSET = 4.3
 
 
-# --- geometry ---------------------------------------------------------------------------------
+# --- 幾何計算 ---------------------------------------------------------------------------------
 
 def rotated(point, rotation):
     if not rotation or not rotation.get("angle"):
@@ -152,7 +152,7 @@ def moved(element, by):
 
 
 def texture_of(model, element):
-    """The texture most faces of the element show, by its path."""
+    """要素の面のうち、いちばん多くの面が使っているテクスチャをパスで返す。"""
     count = {}
     for face in element["faces"].values():
         count[face["texture"]] = count.get(face["texture"], 0) + 1
@@ -161,7 +161,7 @@ def texture_of(model, element):
 
 
 def is_wheel(model, element, spec, body):
-    """Whether the element is part of a wheel of the source model: near an axle, out at a side, and not of the [body] texture."""
+    """要素が元のモデルのタイヤの一部かどうか。車軸の近くにあり、横の端に出ていて、[body] のテクスチャでないものがタイヤ。"""
     lo = min(element["from"][0], element["to"][0])
     hi = max(element["from"][0], element["to"][0])
     if not (hi < 1.5 or lo > 14.5) or texture_of(model, element) == body:
@@ -185,18 +185,18 @@ def all_faces(texture, tint=None):
     return {name: dict(face) for name in ("north", "east", "south", "west", "up", "down")}
 
 
-# --- parts ------------------------------------------------------------------------------------
+# --- パーツ -----------------------------------------------------------------------------------
 
 def glass_part(elements):
-    """The windows, every face of them the glass texture."""
+    """窓。すべての面を窓のテクスチャにする。"""
     return [dict(e, faces={name: {"uv": [0, 0, 16, 16], "texture": "#glass"} for name in e["faces"]}) for e in elements]
 
 
 def body_part(model, elements, paint):
     """
-    The elements with their painted faces turned white and tinted, each with the number its entry of [paint]
-    has in that list. Also answers the textures the part needs, which elements were painted under which
-    entry, and the textures that were left as they were.
+    要素の塗装する面を白くして色付けしたものを返す。tintindex には、その面に当たる [paint] の項目の
+    リスト内での番号を使う。あわせて、このパーツが使うテクスチャ、どの要素をどの項目で塗装したか、
+    そのまま残したテクスチャも返す。
     """
     textures = {"paint": f"{NAMESPACE}:item/vehicle/paint", "particle": f"{NAMESPACE}:item/vehicle/paint"}
     keys = {}
@@ -225,8 +225,8 @@ def body_part(model, elements, paint):
 
 def reach(elements, axis, sign, at):
     """
-    How far the car reaches along [axis], towards its high end when [sign] is positive, where the other two
-    coordinates are those of [at]. None when nothing of it is there.
+    ほかの 2 軸の座標を [at] に合わせた所で、車が [axis] 方向にどこまで達しているかを返す。
+    [sign] が正なら大きい側の端を見る。そこに車の何もなければ None。
     """
     best = None
     for element in elements:
@@ -240,25 +240,25 @@ def reach(elements, axis, sign, at):
 
 NORMALS = {"north": (0, 0, -1), "south": (0, 0, 1), "west": (-1, 0, 0), "east": (1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
 
-# How far past a face something has to reach to count as covering it. Less is two faces all but level.
+# 面を覆っているとみなすには、その面からどれだけ先まで出ている必要があるか。これより少ない差なら、2 つの面はほぼ同じ位置に並んでいるとみなす。
 COVER = 0.3
 
 
 def unrotated(vector, rotation):
-    """[vector], a direction, in the frame the element was modelled in."""
+    """方向を表す [vector] を、要素を回転させる前の座標系に直して返す。"""
     if not rotation or not rotation.get("angle"):
         return list(vector)
     return rotated(vector, {"angle": -rotation["angle"], "axis": rotation["axis"], "origin": [0, 0, 0]})
 
 
 def covers(element, point, direction):
-    """Whether [element] lies over [point] for someone looking at it against [direction]."""
+    """[direction] の側から [point] を見たとき、[element] がその手前にかぶさっているかどうか。"""
     rotation = element.get("rotation")
     if rotation and rotation.get("angle"):
         back = {"angle": -rotation["angle"], "axis": rotation["axis"], "origin": rotation["origin"]}
         point = rotated(point, back)
         direction = unrotated(direction, rotation)
-    # The ray from the point leaves the box later than it enters it, and leaves it well past the point.
+    # 点から伸ばした光線が箱に入ってから出ていき、しかも出ていく位置が点から十分先であること。
     enter, leave = 0.0, 1e9
     for axis in range(3):
         lo, hi = element["from"][axis], element["to"][axis]
@@ -274,7 +274,7 @@ def covers(element, point, direction):
 
 
 def exposed(element, name, others):
-    """Whether the face [name] of [element] shows from outside the car: somewhere on it, nothing lies further out."""
+    """[element] の面 [name] が車の外から見えるかどうか。面上のどこか 1 か所でも、それより外側に何もなければ見える。"""
     normal = NORMALS[name]
     lo, hi = element["from"], element["to"]
     direction = rotated(list(normal), dict(element["rotation"], origin=[0, 0, 0])) if element.get("rotation") else list(normal)
@@ -303,8 +303,8 @@ def exposed(element, name, others):
 
 def pattern_part(painted, solid):
     """
-    The painted elements a little larger, each face showing its place in the pattern texture.
-    Faces that [solid], everything of the car one cannot see through, hides are left out: a pattern is on the outside.
+    塗装した要素を少し大きくしたもの。各面には、模様のテクスチャの中でその面に当たる場所を貼る。
+    [solid]（車のうち透けない部分すべて）に隠れる面は省く。模様は外側にだけあるものなので。
     """
     others = [(e, bounds([e])) for e in solid]
     lo, hi = bounds(painted)
@@ -312,19 +312,19 @@ def pattern_part(painted, solid):
 
     def along(at):
         return (
-            (at[0] - lo[0]) / span[0],  # across the car, from its left
-            (at[1] - lo[1]) / span[1],  # up
-            (at[2] - lo[2]) / span[2],  # along the car, from its front
+            (at[0] - lo[0]) / span[0],  # 車の幅方向。左端から
+            (at[1] - lo[1]) / span[1],  # 上方向
+            (at[2] - lo[2]) / span[2],  # 車の長さ方向。前端から
         )
 
     def uv(region, u, v, half_u, half_v, flip):
-        """A rectangle of [region] around (u, v), each from 0 to 1, in texture units."""
+        """[region] の中で (u, v) を中心とする長方形を、テクスチャの単位で返す。u, v はどちらも 0〜1。"""
         left, top, width, height = region
         u0 = min(max(u - half_u, 0.0), 1.0)
         u1 = min(max(u + half_u, 0.0), 1.0)
         v0 = min(max(v - half_v, 0.0), 1.0)
         v1 = min(max(v + half_v, 0.0), 1.0)
-        # Kept off the edges of the region, where a neighbouring view would bleed in.
+        # 領域の端には寄せない。端では隣の図がにじんで入り込むため。
         scale = 16.0 / PATTERN_SIZE
         a = (left + 0.05 + u0 * (width - 0.1)) * scale
         b = (left + 0.05 + u1 * (width - 0.1)) * scale
@@ -340,7 +340,7 @@ def pattern_part(painted, solid):
         for name in element["faces"]:
             if name == "down" or not exposed(element, name, others):
                 continue
-            # Where the middle of the face really is, turned with the element.
+            # 要素の回転も反映した、面の中心の実際の位置。
             offset = NORMALS[name]
             at = rotated([centre[i] + offset[i] * size[i] / 2 for i in range(3)], element.get("rotation"))
             across, up, length = along(at)
@@ -367,8 +367,8 @@ def pattern_part(painted, solid):
 
 def wheel(x0, x1, cy, cz, radius, plates):
     """
-    One wheel on an axle along x, from [x0] to [x1]: a sixteen-sided tyre, and a plate that shows the rim
-    texture on each of the sides named in [plates], which are west and east.
+    x 方向の車軸に付いた、[x0] から [x1] までのタイヤ 1 本。16 角形のタイヤのゴム部分と、
+    [plates] で指定した側（west・east）ごとに、リムのテクスチャを貼る板を付ける。
     """
     long = radius * math.cos(math.pi / 16)
     short = radius * math.sin(math.pi / 16)
@@ -390,7 +390,7 @@ def wheel(x0, x1, cy, cz, radius, plates):
 
 
 def wheel_part(spec, shift):
-    """The four wheels where they are on the car, each with its rim on its outer side."""
+    """車に付いた位置にある 4 本のタイヤ。どれも外側にリムがある。"""
     out = []
     for z, y in spec["centres"]:
         for side, outer in enumerate(spec["outer"]):
@@ -402,20 +402,20 @@ def wheel_part(spec, shift):
 
 def lone_wheel(spec):
     """
-    One wheel by itself, around the middle of the model, for the plugin to show apart from the body
-    and turn. It has its rim on both sides, so the one model does for either side of the car.
+    モデルの中心に置いた、タイヤ 1 本だけのモデル。プラグインが車体とは別に表示して回転させる。
+    リムを両側に付けてあるので、1 つのモデルで車の左右どちらにも使える。
     """
     half = spec["width"] / 2
     return wheel(8 - half, 8 + half, 8, 8, spec["radius"], ["west", "east"])
 
 
 def glowing(element):
-    """[element], drawn at full brightness whatever the light around it."""
+    """[element] を、周りの明るさにかかわらず最大の明るさで描くようにしたもの。"""
     return dict(element, light_emission=15)
 
 
 def lamp_part(elements):
-    """[elements], which are lamps, once more and a hair larger, to draw over them when they are lit."""
+    """ランプである [elements] を、ほんの少し大きくしてもう一度並べたもの。点灯時に元のランプの上に重ねて描く。"""
     out = []
     for element in elements:
         lit = dict(element, faces={name: {"uv": [0, 0, 16, 16], "texture": "#lamp"} for name in element["faces"]})
@@ -426,7 +426,7 @@ def lamp_part(elements):
 
 
 def wing_part(elements, style):
-    """A rear wing over the tail: two posts, a blade and its end plates. The GT one stands taller and wider."""
+    """後端の上に付けるリアウイング。2 本の支柱、翼、その両端の板からなる。GT のほうが高く、幅も広い。"""
     lo, hi = bounds(elements)
     tail = [e for e in elements if middle(e)[2] > hi[2] - 4]
     deck = bounds(tail)[1][1]
@@ -443,13 +443,13 @@ def wing_part(elements, style):
         box([8 + half, top - 0.9, z0 - 0.2], [8 + half + 0.4, top + plate, z1 + 0.2], paint),
     ]
     if style == "gt":
-        # A lip along the trailing edge of the blade.
+        # 翼の後ろの縁に沿って付けるリップ。
         out.append(box([8 - half, top + 0.45, z1 - 0.5], [8 + half, top + 1.1, z1], paint))
     return out
 
 
 def guard_part(elements):
-    """A guard of bars before the grille: two posts either side of the number plate, and a rail under and over it."""
+    """グリルの前に付ける、棒を組んだグリルガード。ナンバープレートの左右に支柱を 1 本ずつ、上下に横棒を 1 本ずつ付ける。"""
     lo, hi = bounds(elements)
     front = lo[2]
     (plate, _), _ = plate_places(elements)
@@ -465,10 +465,10 @@ def guard_part(elements):
 
 
 def neon_part(elements, axles):
-    """Light under the car: a bar under either sill, and a sheet of glow on the ground that reaches out past the body."""
+    """車の下の光。左右のサイドシルの下に 1 本ずつ光る棒を付け、地面には車体からはみ出す光の板を敷く。"""
     lo, hi = bounds(elements)
     bar = all_faces("#paint", 0)
-    # A model has no room beyond -16 and 32, which a long car all but fills.
+    # モデルは -16〜32 の範囲にしか置けず、長い車はその範囲をほぼ使い切っている。
     sheet = box(
         [max(lo[0] - 4, -16), 0.1, max(lo[2] - 4, -16)],
         [min(hi[0] + 4, 32), 0.12, min(hi[2] + 4, 32)],
@@ -483,7 +483,7 @@ def neon_part(elements, axles):
 
 
 def beacon_part(elements, windows):
-    """A lamp on the roof, over the middle of the cabin, that takes an animated texture."""
+    """屋根の上、車室の中央に付ける回転灯。アニメーションのテクスチャを使う。"""
     glass_lo, glass_hi = bounds(windows)
     z = (glass_lo[2] + glass_hi[2]) / 2
     roof = reach(elements + windows, 1, 1, [8, 0, z])
@@ -494,7 +494,7 @@ def beacon_part(elements, windows):
 
 
 def sticker_part(elements, axles):
-    """A sticker on either side of the car, below the windows and ahead of where a door has its handle."""
+    """車の左右に貼るステッカー。窓より下で、ドアの取っ手より前の位置に貼る。"""
     lo, hi = bounds(elements)
     y = lo[1] + (hi[1] - lo[1]) * 0.4
     z = min(axles) + (max(axles) - min(axles)) * 0.3
@@ -507,22 +507,22 @@ def sticker_part(elements, axles):
     return out
 
 
-# How wide and how tall a number plate is, and each of the four digits on it, in model units.
+# ナンバープレートと、その上の 4 桁の数字それぞれの幅と高さ。モデルの単位。
 PLATE = (5.4, 1.7)
 DIGIT = (1.15, 1.3)
 DIGIT_PITCH = 1.2
 
 
 def plate_places(elements):
-    """Where the number plates go, front and then rear: for each the height of its middle and how far out the car is there."""
+    """ナンバープレートを付ける位置を、前、後ろの順に返す。それぞれ、プレートの中心の高さと、そこで車がどこまで出ているか。"""
     lo, hi = bounds(elements)
     places = []
     for sign, end in ((-1, lo[2]), (1, hi[2])):
-        # The plate hangs on the lowest thing in the middle of that end of the car, which is its bumper.
+        # プレートは、車のその端の中央でいちばん低いもの、つまりバンパーに付ける。
         ends = [bounds([e]) for e in elements]
         ends = [(low, high) for low, high in ends if low[0] <= 8 <= high[0] and abs((high[2] if sign > 0 else low[2]) - end) < 2.5]
         y = min(low[1] for low, _ in ends) + PLATE[1] / 2 + 0.5
-        # It stands clear of everything behind it, wherever under it the car comes out furthest.
+        # プレートの裏で車がいちばん外へ出ている所に合わせて、裏にあるものすべてより外側に置く。
         under = [[8 + dx * PLATE[0] / 2, y + dy * PLATE[1] / 2, 0] for dx in (-1, -0.5, 0, 0.5, 1) for dy in (-1, 0, 1)]
         out = [z for z in (reach(elements, 2, sign, at) for at in under) if z is not None]
         places.append((y, min(out) if sign < 0 else max(out)))
@@ -530,10 +530,10 @@ def plate_places(elements):
 
 
 def plate_part(elements):
-    """The number plates themselves, front and rear, without the number."""
+    """前後のナンバープレートの板そのもの。数字は含まない。"""
     (front_y, front), (rear_y, rear) = plate_places(elements)
     w, h = PLATE[0] / 2, PLATE[1] / 2
-    # The plate is the top of its texture, which is square as textures had better be.
+    # テクスチャは正方形にしておくのが無難なので正方形にしてあり、プレートはその上の部分だけを使う。
     skin = {"uv": [0, 0, 16, 16 * PLATE[1] / PLATE[0]], "texture": "#plate"}
     return [
         box([8 - w, front_y - h, front - 0.1], [8 + w, front_y + h, front], {"north": skin}),
@@ -542,10 +542,10 @@ def plate_part(elements):
 
 
 def digit_part(elements, position):
-    """The place of one digit on both plates. [position] counts from the left as the plate is read."""
+    """前後両方のプレート上の、数字 1 桁分の場所。[position] は、プレートを読む向きで左から数える。"""
     (front_y, front), (rear_y, rear) = plate_places(elements)
     w, h = DIGIT[0] / 2, DIGIT[1] / 2
-    # Seen from the front the car's left is on the right, so the first digit is at the high end of x there.
+    # 前から見ると車の左側は右に見えるので、前のプレートでは 1 桁目が x の大きい側に来る。
     out = (1.5 - position) * DIGIT_PITCH
     skin = {"uv": [0, 0, 16, 16], "texture": "#digit"}
     return [
@@ -555,7 +555,7 @@ def digit_part(elements, position):
 
 
 def nitro_part(elements):
-    """The nitro burning: a jet of flame out of the tail on either side of the plate, and its light on the ground."""
+    """ニトロの噴射。後端のプレートの左右から噴き出す炎と、それが地面に落とす光。"""
     lo, hi = bounds(elements)
     _, (y, _) = plate_places(elements)
     flame = all_faces("#flame")
@@ -564,11 +564,11 @@ def nitro_part(elements):
         rear = reach(elements, 2, 1, [x, y, 0])
         if rear is None:
             rear = hi[2]
-        # A model has no room beyond 32, and a long car ends just short of it: the jet is as long as that leaves it.
+        # モデルは 32 より先には置けず、長い車はそのすぐ手前で終わる。炎はその残りに収まる長さにする。
         tip = min(rear + 2.4, 32)
         out.append(box([x - 0.5, y - 0.5, rear - 0.1], [x + 0.5, y + 0.5, tip], flame))
         out.append(box([x - 0.8, y - 0.8, rear - 0.1], [x + 0.8, y + 0.8, (rear + tip) / 2], flame))
-    # Over the light of the neon, which is a sheet like this one.
+    # ネオンの光の上に重ねる。ネオンの光もこれと同じ板。
     out.append(box(
         [1, 0.14, hi[2] - 7],
         [15, 0.16, min(hi[2] + 5, 32)],
@@ -577,14 +577,14 @@ def nitro_part(elements):
     return [glowing(e) for e in out]
 
 
-# --- textures ---------------------------------------------------------------------------------
+# --- テクスチャ -------------------------------------------------------------------------------
 
 def solid(path, colour, size=16):
     png.write(path, size, size, [[colour] * size for _ in range(size)])
 
 
 def pattern_texture(path, shade):
-    """[shade] answers 0 to 255 for a view and a place in it, each coordinate from 0 to 1; 0 is clear."""
+    """[shade] は、図の向きとその中の位置（各座標は 0〜1）を受け取り、0〜255 を返す。0 は透明。"""
     rows = [[(255, 255, 255, 0)] * PATTERN_SIZE for _ in range(PATTERN_SIZE)]
     for view, (left, top, width, height) in (("top", TOP), ("side", SIDE), ("front", FRONT), ("rear", REAR)):
         for py in range(height):
@@ -596,25 +596,25 @@ def pattern_texture(path, shade):
 
 
 def stripe(view, u, v):
-    """Two racing stripes over the car from nose to tail."""
+    """車の先端から後端まで通る 2 本のレーシングストライプ。"""
     if view == "side":
         return 0
     return 255 if 0.045 <= abs(u - 0.5) <= 0.13 else 0
 
 
 def flame(view, u, v):
-    """Tongues of flame that lick back from the nose, over the bonnet and along the sides, brightest at their roots."""
+    """車の先端から、ボンネットの上と側面に沿って、なめるように後ろへ伸びる炎の筋。根元がいちばん明るい。"""
     if view == "rear":
         return 0
     if view == "front":
-        # The nose itself burns up to where the bonnet begins.
+        # 先端そのものは、ボンネットが始まる所まで炎で塗る。
         return 255 if v > 0.35 else 0
-    # How far along the car from its nose, and where across what the flames run over.
+    # 車の先端から長さ方向にどれだけ進んだ所か、炎が走る面の幅方向のどこか。
     along, across = (v, u) if view == "top" else (u, v)
     if view == "side" and not 0.3 <= across <= 0.95:
         return 0
     tongues = 4 if view == "top" else 3
-    # Zero between two tongues and one down the middle of each.
+    # 炎の筋と筋の間で 0、各筋の真ん中で 1。
     wave = abs(math.sin(across * math.pi * tongues)) ** 2.5
     reach = 0.04 + (0.2 if view == "top" else 0.34) * wave
     if along > reach:
@@ -623,7 +623,7 @@ def flame(view, u, v):
 
 
 def checker(view, u, v):
-    """A chequered band low along the sides, and a chequered tail."""
+    """側面の低い位置を通る市松模様の帯と、市松模様の後端。"""
     if view == "front":
         return 0
     if view == "side":
@@ -637,7 +637,7 @@ def checker(view, u, v):
     return 255
 
 
-# The digits, five pixels wide and seven tall, a row to a string.
+# 数字の字形。幅 5 ピクセル、高さ 7 ピクセルで、1 行を 1 つの文字列で表す。
 DIGITS = {
     "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
     "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
@@ -653,7 +653,7 @@ DIGITS = {
 
 
 def plate_texture(path):
-    """A white plate with a dark rim, in the top of a square texture: as many rows of it as the plate is tall."""
+    """縁の暗い白いプレートを、正方形のテクスチャの上の部分に描く。使う行数はプレートの高さに合わせる。"""
     size = 32
     tall = round(size * PLATE[1] / PLATE[0])
     rows = [[(0, 0, 0, 0)] * size for _ in range(size)]
@@ -665,7 +665,7 @@ def plate_texture(path):
 
 
 def digit_texture(path, digit):
-    """One digit, dark on nothing, a pixel of margin around it."""
+    """数字 1 つ。透明の上に暗い色で描き、周りに 1 ピクセルの余白を取る。"""
     rows = [[(0, 0, 0, 0)] * 8 for _ in range(8)]
     for row, line in enumerate(DIGITS[digit]):
         for column, bit in enumerate(line):
@@ -675,7 +675,7 @@ def digit_texture(path, digit):
 
 
 def glow_texture(path):
-    """Light on the ground under a car: full under the body, fading out to nothing at the edge of the sheet."""
+    """車の下の地面に落ちる光。車体の下ではいちばん濃く、板の縁に向かって消えていく。"""
     size = 32
     rows = []
     for py in range(size):
@@ -689,14 +689,14 @@ def glow_texture(path):
 
 
 def beacon_texture(path):
-    """A lamp that is lit and then all but out, a frame for each, with the metadata that makes it an animation."""
+    """点灯した状態とほぼ消えた状態を 1 フレームずつ並べたランプ。アニメーションにするためのメタデータも書き出す。"""
     rows = [[(255, 255, 255, 255)] * 16 for _ in range(16)] + [[(70, 70, 70, 255)] * 16 for _ in range(16)]
     png.write(path, 16, 32, rows)
     write_json(path + ".mcmeta", {"animation": {"frametime": 6}})
 
 
 def flame_texture(path):
-    """A flame that flickers between shades of blue, a frame for each."""
+    """何段階かの青の間でちらつく炎。色ごとに 1 フレーム。"""
     shades = [(150, 215, 255), (80, 165, 255), (200, 238, 255), (60, 140, 255)]
     rows = [[shade + (255,)] * 16 for shade in shades for _ in range(16)]
     png.write(path, 16, 16 * len(shades), rows)
@@ -704,7 +704,7 @@ def flame_texture(path):
 
 
 def sticker_texture(path, style):
-    """A sticker in colours of its own: a race number in a roundel, or a star."""
+    """テクスチャ自体の色を持つステッカー。円の中のレースナンバーか、星。"""
     size = 32
     half = size / 2
     clear, white, black, yellow = (0, 0, 0, 0), (245, 245, 245, 255), (20, 20, 20, 255), (250, 205, 30, 255)
@@ -717,7 +717,7 @@ def sticker_texture(path, style):
                 if r <= 15:
                     rows[py][px] = black if r > 13 else white
             else:
-                # A point of the star every fifth of a turn, and a notch half-way between two.
+                # 1/5 回転ごとに星の先端があり、隣り合う先端の中間がくぼむ。
                 turn = (math.atan2(x, -y) / math.tau * 5) % 1.0
                 edge = 15 / (1 + 1.6 * min(turn, 1 - turn) * 2)
                 if r <= edge:
@@ -734,7 +734,7 @@ def sticker_texture(path, style):
 
 
 def rim_texture(path, style):
-    """A wheel seen from its side: light metal to be tinted, dark where one sees through, clear outside."""
+    """横から見たタイヤの絵。色付けする金属は明るく、向こうが透けて見える所は暗く、外側は透明にする。"""
     rows = []
     half = RIM_SIZE / 2
     for py in range(RIM_SIZE):
@@ -753,7 +753,7 @@ def rim_texture(path, style):
             else:
                 spokes, width = (10, 0.11) if style == "standard" else (5, 0.3)
                 turn = (angle / math.tau * spokes) % 1.0
-                # A spoke is as wide at the rim as at the hub, so it takes less of the turn further out.
+                # スポークはリム側でも中心側でも同じ幅なので、外へ行くほど 1 周に占める割合が小さくなる。
                 on_spoke = min(turn, 1 - turn) < width / max(r, 0.2) / 2
                 if r > 0.86:
                     value = light if r < 0.95 else mid
@@ -766,7 +766,7 @@ def rim_texture(path, style):
     png.write(path, RIM_SIZE, RIM_SIZE, rows)
 
 
-# --- writing ----------------------------------------------------------------------------------
+# --- 書き出し ---------------------------------------------------------------------------------
 
 def tidy(value):
     if isinstance(value, float):
@@ -779,7 +779,7 @@ def tidy(value):
 
 
 def write_model(path, model):
-    """Like json.dump with an indent, but with each element on a line of its own."""
+    """インデント付きの json.dump と同じだが、要素は 1 つずつ 1 行に書く。"""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     model = tidy(model)
     elements = model.pop("elements", None)
@@ -803,7 +803,7 @@ def tint(slot, default):
 
 
 def chosen(index, cases, fallback):
-    """One of [cases], by the string at [index] of custom_model_data.strings."""
+    """custom_model_data.strings の [index] 番目の文字列で、[cases] のどれかを選ぶ。"""
     return {
         "type": "minecraft:select",
         "property": "minecraft:custom_model_data",
@@ -814,7 +814,7 @@ def chosen(index, cases, fallback):
 
 
 def numbered(index, models):
-    """One of [models], by the number at [index] of custom_model_data.floats: the first for 1, the next for 2, and none for 0."""
+    """custom_model_data.floats の [index] 番目の数で、[models] のどれかを選ぶ。1 なら最初、2 なら次、0 なら何も表示しない。"""
     return {
         "type": "minecraft:range_dispatch",
         "property": "minecraft:custom_model_data",
@@ -825,7 +825,7 @@ def numbered(index, models):
 
 
 def flagged(index, model):
-    """[model] while the flag at [index] of custom_model_data.flags is set, and nothing while it is not."""
+    """custom_model_data.flags の [index] 番目が立っている間だけ [model] を表示し、立っていなければ何も表示しない。"""
     return {
         "type": "minecraft:condition",
         "property": "minecraft:custom_model_data",
@@ -836,7 +836,7 @@ def flagged(index, model):
 
 
 def unflagged(index, model):
-    """[model] unless the flag at [index] of custom_model_data.flags is set."""
+    """custom_model_data.flags の [index] 番目が立っていなければ [model] を表示する。"""
     return {
         "type": "minecraft:condition",
         "property": "minecraft:custom_model_data",
@@ -852,7 +852,7 @@ def constant(colour):
 
 def convert(name, spec, source_root, pack):
     model = json.load(open(os.path.join(source_root, "models/man10/vehicle", spec["source"] + ".json")))
-    # The wings over the wheels are as near the axles as the wheels themselves, and of the first paint.
+    # タイヤの上のフェンダーは、タイヤと同じくらい車軸に近く、1 つ目の塗装のテクスチャでできている。
     wheels = [e for e in model["elements"] if is_wheel(model, e, spec["wheels"], spec["paint"][0][1])]
     rest = [e for e in model["elements"] if not any(e is w for w in wheels)]
 
@@ -868,16 +868,16 @@ def convert(name, spec, source_root, pack):
     texture = f"{NAMESPACE}:item/vehicle"
 
     def colour(slot):
-        """The tint that reads the colour slot called [slot] off the item."""
+        """[slot] という名前の色の枠の色を、アイテムから読む tint を返す。"""
         return tint(list(spec["colours"]).index(slot), spec["colours"][slot])
 
     def part(file, textures, elements):
-        """Writes a part of the car, and answers what an item model calls it."""
+        """車のパーツを 1 つ書き出し、アイテムモデルから参照するときの名前を返す。"""
         write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/base", "textures": textures, "elements": elements})
         return f"{ref}/{file}"
 
     def variant(of, file, textures):
-        """Writes a part that is another with other textures."""
+        """別のパーツのテクスチャだけを差し替えたパーツを書き出す。"""
         write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/{of}", "textures": textures})
         return f"{ref}/{file}"
 
@@ -885,14 +885,14 @@ def convert(name, spec, source_root, pack):
         return {"type": "minecraft:model", "model": model_name, "tints": list(tints)} if tints else {"type": "minecraft:model", "model": model_name}
 
     def choice(option, cases, fallback={"type": "minecraft:empty"}):
-        """One of [cases], by what the item says of [option]. An option the car does not have is left out."""
+        """アイテムが [option] に指定した値で、[cases] のどれかを選ぶ。その車に [option] がなければ省く。"""
         if option not in spec["options"]:
             return []
         return [chosen(spec["options"].index(option), cases, fallback)]
 
     lo, hi = bounds(rest)
     size = [hi[i] - lo[i] for i in range(3)]
-    # As large as a slot of a screen has room for, seen from a corner.
+    # 斜めから見た姿が、画面のスロットに収まる最大の大きさにする。
     icon = 19.0 / (0.72 * (size[0] + size[2]))
     write_model(
         os.path.join(models, "base.json"),
@@ -927,14 +927,14 @@ def convert(name, spec, source_root, pack):
     ])
 
     def rimmed(shape):
-        """The model called [shape], wheels or wheel, with the rims the item says, in the rim colour."""
+        """[shape]（wheels か wheel）のモデルに、アイテムが指定したリムをリムの色で付けたもの。"""
         rims = [(r, shown(variant(shape, f"{shape}_{r}", {"rim": f"{texture}/rim/{r}"}), colour("rim"))) for r in RIMS]
         return (choice("wheels", rims[1:], rims[0][1]) or [rims[0][1]])[0]
 
     part("wheels", {"tire": f"{texture}/tire", "rim": f"{texture}/rim/{RIMS[0]}"}, wheel_part(spec["wheels"], shift))
-    # Left out when the plugin shows the wheels apart from the body, which it says with the flag after those below.
+    # プラグインがタイヤを車体とは別に表示するときは外す。プラグインはそれを、下で使うフラグの次のフラグで伝える。
     parts.append(unflagged(WHEELS_APART, rimmed("wheels")))
-    # A wheel by itself, which is given the same colours and choices as the whole car.
+    # タイヤ 1 本だけのモデル。車全体と同じ色と選択肢を受け取る。
     part("wheel", {"tire": f"{texture}/tire", "rim": f"{texture}/rim/{RIMS[0]}"}, lone_wheel(spec["wheels"]))
     write_json(os.path.join(pack, "assets", NAMESPACE, "items", name + "_wheel.json"), {"model": rimmed("wheel")})
 
@@ -954,18 +954,18 @@ def convert(name, spec, source_root, pack):
         (s, shown(variant("sticker", f"sticker_{s}", {"sticker": f"{texture}/sticker/{s}"}))) for s in STICKERS
     ])
 
-    # The plugin sets a flag for each lamp that is lit: the brake lamps first, the headlights second.
+    # プラグインは点灯しているランプごとにフラグを立てる。1 つ目がブレーキランプ、2 つ目がヘッドライト。
     for flag, lamp in enumerate(("brake", "head")):
         source, where, _ = spec["lamps"][lamp]
         lamps = [e for e in model["elements"] if texture_of(model, e) == source and where(*middle(e))]
         lamps = [e for e in rest if any(moved(l, shift) == e for l in lamps)]
         parts.append(flagged(flag, shown(part(f"lamp_{lamp}", {"lamp": f"{texture}/lamp_{lamp}"}, lamp_part(lamps)))))
 
-    # The flag after those of the lamps is set while the nitro burns.
+    # ランプのフラグの次のフラグは、ニトロを噴射している間だけ立つ。
     burning = part("nitro", {"flame": f"{texture}/flame", "glow": f"{texture}/glow"}, nitro_part(rest))
     parts.append(flagged(2, shown(burning, constant(NITRO_GLOW))))
 
-    # The plugin gives the number of the car digit by digit, each one more than it is, so that nothing stands for no plate.
+    # プラグインは車のナンバーを 1 桁ずつ、それぞれ 1 を足して渡す。値がない（0 の）ときにナンバーなしを表せるようにするため。
     parts.append(numbered(0, [shown(part("plate", {"plate": f"{texture}/plate"}, plate_part(rest)))]))
     for position in range(4):
         part(f"digit_{position}", {"digit": f"{texture}/digit/0"}, digit_part(rest, position))
@@ -973,7 +973,7 @@ def convert(name, spec, source_root, pack):
             shown(variant(f"digit_{position}", f"digit_{position}_{d}", {"digit": f"{texture}/digit/{d}"})) for d in range(10)
         ]))
 
-    # Last, for what is seen through the glass to be drawn before it.
+    # 窓の向こうに見えるものが先に描かれるよう、最後に置く。
     part("glass", {"glass": f"{texture}/glass/{WINDOWS[0]}"}, glass_part(windows))
     panes = [(w, shown(variant("glass", f"glass_{w}", {"glass": f"{texture}/glass/{w}"}))) for w in WINDOWS]
     parts += choice("window", panes[1:], panes[0][1]) or [panes[0][1]]

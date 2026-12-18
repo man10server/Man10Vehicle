@@ -21,11 +21,12 @@ import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.vehicle.VehicleManager
 
+/** プラグインの入口。設定を読み、各クラスを組み立てて、イベントとコマンドを登録する。 */
 class Man10Vehicle : JavaPlugin() {
 
     private val database = Database(logger)
 
-    // Created on enable because it starts a task, which a plugin cannot do before then.
+    // 有効化のときに作る。作るとタスクを開始するが、プラグインは有効になる前にタスクを開始できない。
     private var vehicles: VehicleManager? = null
     private var trunks: Trunks? = null
 
@@ -34,7 +35,7 @@ class Man10Vehicle : JavaPlugin() {
         val initial = try {
             Settings.parse(config)
         } catch (e: IllegalArgumentException) {
-            logger.severe("Invalid config.yml: ${e.message}")
+            logger.severe("config.yml に誤りがあるため、プラグインを無効にします: ${e.message}")
             server.pluginManager.disablePlugin(this)
             return
         }
@@ -55,7 +56,7 @@ class Man10Vehicle : JavaPlugin() {
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance)
         val trunks = Trunks(this, repository, background, keys, vehicles).also { trunks = it }
-        for (listener in listOf(vehicles, garage, menus, trunks, MenuClicks())) {
+        for (listener in listOf(garage, menus, trunks, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }
 
@@ -66,7 +67,7 @@ class Man10Vehicle : JavaPlugin() {
     }
 
     override fun onDisable() {
-        // While the database is still there to save them to.
+        // トランクの中身は、データベースを閉じる前に保存する。
         trunks?.close()
         vehicles?.removeAll()
         database.close()

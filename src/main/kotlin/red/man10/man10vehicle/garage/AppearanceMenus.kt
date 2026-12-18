@@ -22,9 +22,8 @@ import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.VehicleRecord
 
 /**
- * The custom shop of a vehicle, for whoever holds its key. Its first page shows the vehicle as it looks,
- * what of it can be painted and what can be changed for something else. Clicking one of those turns
- * the page to the colours or the parts there are to pick from, each at its price.
+ * 鍵を持っている人が使う、車のカスタム画面。最初のページには、車の今の見た目と、塗装できる色の枠、
+ * 付け替えられるパーツを並べる。そのどれかをクリックすると、選べる色やパーツを費用つきで並べたページに切り替わる。
  */
 class AppearanceMenus(
     private val plugin: Plugin,
@@ -37,7 +36,7 @@ class AppearanceMenus(
 
     private val settings: Settings get() = store.current
 
-    /** Opens the custom shop of the vehicle [key] opens for [player]. [back] is where its first page leads back to. */
+    /** [key] の車のカスタム画面を [player] に開く。[back] は、最初のページから戻るときの行き先。 */
     fun open(player: Player, key: KeyData, back: () -> Unit) {
         lookup.lookUp(player, key) { record ->
             val model = record?.let { lookup.modelOf(player, it) } ?: return@lookUp
@@ -47,10 +46,10 @@ class AppearanceMenus(
         }
     }
 
-    /** One player's time in the custom shop: the pages they turn on the one screen they were opened. */
+    /** 1 人のプレイヤーがカスタム画面を開いている間のこと。開いた画面は 1 つのまま、その中でページを切り替える。 */
     private inner class Visit(val menu: Menu, val player: Player, val back: () -> Unit) {
 
-        /** The first page: the vehicle, a button for each thing that can be painted, and one for each option. */
+        /** 最初のページ。車と、色の枠ごとのボタン、パーツごとのボタンを並べる。 */
         fun overview(record: VehicleRecord, model: VehicleModel) {
             menu.clear()
             menu.button(BACK_SLOT, item(Material.ARROW, Component.text("ガレージに戻る", NamedTextColor.WHITE))) { back() }
@@ -73,7 +72,7 @@ class AppearanceMenus(
                     turn { fresh, now -> colors(fresh, now, index) }
                 }
             }
-            // More options than a row has room for go on two rows, as evenly as they divide.
+            // パーツが 1 行に収まらないときは、2 行にできるだけ均等に分けて並べる。
             val options = model.options.indices.toList()
             val perRow = if (options.size > PER_ROW) (options.size + 1) / 2 else options.size.coerceAtLeast(1)
             options.chunked(perRow).forEachIndexed { row, indices ->
@@ -92,7 +91,7 @@ class AppearanceMenus(
             }
         }
 
-        /** The page of colours to paint colour slot [slot] in. */
+        /** 色の枠 [slot] に塗る色を選ぶページ。 */
         private fun colors(record: VehicleRecord, model: VehicleModel, slot: Int) {
             val part = model.colors.getOrNull(slot) ?: return overview(record, model)
             picker(record, model, "${part.name}の色を選ぶ")
@@ -108,20 +107,22 @@ class AppearanceMenus(
                         Component.text("クリックで塗装", NamedTextColor.GREEN),
                     )
                     menu.button(at, swatch(color.rgb, name, lore)) {
-                        buy({ done -> workshop.paint(player, menu.key, slot, color, done) }) { fresh, now -> colors(fresh, now, slot) }
+                        menu.buy(player, keys, { done -> workshop.paint(player, menu.key, slot, color, done) }) {
+                            turn { fresh, now -> colors(fresh, now, slot) }
+                        }
                     }
                 }
             }
         }
 
-        /** The page of what option [option] can be, each choice shown as the vehicle would look with it. */
+        /** パーツ [option] の選択肢を選ぶページ。各選択肢は、それを付けたときの車の見た目で表示する。 */
         private fun choices(record: VehicleRecord, model: VehicleModel, option: Int) {
             val part = model.options.getOrNull(option) ?: return overview(record, model)
             picker(record, model, "${part.name}を選ぶ")
             val current = model.choiceOf(record.appearance, option)
             part.choices.zip(GRID).forEach { (choice, at) ->
                 val name = Component.text(choice.name, NamedTextColor.WHITE, TextDecoration.BOLD)
-                // A horn does not show: its choices are told apart by their names alone.
+                // クラクションは見た目に表れないので、選択肢は名前だけで見分ける。
                 val look = if (choice.sound != null) ItemStack(part.icon) else model.item(record.appearance.withChoice(option, choice.id), record.number)
                 if (choice === current) {
                     menu.inventory.setItem(at, described(look, name, listOf(Component.text("装着中", NamedTextColor.GOLD))))
@@ -132,13 +133,15 @@ class AppearanceMenus(
                         Component.text("クリックで変更", NamedTextColor.GREEN),
                     )
                     menu.button(at, described(look, name, lore)) {
-                        buy({ done -> workshop.fit(player, menu.key, option, choice.id, done) }) { fresh, now -> choices(fresh, now, option) }
+                        menu.buy(player, keys, { done -> workshop.fit(player, menu.key, option, choice.id, done) }) {
+                            turn { fresh, now -> choices(fresh, now, option) }
+                        }
                     }
                 }
             }
         }
 
-        /** What the pages to pick from have in common: the way back to the first page, and the vehicle as it looks, under [heading]. */
+        /** 選ぶページに共通の部分。最初のページへ戻るボタンと、[heading] を見出しにした車の今の見た目を置く。 */
         private fun picker(record: VehicleRecord, model: VehicleModel, heading: String) {
             menu.clear()
             menu.button(BACK_SLOT, item(Material.ARROW, Component.text("戻る", NamedTextColor.WHITE))) { turn(::overview) }
@@ -148,21 +151,7 @@ class AppearanceMenus(
             )
         }
 
-        /** Runs [purchase] for a click on a button, then draws [page] with the vehicle as it has become. */
-        private fun buy(purchase: ((Boolean) -> Unit) -> Unit, page: (VehicleRecord, VehicleModel) -> Unit) {
-            // The key may have left the player's hands since the screen was opened.
-            if (!keys.holds(player, menu.key)) {
-                player.closeInventory()
-                return
-            }
-            Menu.click(player)
-            purchase { bought ->
-                if (bought) Menu.bought(player)
-                turn(page)
-            }
-        }
-
-        /** Loads the vehicle again and draws [page] with it, if [player] still has the screen open. */
+        /** [player] がまだ画面を開いていれば、車を読み込み直して [page] を描く。 */
         private fun turn(page: (VehicleRecord, VehicleModel) -> Unit) {
             lookup.lookUp(player, menu.key) { record ->
                 if (player.openInventory.topInventory.holder !== menu) return@lookUp
@@ -172,7 +161,7 @@ class AppearanceMenus(
         }
     }
 
-    /** What players call the colour of colour slot [slot] of [record], a vehicle of [model]. */
+    /** 車種 [model] の車 [record] で、色の枠 [slot] に塗られている色の、プレイヤー向けの名前。 */
     private fun colorName(model: VehicleModel, record: VehicleRecord, slot: Int): String =
         settings.paint.nameOf(model.colorOf(record.appearance, slot))
 
@@ -184,13 +173,13 @@ class AppearanceMenus(
         const val COLOR_ROW = 1
         const val OPTION_ROW = 2
 
-        // How many buttons a row takes, a column left free at either side.
+        // 1 行に置けるボタンの数。両端の 1 列ずつは空けておく。
         const val PER_ROW = Menu.COLUMNS - 2
 
-        // Where the things to pick from go: the four rows under the top one, a column left free at either side.
+        // 選択肢を置く場所。一番上の行の下の 4 行で、両端の 1 列ずつは空けておく。
         val GRID = (1 until ROWS).flatMap { row -> (1 until Menu.COLUMNS - 1).map { column -> slot(row, column) } }
 
-        /** The columns [count] buttons of a row stand in: around its middle, with a gap between them while there is room for one. */
+        /** 1 行に [count] 個のボタンを置くときの列。行の中央に寄せ、余裕があるうちはボタンの間を 1 列ずつ空ける。 */
         fun spread(count: Int): List<Int> {
             val middle = Menu.COLUMNS / 2
             val step = if (count <= 4) 2 else 1
@@ -198,12 +187,12 @@ class AppearanceMenus(
             return List(count) { first + it * step }
         }
 
-        /** A piece of leather dyed [rgb], to show the colour by. */
+        /** [rgb] に染めた革のアイテム。色見本として使う。 */
         fun swatch(rgb: Int, name: Component, lore: List<Component>, glint: Boolean = false): ItemStack {
             val item = ItemStack(Material.LEATHER_HORSE_ARMOR)
             item.editMeta(LeatherArmorMeta::class.java) { meta ->
                 meta.setColor(Color.fromRGB(rgb))
-                // Neither what it is dyed nor what armour it would be is anything to do with the paint.
+                // 染めた色の情報も、防具としての性能も、塗装とは関係ないので表示しない。
                 meta.addItemFlags(ItemFlag.HIDE_DYE, ItemFlag.HIDE_ATTRIBUTES)
             }
             return described(item, name, lore, glint)

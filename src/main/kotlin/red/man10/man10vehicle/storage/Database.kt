@@ -9,22 +9,22 @@ import java.util.logging.Level
 import java.util.logging.Logger
 
 /**
- * The connection pool. It may be absent: the plugin stays enabled without a database
- * and only refuses what needs one.
+ * データベースの接続プール。プールがないこともある。データベースがなくてもプラグインは有効なままで、
+ * データベースが必要な操作だけを断る。
  */
 class Database(private val logger: Logger) {
 
     @Volatile
     private var pool: HikariDataSource? = null
 
-    /** Opens the pool and creates the tables. Returns false, after logging why, when the database is unreachable. */
+    /** 接続プールを開き、テーブルを作る。データベースに接続できなければ、理由をログに出して false を返す。 */
     @Synchronized
     fun connect(target: MysqlSettings): Boolean {
         close()
         val opened = try {
             HikariDataSource(hikariConfig(target))
         } catch (e: Exception) {
-            logger.log(Level.SEVERE, "could not connect to ${target.jdbcUrl}", e)
+            logger.log(Level.SEVERE, "データベースに接続できませんでした: ${target.jdbcUrl}", e)
             return false
         }
         try {
@@ -32,12 +32,12 @@ class Database(private val logger: Logger) {
                 connection.createStatement().use { it.executeUpdate(CREATE_VEHICLE_TABLE) }
             }
         } catch (e: SQLException) {
-            logger.log(Level.SEVERE, "could not create the tables", e)
+            logger.log(Level.SEVERE, "テーブルを作成できませんでした", e)
             opened.close()
             return false
         }
         pool = opened
-        logger.info("connected to ${target.host}:${target.port}/${target.database}")
+        logger.info("データベースに接続しました: ${target.host}:${target.port}/${target.database}")
         return true
     }
 
@@ -47,9 +47,9 @@ class Database(private val logger: Logger) {
         pool = null
     }
 
-    /** Throws [SQLException] when there is no pool, so callers treat an outage like any other database error. */
+    /** 接続プールがなければ [SQLException] を投げる。呼び出し側が、接続できない状態をほかのデータベースのエラーと同じように扱えるようにするため。 */
     fun <T> withConnection(block: (Connection) -> T): T {
-        val source = pool ?: throw SQLException("the database is not connected")
+        val source = pool ?: throw SQLException("データベースに接続していません")
         return source.connection.use(block)
     }
 
@@ -59,7 +59,7 @@ class Database(private val logger: Logger) {
         password = target.password
         driverClassName = "com.mysql.cj.jdbc.Driver"
         maximumPoolSize = POOL_SIZE
-        // A player waiting on a dead database should hear about it in seconds, not half a minute.
+        // 落ちているデータベースを待っているプレイヤーには、30 秒も待たせずに数秒で知らせる。
         connectionTimeout = CONNECTION_TIMEOUT_MILLIS
         poolName = "Man10Vehicle"
     }
@@ -69,12 +69,11 @@ class Database(private val logger: Logger) {
         const val CONNECTION_TIMEOUT_MILLIS = 5_000L
 
         /**
-         * number is 0 to 9999 and what players tell the vehicles one player registered apart by. model is
-         * the vehicle's model by its name in config.yml. A key opens the vehicle only while its version matches.
-         * The _level columns are named after Upgrade.key. damage counts the crashes the body has taken
-         * since it was last repaired. colors and choices are how the vehicle has been made to look,
-         * as Appearance encodes them. trunk is what the vehicle carries, as the server packs a list of items
-         * into bytes, and null until something is put in it.
+         * number は 0〜9999 のナンバーで、1 人のプレイヤーが登録した車どうしを、プレイヤーが見分けるのに使う。
+         * model は車の車種で、config.yml での名前。鍵が使えるのは、鍵のバージョンが key_version と一致する間だけ。
+         * _level の列名は Upgrade.key から付ける。damage は、最後に修理してから車体が受けた衝突の回数。
+         * colors と choices は車の見た目で、Appearance が変換した形で入れる。trunk はトランクの中身で、
+         * サーバーがアイテムのリストをバイト列にまとめた形で入れる。何か入れるまでは null。
          */
         const val CREATE_VEHICLE_TABLE = """
             CREATE TABLE IF NOT EXISTS vehicle (

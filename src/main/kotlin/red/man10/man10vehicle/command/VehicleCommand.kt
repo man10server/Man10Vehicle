@@ -28,7 +28,7 @@ import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.vehicle.Vehicle
 import red.man10.man10vehicle.vehicle.VehicleManager
 
-/** The `/vehicle` command: its subcommands, who may run each, and whom each hands the work to. */
+/** `/vehicle` コマンド。サブコマンドの形と、だれが実行できるか、どのクラスに仕事を渡すかを決める。 */
 class VehicleCommand(
     private val dealer: Dealer,
     private val garage: Garage,
@@ -51,74 +51,72 @@ class VehicleCommand(
             .then(buyCommand())
             .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
             .then(Commands.literal("status").executes(withKey { player, key -> workshop.status(player, key) }))
-            .then(
-                Commands.literal("admin")
-                    .requires { it.sender.hasPermission(Permissions.ADMIN) }
-                    .then(
-                        Commands.literal("list").then(
-                            Commands.argument("registrant", StringArgumentType.word()).executes(
-                                playerOnly { player, context ->
-                                    val registrant = playerNamed(player, StringArgumentType.getString(context, "registrant"))
-                                    if (registrant != null) garage.list(player, registrant)
-                                },
-                            ),
-                        ),
-                    )
-                    .then(
-                        Commands.literal("give").then(
-                            onlinePlayerArgument().then(modelArgument().executes(::giveVehicle)),
-                        ),
-                    )
-                    .then(
-                        Commands.literal("ticket").then(
-                            onlinePlayerArgument()
-                                .executes { context -> giveTickets(context, 1) }
-                                .then(
-                                    Commands.argument("amount", IntegerArgumentType.integer(1, MAX_TICKETS_AT_ONCE))
-                                        .executes { context ->
-                                            giveTickets(context, IntegerArgumentType.getInteger(context, "amount"))
-                                        },
-                                ),
-                        ),
-                    )
-                    .then(Commands.literal("reload").executes(::reload))
-                    .then(stressCommand())
-                    .then(
-                        Commands.literal("world")
-                            .executes(::listWorlds)
-                            .then(
-                                Commands.literal("add").then(
-                                    worldArgument { Bukkit.getWorlds().map { it.name } - store.current.allowedWorlds.toSet() }
-                                        .executes { context -> allowWorld(context, allowed = true) },
-                                ),
-                            )
-                            .then(
-                                Commands.literal("remove").then(
-                                    worldArgument { store.current.allowedWorlds }
-                                        .executes { context -> allowWorld(context, allowed = false) },
-                                ),
-                            ),
-                    )
-                    .then(
-                        Commands.literal("rekey").then(
-                            Commands.argument("registrant", StringArgumentType.word()).then(
-                                Commands.argument("number", IntegerArgumentType.integer(0, VehicleRepository.NUMBERS - 1))
-                                    .executes(
-                                        playerOnly { player, context ->
-                                            val registrant = playerNamed(player, StringArgumentType.getString(context, "registrant"))
-                                            val number = IntegerArgumentType.getInteger(context, "number")
-                                            if (registrant != null) garage.reissueKey(player, registrant, number)
-                                        },
-                                    ),
-                            ),
-                        ),
-                    ),
-            )
+            .then(adminCommand())
             .build()
 
+    /** `admin` 以下。管理者の権限が必要。 */
+    private fun adminCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("admin")
+            .requires { it.sender.hasPermission(Permissions.ADMIN) }
+            .then(listCommand())
+            .then(Commands.literal("give").then(onlinePlayerArgument().then(modelArgument().executes(::giveVehicle))))
+            .then(ticketCommand())
+            .then(Commands.literal("reload").executes(::reload))
+            .then(stressCommand())
+            .then(worldCommand())
+            .then(rekeyCommand())
+
+    /** `admin list <登録者>`: その人の車の一覧。 */
+    private fun listCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("list").then(
+            registrantArgument().executes(
+                playerOnly { player, context -> registrantNamed(player, context)?.let { garage.list(player, it) } },
+            ),
+        )
+
+    /** `admin ticket <プレイヤー> [枚数]`: カーチケットを渡す。枚数を省くと 1 枚。 */
+    private fun ticketCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("ticket").then(
+            onlinePlayerArgument()
+                .executes { context -> giveTickets(context, 1) }
+                .then(
+                    Commands.argument("amount", IntegerArgumentType.integer(1, MAX_TICKETS_AT_ONCE))
+                        .executes { context -> giveTickets(context, IntegerArgumentType.getInteger(context, "amount")) },
+                ),
+        )
+
+    /** `admin world`: 車を使えるワールドの一覧。`add` と `remove` で増減する。 */
+    private fun worldCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("world")
+            .executes(::listWorlds)
+            .then(
+                Commands.literal("add").then(
+                    worldArgument { Bukkit.getWorlds().map { it.name } - store.current.allowedWorlds.toSet() }
+                        .executes { context -> allowWorld(context, allowed = true) },
+                ),
+            )
+            .then(
+                Commands.literal("remove").then(
+                    worldArgument { store.current.allowedWorlds }.executes { context -> allowWorld(context, allowed = false) },
+                ),
+            )
+
+    /** `admin rekey <登録者> <ナンバー>`: 鍵を再発行する。 */
+    private fun rekeyCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("rekey").then(
+            registrantArgument().then(
+                Commands.argument("number", IntegerArgumentType.integer(0, VehicleRepository.NUMBERS - 1)).executes(
+                    playerOnly { player, context ->
+                        val number = IntegerArgumentType.getInteger(context, "number")
+                        registrantNamed(player, context)?.let { garage.reissueKey(player, it, number) }
+                    },
+                ),
+            ),
+        )
+
     /**
-     * `buy` by itself lists the models on offer. Followed by a model, and optionally by a name
-     * for the vehicle, which may contain spaces, it buys one.
+     * `buy` だけなら販売中の車種の一覧。車種を続けると購入する。
+     * さらに車の名前を続けられる（名前には空白を含められる）。
      */
     private fun buyCommand(): LiteralArgumentBuilder<CommandSourceStack> =
         Commands.literal("buy")
@@ -137,9 +135,9 @@ class VehicleCommand(
             )
 
     /**
-     * `stress start <count>`, optionally followed by a model and by `straight` or `idle`, stands that many
-     * vehicles around where it is run from. They drive in circles unless they are to drive straight on
-     * or to idle. `stress stop` takes them away again.
+     * `stress start <台数> [車種] [straight|idle]`: 実行した場所の周りに、負荷測定用の車をその台数だけ出す。
+     * 指定がなければ旋回し続け、`straight` なら直進、`idle` なら停止したままにする。
+     * `stress stop` ですべてしまう。
      */
     private fun stressCommand(): LiteralArgumentBuilder<CommandSourceStack> {
         fun start(context: CommandContext<CommandSourceStack>, player: Player, autopilot: Vehicle.Controls?) {
@@ -151,7 +149,7 @@ class VehicleCommand(
                 return
             }
             val performance = store.current.performance(model, Tuning.STOCK)
-            // Where the command is run from, which /execute can make somewhere other than where the player is.
+            // コマンドの実行位置に出す。/execute を使えば、プレイヤーのいる場所以外にもできる。
             vehicles.startStress(model, model.look(Appearance.STOCK, number = null), performance, context.source.location, count, autopilot)
             player.sendMessage(Messages.success("負荷測定用の${model.displayName}を $count 台出しました。"))
         }
@@ -176,14 +174,14 @@ class VehicleCommand(
             )
     }
 
-    /** The name of a model, completed from those config.yml lists at the time. */
+    /** 車種の名前。その時点の config.yml にある車種を補完候補に出す。 */
     private fun modelArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
         Commands.argument("model", StringArgumentType.word()).suggests { _, builder ->
             store.current.models.keys.forEach { builder.suggest(it) }
             builder.buildFuture()
         }
 
-    /** The model named in the command, or null after telling the sender that there is none by that name. */
+    /** コマンドで指定された車種。その名前の車種がなければ、実行者にそう伝えて null を返す。 */
     private fun modelNamed(context: CommandContext<CommandSourceStack>): VehicleModel? {
         val name = StringArgumentType.getString(context, "model")
         val model = store.current.model(name)
@@ -193,14 +191,14 @@ class VehicleCommand(
         return model
     }
 
-    /** The name of a player, completed from those who are online. */
+    /** プレイヤーの名前。オンラインのプレイヤーを補完候補に出す。 */
     private fun onlinePlayerArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
         Commands.argument("player", StringArgumentType.word()).suggests { _, builder ->
             Bukkit.getOnlinePlayers().forEach { builder.suggest(it.name) }
             builder.buildFuture()
         }
 
-    /** The player named in the command, or null after telling the sender that they are not online. */
+    /** コマンドで指定されたプレイヤー。オンラインでなければ、実行者にそう伝えて null を返す。 */
     private fun onlinePlayerNamed(context: CommandContext<CommandSourceStack>): Player? {
         val name = StringArgumentType.getString(context, "player")
         val player = Bukkit.getPlayerExact(name)
@@ -210,7 +208,7 @@ class VehicleCommand(
         return player
     }
 
-    /** Hands a vehicle of the model named in the command to the player named in it. It also runs from the console. */
+    /** 指定された車種の車を、指定されたプレイヤーに渡す。コンソールからも実行できる。 */
     private fun giveVehicle(context: CommandContext<CommandSourceStack>): Int {
         val receiver = onlinePlayerNamed(context) ?: return 0
         val model = modelNamed(context) ?: return 0
@@ -218,7 +216,7 @@ class VehicleCommand(
         return Command.SINGLE_SUCCESS
     }
 
-    /** Hands car tickets to the player named in the command. Unlike most of the rest, it also runs from the console. */
+    /** 指定されたプレイヤーにカーチケットを渡す。コンソールからも実行できる。 */
     private fun giveTickets(context: CommandContext<CommandSourceStack>, amount: Int): Int {
         val sender = context.source.sender
         val receiver = onlinePlayerNamed(context) ?: return 0
@@ -230,7 +228,7 @@ class VehicleCommand(
         return Command.SINGLE_SUCCESS
     }
 
-    /** Reads config.yml again. Like handing out tickets, it also runs from the console. */
+    /** config.yml を読み直す。コンソールからも実行できる。 */
     private fun reload(context: CommandContext<CommandSourceStack>): Int {
         val sender = context.source.sender
         val after = try {
@@ -241,21 +239,21 @@ class VehicleCommand(
         }
         sender.sendMessage(Messages.success("config.yml を読み込み直しました。"))
         sender.sendMessage(Messages.detail("すでに出ている車には、しまって出し直すと反映されます。"))
-        // The connections to the database are opened once, when the plugin is enabled.
+        // データベースへの接続は、プラグインの有効化時に 1 度だけ開く。
         if (after.mysql != store.atStartup.mysql) {
             sender.sendMessage(Messages.warn("mysql の設定は、再起動するまで反映されません。"))
         }
         return Command.SINGLE_SUCCESS
     }
 
-    /** The name of a world, completed from what [names] gives at the time. */
+    /** ワールドの名前。その時点で [names] が返すものを補完候補に出す。 */
     private fun worldArgument(names: () -> Collection<String>): RequiredArgumentBuilder<CommandSourceStack, String> =
         Commands.argument("world", StringArgumentType.string()).suggests { _, builder ->
             names().forEach { builder.suggest(it) }
             builder.buildFuture()
         }
 
-    /** Tells the sender which worlds vehicles may be used in. Like the two commands that change them, it also runs from the console. */
+    /** 車を使えるワールドを実行者に伝える。コンソールからも実行できる。 */
     private fun listWorlds(context: CommandContext<CommandSourceStack>): Int {
         val sender = context.source.sender
         val worlds = store.current.allowedWorlds
@@ -268,14 +266,14 @@ class VehicleCommand(
         return Command.SINGLE_SUCCESS
     }
 
-    /** Adds the world named in the command to those vehicles may be used in when [allowed], and takes it from them otherwise. */
+    /** 指定されたワールドを、[allowed] なら車を使えるワールドに加え、そうでなければ外す。 */
     private fun allowWorld(context: CommandContext<CommandSourceStack>, allowed: Boolean): Int {
         val sender = context.source.sender
         val given = StringArgumentType.getString(context, "world")
         val worlds = store.current.allowedWorlds
         val listed = worlds.find { it.equals(given, ignoreCase = true) }
         val changed = if (allowed) {
-            // Config.yml may name a world that is yet to be loaded, but a name typed here is more likely a slip.
+            // config.yml にはまだ読み込まれていないワールドも書けるが、ここで打たれた名前は打ち間違いの可能性が高い。
             val world = Bukkit.getWorld(given)
             if (world == null) {
                 sender.sendMessage(Messages.error("「$given」というワールドは読み込まれていません。"))
@@ -306,9 +304,14 @@ class VehicleCommand(
         return Command.SINGLE_SUCCESS
     }
 
-    /** The player called [name], or null after telling [asker] that this server has never seen them. */
-    private fun playerNamed(asker: Player, name: String): OfflinePlayer? {
-        // Looking a name up with Mojang would block, so only players this server has seen are known.
+    /** 車の登録者の名前。 */
+    private fun registrantArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
+        Commands.argument("registrant", StringArgumentType.word())
+
+    /** コマンドで指定された登録者。このサーバーに来たことのない名前なら、[asker] にそう伝えて null を返す。 */
+    private fun registrantNamed(asker: Player, context: CommandContext<CommandSourceStack>): OfflinePlayer? {
+        val name = StringArgumentType.getString(context, "registrant")
+        // Mojang に名前を問い合わせると処理が止まるので、このサーバーが知っているプレイヤーだけを対象にする。
         val player = Bukkit.getPlayerExact(name) ?: Bukkit.getOfflinePlayerIfCached(name)
         if (player == null) {
             asker.sendMessage(Messages.error("$name というプレイヤーは見つかりません。"))
@@ -319,10 +322,11 @@ class VehicleCommand(
     private fun playerOnly(action: (Player) -> Unit): Command<CommandSourceStack> =
         playerOnly { player, _ -> action(player) }
 
-    /** A command about the vehicle whose key the player holds in their main hand. */
+    /** プレイヤーが利き手に持っている鍵の車についてのコマンド。 */
     private fun withKey(action: (Player, KeyData) -> Unit): Command<CommandSourceStack> =
         playerOnly { player -> lookup.heldKey(player)?.let { action(player, it) } }
 
+    /** ゲーム内のプレイヤーだけが実行できるコマンド。 */
     private fun playerOnly(
         action: (Player, CommandContext<CommandSourceStack>) -> Unit,
     ): Command<CommandSourceStack> = Command { context ->
@@ -336,12 +340,12 @@ class VehicleCommand(
     }
 
     companion object {
-        const val DESCRIPTION = "Buys vehicles, upgrades them and manages them"
+        const val DESCRIPTION = "車の購入・カスタマイズ・管理"
 
         private const val MAX_TICKETS_AT_ONCE = 640
         private const val MAX_STRESS_VEHICLES = 500
 
-        // Full speed in a circle is as hard as a vehicle works: it moves and turns every tick.
+        // 全速での旋回が、車にとって一番重い動き。毎 tick、移動も回転もする。
         private val CIRCLING = Vehicle.Controls(throttle = 1, steer = 1, brake = false)
         private val STRAIGHT = Vehicle.Controls(throttle = 1, steer = 0, brake = false)
     }

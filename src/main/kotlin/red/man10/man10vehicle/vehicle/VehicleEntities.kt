@@ -1,0 +1,379 @@
+package red.man10.man10vehicle.vehicle
+
+import io.papermc.paper.entity.TeleportFlag
+import org.bukkit.Location
+import org.bukkit.World
+import org.bukkit.block.BlockFace
+import org.bukkit.entity.BlockDisplay
+import org.bukkit.entity.Display
+import org.bukkit.entity.Entity
+import org.bukkit.entity.Interaction
+import org.bukkit.entity.ItemDisplay
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import org.bukkit.util.Transformation
+import org.joml.Quaternionf
+import org.joml.Vector3f
+import red.man10.man10vehicle.model.VehicleModel
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.sin
+
+/** 座席 1 つ。[carrier] は、座った人を乗せる見えないエンティティ。車の最初の座席が運転席。 */
+class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
+    val rider: Player? get() = carrier.passengers.firstNotNullOfOrNull { it as? Player }
+}
+
+/**
+ * 車 1 台をワールドに表示するエンティティ一式（車体・当たり判定・座席・タイヤ）と、その動かし方。
+ *
+ * - 車体は表示エンティティ 1 体。当たり判定を乗せてあるので、車体を動かせば当たり判定も一緒に動く。
+ * - 座席は 1 つずつ別の見えないエンティティにしている。乗り物に乗ったエンティティは全員が同じ 1 点に座り、
+ *   乗り物と一緒に回転もしないため。
+ * - 車体のエンティティ自体は回転させず、車の向きはモデルの描き方（transformation）で表す。
+ *   クライアントは「位置だけの移動」を知らされると、補間中だった回転をその時点の角度で打ち切る。
+ *   エンティティの回転で向きを表すと、旋回をやめて走り続けた車が、向きのずれたまま描かれてしまう。
+ * - タイヤを別表示にする車種では、タイヤも車体に乗せた表示エンティティにして、
+ *   車体の下のどこにあるか・どれだけ転がったか・どちらに切れているかを transformation で伝える。
+ *
+ * どのエンティティもワールドには保存しない。
+ */
+internal class VehicleEntities private constructor(
+    private val model: VehicleModel,
+    private val body: ItemDisplay,
+    val hitbox: Interaction,
+    val seats: List<Seat>,
+    private val wheels: List<Wheel>,
+    // 車体とタイヤを描き直す間隔（tick）。
+    private val stanceTicks: Int,
+    // ランプがすべて消えているときの車体のアイテム。
+    private var look: ItemStack,
+    heading: Float,
+) {
+    /** 別表示のタイヤ 1 本。 */
+    private class Wheel(val spec: VehicleModel.Wheel, val display: ItemDisplay)
+
+    /** 車の姿勢。向き、タイヤが転がった角度、前輪が切れている角度。 */
+    private data class Stance(val heading: Float, val roll: Double, val lock: Double)
+
+    /**
+     * 姿勢 [stance] の車体の下に、[model] の車のタイヤを描くための transformation を作る。
+     * タイヤは車体の底面の中心に乗っていて、車体と一緒には回転しない。そのため、タイヤの位置への移動と、
+     * 車の向きへの回転も transformation で指定する。向きの三角関数と回転はどのタイヤでも同じなので、ここで 1 回だけ計算する。
+     */
+    private class WheelPose(private val model: VehicleModel, stance: Stance) {
+        private val radians = Math.toRadians(stance.heading.toDouble())
+        private val sin = sin(radians)
+        private val cos = cos(radians)
+
+        // 表示エンティティは、与えた yaw と逆向きに回して描かれる。タイヤの車軸は、モデルの x 軸。
+        private val straight = Quaternionf().rotationY(-radians.toFloat()).rotateX(stance.roll.toFloat())
+        private val steered = Quaternionf()
+            .rotationY(-Math.toRadians(stance.heading + stance.lock).toFloat())
+            .rotateX(stance.roll.toFloat())
+
+        // タイヤの中心は、半径の分だけ地面から上にある。
+        private val height = (model.wheels?.radius ?: 0.0).toFloat()
+
+        fun of(wheel: VehicleModel.Wheel): Transformation = Transformation(
+            Vector3f((-wheel.right * cos - wheel.forward * sin).toFloat(), height, (-wheel.right * sin + wheel.forward * cos).toFloat()),
+            Quaternionf(if (wheel.steers) steered else straight),
+            Vector3f(model.scale),
+            Quaternionf(),
+        )
+    }
+
+    // 底面の中心の位置と、車の前が向いている方角（ワールドの yaw）。
+    private var x = body.location.x
+    private var y = body.location.y
+    private var z = body.location.z
+    private var heading = heading
+
+    // タイヤが転がった角度（ラジアン）と、前輪が右に切れている角度（度）。
+    private var roll = 0.0
+    private var lock = 0.0
+
+    // 最後に描いた姿勢と、動かし始めてからの tick 数。
+    private var shown = Stance(heading, 0.0, 0.0)
+    private var ticks = 0
+
+    // 車を動かした回数と、空席のエンティティを古い位置に置いたままにしているかどうか。
+    private var moves = 0
+    private var seatsBehind = false
+
+    // 最後に車体へ渡したフラグ。アイテムモデルが知っている順に並べてある。
+    private var flags = flagsOf(braking = false, headlights = false, boosting = false)
+
+    val isValid: Boolean get() = body.isValid
+
+    val world: World get() = body.world
+
+    /** 底面の中心の位置。車が乗っている地面の高さにある。 */
+    val location: Location get() = Location(body.world, x, y, z)
+
+    val hasRiders: Boolean get() = seats.any { it.rider != null }
+
+    /** 運転席に座っている人。いなければ null。 */
+    val driver: Player? get() = seats.first().rider
+
+    /** 底面の中心から右に [right]、上に [up]、前に [forward] ブロックの位置。 */
+    fun point(right: Double, up: Double, forward: Double): Location = place(location, right, up, forward, heading)
+
+    /**
+     * 底面の中心を ([x], [y], [z]) に、向きを [heading] にする。変わっていなければ、車体は動かさない。
+     *
+     * 人が座っている座席は、車体と同じ tick に動かす。そうすれば、クライアントは車体と座席を同じように滑らかに動かす。
+     * 空席は見えないので、毎 tick は動かさない（動かすたびに、見ている人全員へ位置を送ることになる）。
+     * 車から離れすぎないように [EMPTY_SEAT_TICKS] tick ごとに追いつかせ、車が止まったらすべて正しい位置に戻す。
+     */
+    fun moveTo(x: Double, y: Double, z: Double, heading: Float) {
+        if (x == this.x && y == this.y && z == this.z && heading == this.heading) {
+            if (seatsBehind) seats.forEach(::moveSeat)
+            seatsBehind = false
+            return
+        }
+        this.x = x
+        this.y = y
+        this.z = z
+        this.heading = heading
+        body.teleport(location, TeleportFlag.EntityState.RETAIN_PASSENGERS)
+        val everySeat = ++moves % EMPTY_SEAT_TICKS == 0
+        for (seat in seats) {
+            if (everySeat || seat.rider != null) moveSeat(seat) else seatsBehind = true
+        }
+        if (everySeat) seatsBehind = false
+    }
+
+    /** [seat] のエンティティを、車のいまの位置と向きに合った場所へ動かす。 */
+    private fun moveSeat(seat: Seat) {
+        seat.carrier.teleport(seatLocation(location, seat.spec, heading), TeleportFlag.EntityState.RETAIN_PASSENGERS)
+    }
+
+    /** ブレーキランプ・ヘッドライト・ニトロの炎の状態を車体に反映する。前回と同じなら何も送らない。 */
+    fun light(braking: Boolean, headlights: Boolean, boosting: Boolean) {
+        val now = flagsOf(braking, headlights, boosting)
+        if (now == flags) return
+        flags = now
+        body.setItemStack(flagged(look, now))
+    }
+
+    /**
+     * タイヤを 1 tick 分転がし、前輪を [steer]（-1・0・1）の向きへ少し切ってから、車体とタイヤをいまの姿勢で描き直す。
+     * [speed] は車の速度。描き直すのは [stanceTicks] tick ごとで、[now] ならすぐに描き直す。
+     * 車体とタイヤを同じ tick に描き直し、同じ時間をかけて動かすので、旋回中もタイヤが車体の下からずれない。
+     */
+    fun animate(speed: Double, steer: Int, now: Boolean) {
+        model.wheels?.let { spec ->
+            roll = (roll + (speed / spec.radius).coerceIn(-MAX_ROLL, MAX_ROLL)) % (Math.PI * 2)
+            lock += (steer * MAX_LOCK - lock).coerceIn(-LOCK_RATE, LOCK_RATE)
+        }
+        if (!now && ++ticks % stanceTicks != 0) return
+        val stance = Stance(heading, roll, lock)
+        if (stance == shown) return
+        val turned = stance.heading != shown.heading
+        if (turned) {
+            // 前の動きの途中でも、いまからすぐ動かし始める。指定しないと、前の動きが終わるまで待ってしまう。
+            body.interpolationDelay = 0
+            body.transformation = bodyTransformation(model, heading)
+        }
+        if (wheels.isNotEmpty()) {
+            // 向きも転がりも変わっていなければ、変わったのは前輪の切れ角だけ。そのときは後輪を描き直さない。
+            // 行き先が変わっていないのに「動かし始めろ」とだけ伝えると、クライアントは直前の動きをもう一度再生してしまう。
+            val rearMoved = turned || stance.roll != shown.roll
+            val pose = WheelPose(model, stance)
+            for (wheel in wheels) {
+                if (!rearMoved && !wheel.spec.steers) continue
+                wheel.display.interpolationDelay = 0
+                wheel.display.transformation = pose.of(wheel.spec)
+            }
+        }
+        shown = stance
+    }
+
+    /** 見た目を [look] に変える。点いているランプは点いたままにする。 */
+    fun restyle(look: VehicleModel.Look) {
+        this.look = look.body
+        body.setItemStack(flagged(look.body, flags))
+        wheels.forEach { it.display.setItemStack(look.wheel) }
+    }
+
+    fun seatOn(carrier: Entity): Seat? = seats.find { it.carrier == carrier }
+
+    /**
+     * [player] を、空いている座席のうち一番近いものに座らせて、その座席を返す。座れる席がなければ null。
+     * [mayDrive] でなければ、運転席には座らせない。
+     */
+    fun board(player: Player, mayDrive: Boolean): Seat? {
+        val from = player.location
+        val at = location
+        // 空席のエンティティは車に追いついていないことがあるので、近さはエンティティではなく、座席のあるべき位置で比べる。
+        val seat = seats.filter { it.rider == null && (mayDrive || it !== seats.first()) }
+            .minByOrNull { seatLocation(at, it.spec, heading).distanceSquared(from) }
+            ?: return null
+        if (seatsBehind) moveSeat(seat)
+        return if (seat.carrier.addPassenger(player)) seat else null
+    }
+
+    /**
+     * [seat] から降りた人が立つ場所。座席のある側の、車のすぐ横の地面。
+     * そこが塞がっていれば null。
+     */
+    fun exitLocation(seat: Seat): Location? {
+        val beside = model.width / 2 + EXIT_CLEARANCE
+        val exit = point(if (seat.spec.right < 0) -beside else beside, 0.0, seat.spec.forward)
+        val feet = exit.block
+        return if (feet.isPassable && feet.getRelative(BlockFace.UP).isPassable) exit else null
+    }
+
+    /**
+     * [seat] に座っている人を降ろして、車の横に立たせる。横が塞がっていれば、座席の真下に立たせる。
+     * 座席は立っている人の足元より低いので、ただ降ろすだけだと地面に埋まってしまう。
+     */
+    fun unseat(seat: Seat) {
+        val rider = seat.rider ?: return
+        val to = exitLocation(seat) ?: point(seat.spec.right, 0.0, seat.spec.forward)
+        rider.leaveVehicle()
+        rider.teleport(to.setDirection(rider.location.direction))
+    }
+
+    /** 全員を降ろしてから、すべてのエンティティをワールドから消す。 */
+    fun remove() {
+        seats.forEach(::unseat)
+        seats.forEach { it.carrier.remove() }
+        wheels.forEach { it.display.remove() }
+        hitbox.remove()
+        body.remove()
+    }
+
+    // タイヤを別表示にしているかどうかは、車を出している間は変わらない。
+    private fun flagsOf(braking: Boolean, headlights: Boolean, boosting: Boolean): List<Boolean> =
+        listOf(braking, headlights, boosting, wheels.isNotEmpty())
+
+    companion object {
+        /**
+         * クライアントが新しい位置まで滑らかに動かすのにかける時間（tick）。
+         * 更新が等間隔で届くなら 1 tick で足りるが、サーバーの tick が少し遅れるたびに「止まって、跳ぶ」ように見え、
+         * 乗っている人にはカクつきとして感じられる。3 tick かけて追いつかせると目立たない（バニラのエンティティの動きと同じ）。
+         */
+        const val GLIDE_TICKS = 3
+
+        // 走っている間、空席のエンティティを車に追いつかせる間隔（tick）。
+        private const val EMPTY_SEAT_TICKS = 10
+
+        // タイヤを別表示にしない車の、車体を描き直す間隔（tick）。クライアントが車体を回すのにかける時間でもある。
+        // 「次の描き直しまでの時間」と「回すのにかける時間」が同じなら、毎 tick 送るのと変わらない滑らかさになる。
+        private const val HEADING_TICKS = 2
+
+        // タイヤが 1 tick に転がって見える角度の上限（ラジアン）。速い車のタイヤは実際にはもっと回るが、
+        // 2 つの姿勢が半回転以上離れると、クライアントは近いほう（逆回り）でつないでしまう。
+        private const val MAX_ROLL = 0.6
+
+        // 前輪が切れる角度の上限（度）と、1 tick に切れる角度（度）。
+        private const val MAX_LOCK = 28.0
+        private const val LOCK_RATE = 7.0
+
+        // 車の大きさより外側まで描画される範囲（ブロック）。ミラーやウイングなど、モデルからはみ出す部分のため。
+        private const val CULLING_MARGIN = 1.0
+
+        // 降りた人を、車の側面からどれだけ離して立たせるか（ブロック）。
+        private const val EXIT_CLEARANCE = 0.6
+
+        // モデルの前（北向きに作ってある）を車の向きに合わせるために、モデルを回す角度。
+        private const val MODEL_YAW = 0f
+
+        /**
+         * [model] の車を、見た目 [look] で [ground] に出す。前は [heading] を向く。
+         * タイヤを別表示にする車種は、走っている間、車体とタイヤを [wheelTicks] tick ごとに描き直す。
+         */
+        fun spawn(model: VehicleModel, look: VehicleModel.Look, ground: Location, heading: Float, wheelTicks: Int): VehicleEntities {
+            val base = ground.clone().apply {
+                yaw = 0f
+                pitch = 0f
+            }
+            val world = base.world
+            val stanceTicks = if (model.wheels == null) HEADING_TICKS else wheelTicks
+            val body = world.spawn(base, ItemDisplay::class.java) { body ->
+                // 出した直後は、ランプもニトロも点いていない。伝えるのは、タイヤを別表示にしているかどうかだけ。
+                body.setItemStack(flagged(look.body, listOf(false, false, false, model.wheels != null)))
+                body.transformation = bodyTransformation(model, heading)
+                body.interpolationDuration = stanceTicks
+                body.teleportDuration = GLIDE_TICKS
+                // 描画範囲を指定しないと、クライアントは表示エンティティを、視界の外にあっても描画する。
+                body.displayWidth = (hypot(model.width, model.length) + CULLING_MARGIN * 2).toFloat()
+                body.displayHeight = (model.height + CULLING_MARGIN).toFloat()
+                body.isPersistent = false
+            }
+            // 当たり判定は車と一緒に回転できないので、幅を車の長さに合わせる。
+            val hitbox = world.spawn(base, Interaction::class.java) { hitbox ->
+                hitbox.interactionWidth = max(model.width, model.length).toFloat()
+                hitbox.interactionHeight = model.height.toFloat()
+                hitbox.isPersistent = false
+            }
+            body.addPassenger(hitbox)
+            val seats = model.seats.map { seat ->
+                val carrier = world.spawn(seatLocation(base, seat, heading), BlockDisplay::class.java) { carrier ->
+                    carrier.teleportDuration = GLIDE_TICKS
+                    carrier.isPersistent = false
+                }
+                Seat(seat, carrier)
+            }
+            // タイヤもエンティティとしては回転させない。位置も向きも、すべて transformation で表す。
+            val pose = WheelPose(model, Stance(heading, 0.0, 0.0))
+            val wheels = model.wheels?.places.orEmpty().map { place ->
+                val display = world.spawn(base, ItemDisplay::class.java) { wheel ->
+                    wheel.setItemStack(look.wheel)
+                    wheel.transformation = pose.of(place)
+                    wheel.interpolationDuration = stanceTicks
+                    // タイヤは車体の位置を基準に描かれるので、描画範囲は車体と同じにする。
+                    wheel.displayWidth = body.displayWidth
+                    wheel.displayHeight = body.displayHeight
+                    wheel.isPersistent = false
+                }
+                body.addPassenger(display)
+                Wheel(place, display)
+            }
+            return VehicleEntities(model, body, hitbox, seats, wheels, stanceTicks, look.body, heading)
+        }
+
+        /**
+         * 車体のアイテム [look] に、[flags] を付けたものを返す。
+         * フラグは custom_model_data の flags に入り、アイテムモデルがそれを読む。順に、ブレーキランプ、ヘッドライト、
+         * ニトロの炎（立っているものを描く）、タイヤの別表示（立っていると、車体のモデルからタイヤを外す）。
+         */
+        private fun flagged(look: ItemStack, flags: List<Boolean>): ItemStack {
+            val item = look.clone()
+            item.editMeta { meta ->
+                val data = meta.customModelDataComponent
+                data.flags = flags
+                meta.setCustomModelDataComponent(data)
+            }
+            return item
+        }
+
+        /** [model] の車体を、前を [heading] に向けて地面に立たせて描くための transformation。 */
+        private fun bodyTransformation(model: VehicleModel, heading: Float): Transformation {
+            // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
+            val turned = Quaternionf().rotationY(-Math.toRadians((heading + MODEL_YAW).toDouble()).toFloat())
+            // アイテムはモデルの中心を基準に描かれる。車はモデルの底面で地面に立つので、半分の高さだけ持ち上げる。
+            return Transformation(Vector3f(0f, model.scale / 2, 0f), turned, Vector3f(model.scale), Quaternionf())
+        }
+
+        private fun seatLocation(ground: Location, seat: VehicleModel.Seat, heading: Float): Location =
+            place(ground, seat.right, seat.up, seat.forward, heading)
+
+        /**
+         * 底面の中心が [ground]、前が [heading] を向いているときの、
+         * 中心から右に [right]、上に [up]、前に [forward] ブロックの位置。
+         */
+        private fun place(ground: Location, right: Double, up: Double, forward: Double, heading: Float): Location {
+            val radians = Math.toRadians(heading.toDouble())
+            return Location(
+                ground.world,
+                ground.x - right * cos(radians) - forward * sin(radians),
+                ground.y + up,
+                ground.z - right * sin(radians) + forward * cos(radians),
+            )
+        }
+    }
+}

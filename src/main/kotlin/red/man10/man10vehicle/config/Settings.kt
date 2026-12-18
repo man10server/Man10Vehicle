@@ -20,45 +20,45 @@ data class MysqlSettings(
     val user: String,
     val password: String,
 ) {
-    // MySQL 8 hands out its public key for the default password exchange only when the client allows it.
+    // MySQL 8 は、既定のパスワード認証で使う公開鍵を、クライアントが許可したときにしか渡さない。
     val jdbcUrl: String
         get() = "jdbc:mysql://$host:$port/$database?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8"
 }
 
 data class Settings(
     val mysql: MysqlSettings,
-    /** How long a vehicle stays out with nobody riding it, in seconds. */
+    /** だれも乗っていない車を出したままにしておく時間（秒）。 */
     val idleSeconds: Int,
-    /** How many ticks pass between two times a vehicle with wheels of its own is drawn anew as it stands. */
+    /** タイヤを車体と別に表示する車を、今の状態に合わせて表示し直す間隔（tick）。 */
     val wheelUpdateTicks: Int,
-    /** The vehicles on offer, by their name in config.yml and in the order it lists them. */
+    /** 販売する車種。config.yml での名前をキーにして、config.yml に書かれた順に並べる。 */
     val models: Map<String, VehicleModel>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
-    /** Share of its top speed from which a vehicle that runs into something is damaged by it. */
+    /** 何かにぶつかった車がダメージを受ける速さの下限。その車の最高速度に対する割合で表す。 */
     val crashSpeed: Double,
-    /** How many blocks a vehicle falls, at the least, to be damaged by landing. */
+    /** 着地で車がダメージを受ける、最小の落下距離（ブロック）。 */
     val fallHeight: Double,
-    /** What it costs to mend a damaged vehicle, however damaged it is. */
+    /** ダメージを受けた車を修理する費用。ダメージの大きさによらず一定。 */
     val repairCost: Cost,
     val ticket: TicketSpec,
     val paint: PaintSpec,
-    /** The names of the worlds vehicles may be used in, as config.yml writes them. In no other world can one be brought out. */
+    /** 車を使えるワールドの名前（config.yml に書かれたとおり）。ほかのワールドでは車を出せない。 */
     val allowedWorlds: List<String>,
 ) {
 
-    /** Whether vehicles may be used in [world]. Capitals in its name do not matter. */
+    /** [world] で車を使えるか。ワールド名の大文字と小文字は区別しない。 */
     fun allows(world: World): Boolean = allowedWorlds.any { it.equals(world.name, ignoreCase = true) }
 
-    /** The model called [id] in config.yml, or null when it lists none by that name. */
+    /** config.yml で [id] という名前の車種。その名前の車種がなければ null。 */
     fun model(id: String): VehicleModel? = models[id]
 
     fun upgrade(upgrade: Upgrade): UpgradeSpec = upgrades.getValue(upgrade)
 
-    /** What it costs a vehicle of [model] to take [upgrade] from [level] to the next. */
+    /** [model] の車の [upgrade] を、[level] から次のレベルに上げる費用。 */
     fun upgradeCost(model: VehicleModel, upgrade: Upgrade, level: Int): Cost =
         upgrade(upgrade).costAfter(level) * model.priceMultiplier
 
-    /** How a vehicle of [model] drives once [tuning] has been done to it. */
+    /** [model] の車に [tuning] の強化をしたときの走行性能。 */
     fun performance(model: VehicleModel, tuning: Tuning): Performance {
         fun effect(upgrade: Upgrade) = upgrade(upgrade).effect(tuning.level(upgrade))
         val stock = model.performance
@@ -71,20 +71,20 @@ data class Settings(
         )
     }
 
-    /** The chance that a crash does no damage to a vehicle [tuning] has been done to. */
+    /** [tuning] の強化をした車が、衝突してもダメージを受けない確率。 */
     fun toughness(tuning: Tuning): Double = upgrade(Upgrade.TOUGHNESS).effect(tuning.level(Upgrade.TOUGHNESS))
 
-    /** Whether the key of a vehicle [tuning] has been done to glints. */
+    /** [tuning] の強化をした車の鍵を光らせるか。 */
     fun keyGlints(tuning: Tuning): Boolean = upgrade(Upgrade.KEY_GLINT).effect(tuning.level(Upgrade.KEY_GLINT)) > 0.0
 
     companion object {
-        /** Throws [IllegalArgumentException] with a readable reason when config.yml is unusable. */
+        /** config.yml が使えない内容なら、理由の分かる [IllegalArgumentException] を投げる。 */
         fun parse(config: ConfigurationSection): Settings {
-            // Either the models the file lists or the ones bundled with the plugin, never a mix of the two.
+            // ファイルに書かれた車種か、プラグインに同梱の車種のどちらか一方だけを使い、両者を混ぜない。
             val listed = (if (config.isSet("models")) config else config.defaultSection)?.getConfigurationSection("models")
-            requireNotNull(listed) { "models is missing" }
+            requireNotNull(listed) { "models がありません" }
             val models = listed.getKeys(false).associateWithTo(LinkedHashMap()) { id ->
-                val section = requireNotNull(listed.get(id, null) as? ConfigurationSection) { "models.$id must describe a model" }
+                val section = requireNotNull(listed.get(id, null) as? ConfigurationSection) { "models.$id に車種の設定を書いてください" }
                 VehicleModel.parse(id, section, "models.$id")
             }
             val mysql = MysqlSettings(
@@ -95,49 +95,49 @@ data class Settings(
                 password = config.getString("mysql.password") ?: "",
             )
             val idleSeconds = config.getInt("idle_seconds")
-            require(idleSeconds >= 1) { "idle_seconds must be 1 or more, got $idleSeconds" }
+            require(idleSeconds >= 1) { "idle_seconds は 1 以上にしてください（現在の値: $idleSeconds）" }
             val wheelUpdateTicks = config.getInt("wheel_update_ticks")
             require(wheelUpdateTicks in 1..MAX_WHEEL_UPDATE_TICKS) {
-                "wheel_update_ticks must be from 1 to $MAX_WHEEL_UPDATE_TICKS, got $wheelUpdateTicks"
+                "wheel_update_ticks は 1〜$MAX_WHEEL_UPDATE_TICKS にしてください（現在の値: $wheelUpdateTicks）"
             }
             val upgrades = Upgrade.entries.associateWith { upgrade ->
                 val path = "upgrades.${upgrade.key}"
                 val effects = config.getDoubleList("$path.effects")
                 val allowed = if (upgrade.multiplies) Double.MIN_VALUE..Double.MAX_VALUE else 0.0..1.0
                 require(effects.isNotEmpty() && effects.all { it in allowed }) {
-                    "$path.effects must list a value for every level, starting with level 0, " +
-                        if (upgrade.multiplies) "each above 0" else "each from 0 to 1"
+                    "$path.effects には、レベル 0 から順に各レベルの値を書いてください（値は" +
+                        (if (upgrade.multiplies) " 0 より大きい数" else " 0〜1 ") + "）"
                 }
                 val costs = config.getMapList("$path.costs").mapIndexed { index, map ->
                     Cost.parse(map, "$path.costs[$index]")
                 }
                 require(costs.size == effects.size - 1) {
-                    "$path.costs must list a price for each of the ${effects.size - 1} levels above 0, got ${costs.size}"
+                    "$path.costs には、レベル 1 以降の ${effects.size - 1} レベル分の費用を書いてください（現在 ${costs.size} 個）"
                 }
                 UpgradeSpec(effects, costs)
             }
             val crashSpeed = config.getDouble("crash.damage_speed")
-            require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed must be above 0 and at most 1, got $crashSpeed" }
+            require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed は 0 より大きく 1 以下にしてください（現在の値: $crashSpeed）" }
             val fallHeight = config.getDouble("crash.fall_height")
-            require(fallHeight > 0.0) { "crash.fall_height must be more than 0, got $fallHeight" }
+            require(fallHeight > 0.0) { "crash.fall_height は 0 より大きくしてください（現在の値: $fallHeight）" }
             val ticketMaterial = config.getString("ticket.material").orEmpty()
             val ticket = TicketSpec(
                 material = requireNotNull(Material.matchMaterial(ticketMaterial)?.takeIf { it.isItem && !it.isAir }) {
-                    "ticket.material: $ticketMaterial is not an item"
+                    "ticket.material: $ticketMaterial というアイテムはありません"
                 },
                 name = config.getString("ticket.name").orEmpty(),
                 lore = config.getStringList("ticket.lore"),
                 customModelData = config.getInt("ticket.custom_model_data"),
             )
-            require(ticket.name.isNotBlank()) { "ticket.name must not be empty" }
-            require(ticket.customModelData >= 0) { "ticket.custom_model_data must not be negative, got ${ticket.customModelData}" }
+            require(ticket.name.isNotBlank()) { "ticket.name を書いてください" }
+            require(ticket.customModelData >= 0) { "ticket.custom_model_data は 0 以上にしてください（現在の値: ${ticket.customModelData}）" }
             val paintColors = config.getMapList("paint.colors").mapIndexed { index, color ->
                 val at = "paint.colors[$index]"
                 val name = color["name"]?.toString()
-                require(!name.isNullOrBlank()) { "$at.name must not be empty" }
+                require(!name.isNullOrBlank()) { "$at.name を書いてください" }
                 PaintColor(name, PaintSpec.parseColor(color["color"], "$at.color"))
             }
-            require(paintColors.size in 1..PaintSpec.MAX_COLORS) { "paint.colors must list 1 to ${PaintSpec.MAX_COLORS} colours, got ${paintColors.size}" }
+            require(paintColors.size in 1..PaintSpec.MAX_COLORS) { "paint.colors の色は 1〜${PaintSpec.MAX_COLORS} 個にしてください（現在 ${paintColors.size} 個）" }
             val paint = PaintSpec(costAt(config, "paint.cost"), paintColors)
             val repairCost = costAt(config, "repair.cost")
             return Settings(
@@ -156,17 +156,17 @@ data class Settings(
         }
 
         /**
-         * The price written at [path]. A section's own values leave out the defaults bundled with the plugin,
-         * so a config.yml without the price is read from those instead; mixing the two would add the bundled
-         * money to a price set in tickets.
+         * [path] に書かれた費用。セクションの値にはプラグイン同梱のデフォルトが含まれないので、
+         * config.yml に費用が書かれていなければ、同梱のデフォルトの方から読む。
+         * 両者を混ぜると、カーチケットで決めた費用に、同梱のデフォルトのお金が足されてしまう。
          */
         private fun costAt(config: ConfigurationSection, path: String): Cost {
             val source = if (config.isSet(path)) config else config.defaultSection
-            val section = requireNotNull(source?.getConfigurationSection(path)) { "$path is missing" }
+            val section = requireNotNull(source?.getConfigurationSection(path)) { "$path がありません" }
             return Cost.parse(section.getValues(false), path)
         }
 
-        // Told any less often, a wheel at speed would roll more than half a turn between two times, and seem to roll backwards.
+        // これより間隔を空けると、速く走るタイヤが 1 回の表示の間に半回転以上進み、逆向きに回っているように見える。
         private const val MAX_WHEEL_UPDATE_TICKS = 5
     }
 }
