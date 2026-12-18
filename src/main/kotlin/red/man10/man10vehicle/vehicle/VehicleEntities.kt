@@ -51,11 +51,38 @@ internal class VehicleEntities private constructor(
     private var look: ItemStack,
     heading: Float,
 ) {
-    /** 別表示のタイヤ 1 本と、最後に描いたときの transformation。 */
-    private class Wheel(val spec: VehicleModel.Wheel, val display: ItemDisplay, var drawn: Transformation)
+    /** 別表示のタイヤ 1 本。 */
+    private class Wheel(val spec: VehicleModel.Wheel, val display: ItemDisplay)
 
     /** 車の姿勢。向き、タイヤが転がった角度、前輪が切れている角度。 */
     private data class Stance(val heading: Float, val roll: Double, val lock: Double)
+
+    /**
+     * 姿勢 [stance] の車体の下に、[model] の車のタイヤを描くための transformation を作る。
+     * タイヤは車体の底面の中心に乗っていて、車体と一緒には回転しない。そのため、タイヤの位置への移動と、
+     * 車の向きへの回転も transformation で指定する。向きの三角関数と回転はどのタイヤでも同じなので、ここで 1 回だけ計算する。
+     */
+    private class WheelPose(private val model: VehicleModel, stance: Stance) {
+        private val radians = Math.toRadians(stance.heading.toDouble())
+        private val sin = sin(radians)
+        private val cos = cos(radians)
+
+        // 表示エンティティは、与えた yaw と逆向きに回して描かれる。タイヤの車軸は、モデルの x 軸。
+        private val straight = Quaternionf().rotationY(-radians.toFloat()).rotateX(stance.roll.toFloat())
+        private val steered = Quaternionf()
+            .rotationY(-Math.toRadians(stance.heading + stance.lock).toFloat())
+            .rotateX(stance.roll.toFloat())
+
+        // タイヤの中心は、半径の分だけ地面から上にある。
+        private val height = (model.wheels?.radius ?: 0.0).toFloat()
+
+        fun of(wheel: VehicleModel.Wheel): Transformation = Transformation(
+            Vector3f((-wheel.right * cos - wheel.forward * sin).toFloat(), height, (-wheel.right * sin + wheel.forward * cos).toFloat()),
+            Quaternionf(if (wheel.steers) steered else straight),
+            Vector3f(model.scale),
+            Quaternionf(),
+        )
+    }
 
     // 底面の中心の位置と、車の前が向いている方角（ワールドの yaw）。
     private var x = body.location.x
@@ -125,18 +152,22 @@ internal class VehicleEntities private constructor(
         if (!now && ++ticks % stanceTicks != 0) return
         val stance = Stance(heading, roll, lock)
         if (stance == shown) return
-        if (stance.heading != shown.heading) {
+        val turned = stance.heading != shown.heading
+        if (turned) {
             // 前の動きの途中でも、いまからすぐ動かし始める。指定しないと、前の動きが終わるまで待ってしまう。
             body.interpolationDelay = 0
             body.transformation = bodyTransformation(model, heading)
         }
-        for (wheel in wheels) {
-            val drawn = wheelTransformation(model, wheel.spec, stance)
+        if (wheels.isNotEmpty()) {
+            // 向きも転がりも変わっていなければ、変わったのは前輪の切れ角だけ。そのときは後輪を描き直さない。
             // 行き先が変わっていないのに「動かし始めろ」とだけ伝えると、クライアントは直前の動きをもう一度再生してしまう。
-            if (drawn == wheel.drawn) continue
-            wheel.drawn = drawn
-            wheel.display.interpolationDelay = 0
-            wheel.display.transformation = drawn
+            val rearMoved = turned || stance.roll != shown.roll
+            val pose = WheelPose(model, stance)
+            for (wheel in wheels) {
+                if (!rearMoved && !wheel.spec.steers) continue
+                wheel.display.interpolationDelay = 0
+                wheel.display.transformation = pose.of(wheel.spec)
+            }
         }
         shown = stance
     }
@@ -263,11 +294,11 @@ internal class VehicleEntities private constructor(
                 Seat(seat, carrier)
             }
             // タイヤもエンティティとしては回転させない。位置も向きも、すべて transformation で表す。
+            val pose = WheelPose(model, Stance(heading, 0.0, 0.0))
             val wheels = model.wheels?.places.orEmpty().map { place ->
-                val drawn = wheelTransformation(model, place, Stance(heading, 0.0, 0.0))
                 val display = world.spawn(base, ItemDisplay::class.java) { wheel ->
                     wheel.setItemStack(look.wheel)
-                    wheel.transformation = drawn
+                    wheel.transformation = pose.of(place)
                     wheel.interpolationDuration = stanceTicks
                     // タイヤは車体の位置を基準に描かれるので、描画範囲は車体と同じにする。
                     wheel.displayWidth = body.displayWidth
@@ -275,7 +306,7 @@ internal class VehicleEntities private constructor(
                     wheel.isPersistent = false
                 }
                 body.addPassenger(display)
-                Wheel(place, display, drawn)
+                Wheel(place, display)
             }
             return VehicleEntities(model, body, hitbox, seats, wheels, stanceTicks, look.body, heading)
         }
@@ -293,19 +324,6 @@ internal class VehicleEntities private constructor(
                 meta.setCustomModelDataComponent(data)
             }
             return item
-        }
-
-        /**
-         * [model] の車のタイヤ [wheel] を、姿勢 [stance] の車体の下に描くための transformation。
-         * タイヤは車体の底面の中心に乗っていて、車体と一緒には回転しない。
-         * そのため、タイヤの位置への移動と、車の向きへの回転も、ここで指定する。
-         */
-        private fun wheelTransformation(model: VehicleModel, wheel: VehicleModel.Wheel, stance: Stance): Transformation {
-            val at = place(Location(null, 0.0, 0.0, 0.0), wheel.right, model.wheels?.radius ?: 0.0, wheel.forward, stance.heading)
-            // 表示エンティティは、与えた yaw と逆向きに回して描かれる。タイヤの車軸は、モデルの x 軸。
-            val yaw = Math.toRadians(stance.heading + if (wheel.steers) stance.lock else 0.0)
-            val turned = Quaternionf().rotationY(-yaw.toFloat()).rotateX(stance.roll.toFloat())
-            return Transformation(Vector3f(at.x.toFloat(), at.y.toFloat(), at.z.toFloat()), turned, Vector3f(model.scale), Quaternionf())
         }
 
         /** [model] の車体を、前を [heading] に向けて地面に立たせて描くための transformation。 */
