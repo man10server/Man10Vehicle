@@ -11,9 +11,6 @@ dependencies:
       required: false
       join-classpath: true
 permissions:
-  man10vehicle.build:
-    description: Allows building vehicle bodies with /vehicle
-    default: op
   man10vehicle.admin:
     description: Allows listing registered vehicles, reissuing their keys, handing out car tickets, reloading config.yml and choosing the worlds vehicles may be used in with /vehicle admin
     default: op

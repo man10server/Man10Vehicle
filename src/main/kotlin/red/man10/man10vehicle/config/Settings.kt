@@ -3,8 +3,6 @@ package red.man10.man10vehicle.config
 import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
-import red.man10.man10vehicle.body.BodySpec
-import red.man10.man10vehicle.body.BodyType
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.TicketSpec
@@ -27,11 +25,8 @@ data class MysqlSettings(
 
 data class Settings(
     val mysql: MysqlSettings,
-    /** How long a registered vehicle stays out with nobody riding it, in seconds. */
+    /** How long a vehicle stays out with nobody riding it, in seconds. */
     val idleSeconds: Int,
-    /** Whether players shrink to the scale of the body while they ride it. */
-    val shrinkRiders: Boolean,
-    private val bodies: Map<BodyType, BodySpec>,
     /** The vehicles on offer, by their name in config.yml and in the order it lists them. */
     val models: Map<String, VehicleModel>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
@@ -49,18 +44,19 @@ data class Settings(
     /** Whether vehicles may be used in [world]. Capitals in its name do not matter. */
     fun allows(world: World): Boolean = allowedWorlds.any { it.equals(world.name, ignoreCase = true) }
 
-    fun body(type: BodyType): BodySpec = bodies.getValue(type)
+    /** The model called [id] in config.yml, or null when it lists none by that name. */
+    fun model(id: String): VehicleModel? = models[id]
 
     fun upgrade(upgrade: Upgrade): UpgradeSpec = upgrades.getValue(upgrade)
 
-    /** What it costs a body of class [type] to take [upgrade] from [level] to the next. */
-    fun upgradeCost(type: BodyType, upgrade: Upgrade, level: Int): Cost =
-        upgrade(upgrade).costAfter(level) * body(type).priceMultiplier
+    /** What it costs a vehicle of [model] to take [upgrade] from [level] to the next. */
+    fun upgradeCost(model: VehicleModel, upgrade: Upgrade, level: Int): Cost =
+        upgrade(upgrade).costAfter(level) * model.priceMultiplier
 
-    /** How a body of class [type] drives once [tuning] has been done to it. */
-    fun performance(type: BodyType, tuning: Tuning): Performance {
+    /** How a vehicle of [model] drives once [tuning] has been done to it. */
+    fun performance(model: VehicleModel, tuning: Tuning): Performance {
         fun effect(upgrade: Upgrade) = upgrade(upgrade).effect(tuning.level(upgrade))
-        val stock = body(type).performance
+        val stock = model.performance
         return Performance(
             maxSpeed = stock.maxSpeed * effect(Upgrade.SPEED),
             acceleration = stock.acceleration * effect(Upgrade.ACCELERATION),
@@ -75,44 +71,9 @@ data class Settings(
     /** Whether the key of a vehicle [tuning] has been done to glints. */
     fun keyGlints(tuning: Tuning): Boolean = upgrade(Upgrade.KEY_GLINT).effect(tuning.level(Upgrade.KEY_GLINT)) > 0.0
 
-    /** Seats of the roomiest body class. */
-    val maxSeats: Int get() = bodies.values.maxOf { it.seats }
-
     companion object {
         /** Throws [IllegalArgumentException] with a readable reason when config.yml is unusable. */
         fun parse(config: ConfigurationSection): Settings {
-            val bodies = BodyType.entries.associateWith { type ->
-                val path = "bodies.${type.key}"
-                val spec = BodySpec(
-                    width = config.getInt("$path.width"),
-                    length = config.getInt("$path.length"),
-                    height = config.getInt("$path.height"),
-                    displayWidth = config.getDouble("$path.display_width"),
-                    seats = config.getInt("$path.seats"),
-                    performance = Performance(
-                        maxSpeed = config.getDouble("$path.performance.max_speed"),
-                        acceleration = config.getDouble("$path.performance.acceleration"),
-                        turnRate = config.getDouble("$path.performance.turn_rate"),
-                        braking = config.getDouble("$path.performance.braking"),
-                    ),
-                    durability = config.getInt("$path.durability"),
-                    priceMultiplier = config.getDouble("$path.price_multiplier"),
-                    registrationCost = costAt(config, "$path.registration_cost"),
-                )
-                require(spec.priceMultiplier > 0.0) { "$path.price_multiplier must be more than 0, got ${spec.priceMultiplier}" }
-                require(spec.durability >= 1) { "$path.durability must be 1 or more, got ${spec.durability}" }
-                require(spec.width in 1..MAX_SIZE && spec.length in 1..MAX_SIZE && spec.height in 1..MAX_SIZE) {
-                    "$path: width, length and height must be between 1 and $MAX_SIZE"
-                }
-                require(spec.displayWidth > 0.0) { "$path.display_width must be more than 0, got ${spec.displayWidth}" }
-                require(spec.seats >= 1) { "$path.seats must be 1 or more, got ${spec.seats}" }
-                val performance = spec.performance
-                require(
-                    performance.maxSpeed > 0.0 && performance.acceleration > 0.0 &&
-                        performance.turnRate > 0.0 && performance.braking > 0.0,
-                ) { "$path.performance: max_speed, acceleration, turn_rate and braking must all be more than 0" }
-                spec
-            }
             // Either the models the file lists or the ones bundled with the plugin, never a mix of the two.
             val listed = (if (config.isSet("models")) config else config.defaultSection)?.getConfigurationSection("models")
             requireNotNull(listed) { "models is missing" }
@@ -164,8 +125,6 @@ data class Settings(
             return Settings(
                 mysql,
                 idleSeconds,
-                config.getBoolean("shrink_riders"),
-                bodies,
                 models,
                 upgrades,
                 crashSpeed,
@@ -186,8 +145,5 @@ data class Settings(
             val section = requireNotNull(source?.getConfigurationSection(path)) { "$path is missing" }
             return Cost.parse(section.getValues(false), path)
         }
-
-        // Far beyond any sensible vehicle; only keeps a typo from turning a capture into a huge scan.
-        private const val MAX_SIZE = 64
     }
 }

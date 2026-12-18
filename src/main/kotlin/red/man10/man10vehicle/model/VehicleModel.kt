@@ -52,7 +52,7 @@ class VehicleModel(
          * Throws [IllegalArgumentException], naming what is wrong and where, when it cannot be one.
          */
         fun parse(id: String, section: ConfigurationSection, path: String): VehicleModel {
-            require(ID.matches(id)) { "$path: a model is named with a-z, 0-9 and _ only" }
+            require(ID.matches(id)) { "$path: a model is named with up to $MAX_ID_LENGTH of a-z, 0-9 and _" }
 
             // Asked with a default of its own each time: without one, a value the file leaves out
             // would be read from the model of the same name bundled with the plugin.
@@ -101,7 +101,9 @@ class VehicleModel(
             )
         }
 
-        private val ID = Regex("[a-z0-9_]+")
+        // As long as the database has room for.
+        private const val MAX_ID_LENGTH = 32
+        private val ID = Regex("[a-z0-9_]{1,$MAX_ID_LENGTH}")
 
         // What the item is does not show: its item model replaces how it looks.
         private val ITEM = Material.GOLDEN_SHOVEL

@@ -22,17 +22,17 @@ class VehicleKeys(plugin: Plugin) {
     private val versionKey = NamespacedKey(plugin, "key_version")
 
     /**
-     * The key of [record]. [creatorName] is who registered the vehicle, as players know them.
-     * With [glint] the key glints like an enchanted item.
+     * The key of [record]. [modelName] is what its model is called and [registrantName] whom it was registered for,
+     * as players know them. With [glint] the key glints like an enchanted item.
      */
-    fun create(record: VehicleRecord, creatorName: String, glint: Boolean): ItemStack {
+    fun create(record: VehicleRecord, modelName: String, registrantName: String, glint: Boolean): ItemStack {
         val key = ItemStack(Material.TRIPWIRE_HOOK)
         key.editMeta { meta ->
             meta.displayName(plain("車の鍵: ${record.name}", NamedTextColor.GOLD))
             meta.lore(
                 listOf(
-                    plain("${record.type.displayName}車 / ${record.plate}", NamedTextColor.GRAY),
-                    plain("作成者 $creatorName", NamedTextColor.GRAY),
+                    plain("$modelName / ${record.plate}", NamedTextColor.GRAY),
+                    plain("登録者 $registrantName", NamedTextColor.GRAY),
                 ),
             )
             meta.setMaxStackSize(1)

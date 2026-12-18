@@ -23,6 +23,7 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.message.Messages
+import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
 import java.util.Locale
@@ -62,11 +63,11 @@ class TuningMenus(
         if (!opening.add(player.uniqueId)) return
         lookup.lookUp(player, key) { record ->
             opening.remove(player.uniqueId)
-            if (record == null) return@lookUp
+            val model = record?.let { lookup.modelOf(player, it) } ?: return@lookUp
             val title = Component.text("ガレージ", NamedTextColor.DARK_GRAY, TextDecoration.BOLD)
                 .append(Component.text(" ｜ ${record.name}").decoration(TextDecoration.BOLD, false))
             val menu = Menu(key, plugin, title)
-            draw(menu, player, record)
+            draw(menu, player, record, model)
             player.openInventory(menu.inventory)
         }
     }
@@ -103,36 +104,38 @@ class TuningMenus(
     private fun refresh(menu: Menu, player: Player) {
         lookup.lookUp(player, menu.key) { record ->
             if (player.openInventory.topInventory.holder !== menu) return@lookUp
-            if (record == null) player.closeInventory() else draw(menu, player, record)
+            val model = record?.let { lookup.modelOf(player, it) }
+            if (record == null || model == null) player.closeInventory() else draw(menu, player, record, model)
         }
     }
 
-    private fun draw(menu: Menu, player: Player, record: VehicleRecord) {
+    private fun draw(menu: Menu, player: Player, record: VehicleRecord, model: VehicleModel) {
         val inventory = menu.inventory
         menu.buttons.clear()
         for (slot in 0 until SIZE) inventory.setItem(slot, PANEL)
 
-        val spec = settings.body(record.type)
-        val left = (spec.durability - record.damage).coerceAtLeast(0)
+        val left = (model.durability - record.damage).coerceAtLeast(0)
         inventory.setItem(
             INFO_SLOT,
-            item(
-                Material.MINECART,
+            described(
+                model.item(),
                 Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD),
                 listOf(
-                    labelled("クラス", "${record.type.displayName}車"),
+                    labelled("車種", model.displayName),
                     labelled("ナンバー", record.plate),
-                    labelled("耐久力", health(left, spec.durability)),
+                    labelled("耐久力", health(left, model.durability)),
                 ),
             ),
         )
 
-        Upgrade.entries.zip(UPGRADE_COLUMNS).forEach { (upgrade, column) -> drawUpgrade(menu, player, record, upgrade, column) }
-        drawDurability(menu, player, record, left, spec.durability)
+        Upgrade.entries.zip(UPGRADE_COLUMNS).forEach { (upgrade, column) ->
+            drawUpgrade(menu, player, record, model, upgrade, column)
+        }
+        drawDurability(menu, player, record, left, model.durability)
     }
 
     /** One column: the meter of [upgrade] in the rows above, and under it the button that buys its next level. */
-    private fun drawUpgrade(menu: Menu, player: Player, record: VehicleRecord, upgrade: Upgrade, column: Int) {
+    private fun drawUpgrade(menu: Menu, player: Player, record: VehicleRecord, model: VehicleModel, upgrade: Upgrade, column: Int) {
         val spec = settings.upgrade(upgrade)
         val level = record.tuning.level(upgrade)
         METER_LIGHTS.forEachIndexed { index, lit ->
@@ -156,7 +159,7 @@ class TuningMenus(
         val lore = ArrayList<Component>()
         lore += describe(upgrade, spec.effect(level), spec.effect(level + 1).takeIf { level < spec.maxLevel })
         if (level < spec.maxLevel) {
-            lore += labelled("費用", Messages.price(payments.describe(settings.upgradeCost(record.type, upgrade, level))))
+            lore += labelled("費用", Messages.price(payments.describe(settings.upgradeCost(model, upgrade, level))))
             lore += Component.empty()
             lore += Component.text("クリックで強化", NamedTextColor.GREEN)
         } else {
@@ -303,9 +306,12 @@ class TuningMenus(
 
         fun slot(row: Int, column: Int): Int = row * COLUMNS + column
 
-        // Item names and lore are italic unless told otherwise.
-        fun item(material: Material, name: Component, lore: List<Component> = emptyList(), glint: Boolean = false): ItemStack {
-            val item = ItemStack(material)
+        fun item(material: Material, name: Component, lore: List<Component> = emptyList(), glint: Boolean = false): ItemStack =
+            described(ItemStack(material), name, lore, glint)
+
+        /** [item] under [name], with [lore] for its description. */
+        fun described(item: ItemStack, name: Component, lore: List<Component>, glint: Boolean = false): ItemStack {
+            // Item names and lore are italic unless told otherwise.
             item.editMeta { meta ->
                 meta.displayName(name.decoration(TextDecoration.ITALIC, false))
                 meta.lore(lore.map { it.decoration(TextDecoration.ITALIC, false) })
