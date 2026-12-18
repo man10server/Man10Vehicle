@@ -10,6 +10,7 @@ import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.giveOrDrop
 
 /**
  * What a car ticket looks like. [name] and [lore] are MiniMessage, so that they can be coloured.
@@ -60,7 +61,7 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
         var left = amount
         while (left > 0) {
             val size = minOf(left, spec().material.maxStackSize)
-            player.inventory.addItem(stack(size)).values.forEach { player.world.dropItem(player.location, it) }
+            player.giveOrDrop(stack(size))
             left -= size
         }
     }

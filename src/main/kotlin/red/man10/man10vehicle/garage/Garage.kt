@@ -14,6 +14,7 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.giveOrDrop
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
@@ -100,8 +101,7 @@ class Garage(
             }
             vehicles.putAway(record.id)
             val key = keys.create(record, lookup.modelName(record), nameOf(registrant), settings.keyGlints(record.tuning))
-            val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
-            left.forEach { admin.world.dropItem(admin.location, it) }
+            admin.giveOrDrop(key)
             admin.sendMessage(
                 Messages.success("「${record.name}」(${record.plate}) の鍵を再発行しました。")
                     .append(Messages.note(" (${record.keyVersion} 本目。これまでの鍵は使えなくなります)")),

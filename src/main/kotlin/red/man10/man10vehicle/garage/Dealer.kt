@@ -6,6 +6,7 @@ import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.giveOrDrop
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
@@ -114,10 +115,9 @@ class Dealer(
             }
             val key = keys.create(record, model.displayName, player.name, settings.keyGlints(record.tuning))
             // Someone who has left meanwhile finds the key where they stood.
-            val left = if (player.isOnline) player.inventory.addItem(key).values else listOf(key)
-            left.forEach { player.world.dropItem(player.location, it) }
+            val dropped = player.giveOrDrop(key)
             then(record)
-            if (left.isNotEmpty() && player.isOnline) {
+            if (dropped && player.isOnline) {
                 player.sendMessage(Messages.warn("持ち物がいっぱいなので、鍵を足元に落としました。"))
             }
         }

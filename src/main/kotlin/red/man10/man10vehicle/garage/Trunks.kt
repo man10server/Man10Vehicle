@@ -10,6 +10,7 @@ import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.giveOrDrop
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.storage.Background
@@ -137,7 +138,7 @@ class Trunks(
             val item = chest.getItem(slot) ?: continue
             if (keys.read(item)?.vehicleId != trunk.vehicle) continue
             chest.setItem(slot, null)
-            player.inventory.addItem(item).values.forEach { player.world.dropItem(player.location, it) }
+            player.giveOrDrop(item)
             returned = true
         }
         if (returned) player.sendMessage(Messages.warn("この車の鍵はトランクにしまえないので、お返ししました。"))
