@@ -14,7 +14,6 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
-import red.man10.man10vehicle.body.BodyDesign
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
@@ -58,49 +57,49 @@ class Garage(
         }
     }
 
-    /** Shows [viewer] the vehicles [creator] registered, each with a button that reissues its key. */
-    fun list(viewer: Player, creator: OfflinePlayer) {
-        background.run({ repository.listByCreator(creator.uniqueId) }) { result ->
+    /** Shows [viewer] the vehicles registered for [registrant], each with a button that reissues its key. */
+    fun list(viewer: Player, registrant: OfflinePlayer) {
+        background.run({ repository.listByRegistrant(registrant.uniqueId) }) { result ->
             val vehicles = result.getOrElse { e ->
-                plugin.logger.log(Level.SEVERE, "could not list the vehicles of ${creator.uniqueId}", e)
+                plugin.logger.log(Level.SEVERE, "could not list the vehicles of ${registrant.uniqueId}", e)
                 viewer.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }
-            val name = nameOf(creator)
+            val name = nameOf(registrant)
             if (vehicles.isEmpty()) {
-                viewer.sendMessage(Messages.warn("$name が登録した車はありません。"))
+                viewer.sendMessage(Messages.warn("$name の車は登録されていません。"))
                 return@run
             }
-            viewer.sendMessage(Messages.header("$name が登録した車 (${vehicles.size} 台)"))
+            viewer.sendMessage(Messages.header("$name の車 (${vehicles.size} 台)"))
             for (vehicle in vehicles) {
                 val rekey = "/vehicle admin rekey $name ${vehicle.plate}"
                 viewer.sendMessage(
                     // Only put in the chat box: every key issued before stops working once it is run.
                     Messages.line(Messages.button("再発行", rekey, "クリックで鍵の再発行コマンドを入力").clickEvent(ClickEvent.suggestCommand(rekey)))
                         .append(Component.text(" ${vehicle.name}", NamedTextColor.WHITE))
-                        .append(Messages.note(" (${vehicle.type.displayName}車 / ${vehicle.plate} / 鍵 ${vehicle.keyVersion} 本目)")),
+                        .append(Messages.note(" (${lookup.modelName(vehicle.model)} / ${vehicle.plate} / 鍵 ${vehicle.keyVersion} 本目)")),
                 )
             }
         }
     }
 
     /**
-     * Gives [admin] a new key for the vehicle [creator] registered under [number], and makes every key issued
+     * Gives [admin] a new key for the vehicle registered for [registrant] under [number], and makes every key issued
      * before stop working. The vehicle is put away if it is out, since it was brought out with one of those.
      */
-    fun reissueKey(admin: Player, creator: OfflinePlayer, number: Int) {
-        background.run({ repository.reissueKey(creator.uniqueId, number) }) { result ->
+    fun reissueKey(admin: Player, registrant: OfflinePlayer, number: Int) {
+        background.run({ repository.reissueKey(registrant.uniqueId, number) }) { result ->
             val record = result.getOrElse { e ->
-                plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $number of ${creator.uniqueId}", e)
+                plugin.logger.log(Level.SEVERE, "could not reissue the key of vehicle $number of ${registrant.uniqueId}", e)
                 admin.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }
             if (record == null) {
-                admin.sendMessage(Messages.error("その作成者とナンバーの車は登録されていません。"))
+                admin.sendMessage(Messages.error("その登録者とナンバーの車は登録されていません。"))
                 return@run
             }
             vehicles.putAway(record.id)
-            val key = keys.create(record, nameOf(creator), settings.keyGlints(record.tuning))
+            val key = keys.create(record, lookup.modelName(record), nameOf(registrant), settings.keyGlints(record.tuning))
             val left = if (admin.isOnline) admin.inventory.addItem(key).values else listOf(key)
             left.forEach { admin.world.dropItem(admin.location, it) }
             admin.sendMessage(
@@ -152,18 +151,10 @@ class Garage(
         if (!loading.add(key.vehicleId)) return
         lookup.lookUp(player, key) { record ->
             loading.remove(key.vehicleId)
-            if (record == null) return@lookUp
-            val design = try {
-                BodyDesign.load(record.type, record.design)
-            } catch (e: IllegalArgumentException) {
-                plugin.logger.log(Level.SEVERE, "vehicle ${record.id} has an unreadable design", e)
-                player.sendMessage(Messages.error("車のデータを読み込めませんでした。"))
-                return@lookUp
-            }
-            val scale = settings.body(record.type).scale
+            val model = record?.let { lookup.modelOf(player, it) } ?: return@lookUp
             val ground = clicked ?: player.location
             val heading = player.location.yaw
-            if (!Vehicle.fits(design, scale, ground, heading)) {
+            if (!Vehicle.fits(model, ground, heading)) {
                 player.sendMessage(Messages.error("ここには車を出す空きがありません。"))
                 player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
                 return@lookUp
@@ -171,10 +162,10 @@ class Garage(
             val replaced = vehicles.bringOut(
                 player.uniqueId,
                 key,
-                design,
-                scale,
-                settings.performance(record.type, record.tuning),
-                Condition(settings.body(record.type).durability, record.damage, settings.toughness(record.tuning)),
+                model,
+                model.item(),
+                settings.performance(model, record.tuning),
+                Condition(model.durability, record.damage, settings.toughness(record.tuning)),
                 ground,
                 heading,
                 settings.idleSeconds,

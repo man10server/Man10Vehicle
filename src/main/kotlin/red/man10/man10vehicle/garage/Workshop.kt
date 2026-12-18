@@ -5,6 +5,7 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
+import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.Background
@@ -35,11 +36,11 @@ class Workshop(
     /** Shows [player] the vehicle [key] opens: its condition and upgrades, and what mending or improving them costs. */
     fun status(player: Player, key: KeyData) {
         lookup.lookUp(player, key) { record ->
-            if (record == null) return@lookUp
+            val model = record?.let { lookup.modelOf(player, it) } ?: return@lookUp
             player.sendMessage(
-                Messages.header("「${record.name}」").append(Messages.note(" (${record.type.displayName}車 / ${record.plate})")),
+                Messages.header("「${record.name}」").append(Messages.note(" (${model.displayName} / ${record.plate})")),
             )
-            val durability = settings.body(record.type).durability
+            val durability = model.durability
             val health = Messages.info("耐久力 ${(durability - record.damage).coerceAtLeast(0)}/$durability")
             player.sendMessage(
                 if (record.damage == 0) {
@@ -57,7 +58,7 @@ class Workshop(
                         line.append(Messages.note("  最大"))
                     } else {
                         line.append(Messages.note("  次のレベル: "))
-                            .append(Messages.price(payments.describe(settings.upgradeCost(record.type, upgrade, level))))
+                            .append(Messages.price(payments.describe(settings.upgradeCost(model, upgrade, level))))
                     },
                 )
             }
@@ -76,13 +77,14 @@ class Workshop(
             done(bought)
         }
         lookup.lookUp(player, key) { record ->
-            val cost = record?.let { priceOf(player, it, upgrade) }
-            if (record == null || cost == null || !payments.charge(player, cost)) return@lookUp finish(false)
+            val model = record?.let { lookup.modelOf(player, it) }
+            val cost = model?.let { priceOf(player, record, it, upgrade) }
+            if (record == null || model == null || cost == null || !payments.charge(player, cost)) return@lookUp finish(false)
             val level = record.tuning.level(upgrade)
             background.run({ repository.raise(record.id, upgrade, level) }) { result ->
                 if (result.getOrDefault(false)) {
                     val tuning = record.tuning.with(upgrade, level + 1)
-                    vehicles.retune(record.id, settings.performance(record.type, tuning), settings.toughness(tuning))
+                    vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
                     if (settings.keyGlints(tuning)) keys.glint(player, key)
                     player.sendMessage(
                         Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level + 1} にしました。"),
@@ -133,15 +135,15 @@ class Workshop(
         }
     }
 
-    /** What the next level of [upgrade] costs for [record], or null after telling [player] why they cannot have it. */
-    private fun priceOf(player: Player, record: VehicleRecord, upgrade: Upgrade): Cost? {
+    /** What the next level of [upgrade] costs for [record], a vehicle of [model], or null after telling [player] why they cannot have it. */
+    private fun priceOf(player: Player, record: VehicleRecord, model: VehicleModel, upgrade: Upgrade): Cost? {
         val spec = settings.upgrade(upgrade)
         val level = record.tuning.level(upgrade)
         if (level >= spec.maxLevel) {
             player.sendMessage(Messages.error("${upgrade.displayName}はこれ以上強化できません。"))
             return null
         }
-        val cost = settings.upgradeCost(record.type, upgrade, level)
+        val cost = settings.upgradeCost(model, upgrade, level)
         val shortfall = payments.shortfall(player, cost) ?: return cost
         player.sendMessage(shortfall)
         return null

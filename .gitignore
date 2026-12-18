@@ -10,3 +10,6 @@ local.properties
 
 # Test server
 test-server/
+
+# Python
+__pycache__/

@@ -50,4 +50,11 @@ tasks {
     build {
         dependsOn(shadowJar)
     }
+
+    // The sample resource pack that draws the vehicles of the bundled config.yml, zipped for a server to send.
+    register<Zip>("samplePack") {
+        from("resourcepack/pack")
+        archiveFileName.set("Man10Vehicle-sample-pack.zip")
+        destinationDirectory.set(layout.buildDirectory.dir("resourcepack"))
+    }
 }

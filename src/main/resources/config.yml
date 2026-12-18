@@ -2,8 +2,7 @@
 # （mysql の変更だけは、サーバーの再起動が必要です。）
 
 # 登録した車を保存するデータベース（MySQL）。
-# 接続できない場合もプラグインは動きますが、使えるのはプレビューだけになり、
-# 車の登録と、鍵での出し入れはできません。
+# 接続できない場合もプラグインは動きますが、車の登録と、鍵での出し入れはできません。
 mysql:
   host: localhost
   port: 3306
@@ -14,11 +13,6 @@ mysql:
 # 鍵で出した車が、誰も乗っていないまま何秒たったら自動でしまわれるか。
 # しまわれた車は、鍵を使えばまた出せます。
 idle_seconds: 300
-
-# 車に乗っている間、プレイヤーを車体と同じ倍率に縮めるかどうか。
-# 車は建築より小さく表示されるので、縮めないと頭が屋根を突き抜けることがあります。
-# 降りると元の大きさに戻ります。
-shrink_riders: false
 
 # 車を使えるワールド（マップ）の名前。ここに無いワールドでは、鍵を使っても車を出せません。
 # 初期状態は空で、どのワールドでも車は使えません。
@@ -37,14 +31,14 @@ ticket:
   material: PAPER
   name: <gold>カーチケット
   lore:
-    - <white>車の作成やアップグレードに使用する
+    - <white>車の購入やアップグレードに使用する
   custom_model_data: 1
 
 # カスタマイズ。鍵を持っている人が、1 レベルずつ購入できます。
 #   effects: レベルごとの効果。先頭がレベル 0（何もしていない状態）です。
-#            車体クラスの性能（下の bodies の performance）に掛ける倍率を書きます。
+#            車種の性能（下の models の performance）に掛ける倍率を書きます。
 #   costs:   レベル 1、レベル 2 … に上げるための基準価格。
-#            実際の価格は、車体クラスの price_multiplier（下の bodies）を掛けた額になります。
+#            実際の価格は、車種の price_multiplier（下の models）を掛けた額になります。
 #            お金は { money: 1000 }、カーチケットは { ticket: 2 } のように書き、
 #            両方を書くと両方が必要になります。{ money: 0 } のように書くと無料です。
 #            費用に端数が出る場合（倍率を掛けた結果や、小数で書いた値）は、すべて切り上げます。
@@ -104,11 +98,21 @@ crash:
 repair:
   cost: { ticket: 2 }
 
-# 車体クラス（small = 小型、medium = 中型、large = 大型）。
-#   width / length / height: 建築できる大きさの上限（ブロック数）。length が車の前後方向です。
-#   display_width:    幅いっぱいに建築した車が、ワールド上で何ブロック幅に見えるか。車体の縮尺が決まります。
-#   seats:            乗れる人数（運転手を含む）。
-#   performance:      このクラスの車の走行性能。
+# 車種。リソースパックの 3D モデル 1 つが、1 つの車種になります。
+# 車種の名前（chiron など）は、半角の英小文字・数字・_ で付けます。
+# 登録済みの車は車種をこの名前で覚えているので、名前を変えたり消したりすると、その車種の車は出せなくなります。
+#   name:             表示名。
+#   item_model:       リソースパックのアイテムモデル。man10vehicle:chiron なら
+#                     assets/man10vehicle/items/chiron.json を指します。
+#                     モデルは「底面の中心が (8, 0, 8)、前が北」になるように作ります。
+#   scale:            モデルを何倍の大きさで表示するか。
+#   size:             当たり判定の大きさ（ブロック数）。width が左右、length が前後、height が高さです。
+#                     障害物との衝突、車を出せる場所の判定、乗るときのクリック範囲に使います。
+#   seats:            座席の位置（ブロック数）。車体の底面の中心から、right が右、up が上、forward が前です。
+#                     最初の 1 つが運転席で、書いた数が乗れる人数になります。
+#   rider_scale:      乗っている間のプレイヤーの大きさ。1 で元のままです。降りると元に戻ります。
+#                     車高の低い車は、小さくしないと頭が屋根を突き抜けます。
+#   performance:      走行性能。
 #     max_speed:      最高速度（ブロック/tick）。0.4 で秒速 8 ブロックです。
 #     acceleration:   前進キーを押している間、1 tick ごとに増える速度。
 #     turn_rate:      最高速度で走っているときに、1 tick で曲がる角度（度）。
@@ -117,48 +121,41 @@ repair:
 #     braking:        ブレーキをかけている間、1 tick ごとに減る速度。
 #   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
 #   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
-#   registration_cost: /vehicle create で車を登録するときの費用。書き方は upgrades の costs と同じです。
-# 車体に使えるブロック数の上限は「width × length × height × (display_width ÷ width)」の切り捨てです。
-bodies:
-  small:
-    width: 3
-    length: 4
-    height: 4
-    display_width: 2.5
-    seats: 1
+#   price:            車の価格。書き方は upgrades の costs と同じです。
+models:
+  chiron:
+    name: シロン
+    item_model: man10vehicle:chiron
+    scale: 1.6
+    size: { width: 2.0, length: 4.5, height: 1.2 }
+    seats:
+      - { right: 0.42, up: 0.13, forward: 0.1 }
+      - { right: -0.42, up: 0.13, forward: 0.1 }
+    rider_scale: 0.75
     performance:
-      max_speed: 0.4
-      acceleration: 0.5
-      turn_rate: 5
+      max_speed: 0.8
+      acceleration: 0.2
+      turn_rate: 4
       braking: 0.1
-    durability: 10
-    price_multiplier: 1.0
-    registration_cost: { ticket: 4 }
-  medium:
-    width: 4
-    length: 5
-    height: 5
-    display_width: 3
-    seats: 2
+    durability: 15
+    price_multiplier: 3.0
+    price: { ticket: 10 }
+  cybertruck:
+    name: サイバートラック
+    item_model: man10vehicle:cybertruck
+    scale: 2.0
+    size: { width: 2.2, length: 4.7, height: 1.5 }
+    seats:
+      - { right: 0.5, up: 0.5, forward: 0.5 }
+      - { right: -0.5, up: 0.5, forward: 0.5 }
+      - { right: 0.5, up: 0.4, forward: -0.45 }
+      - { right: -0.5, up: 0.4, forward: -0.45 }
+    rider_scale: 0.9
     performance:
       max_speed: 0.6
       acceleration: 0.3
       turn_rate: 4
       braking: 0.1
-    durability: 15
-    price_multiplier: 1.5
-    registration_cost: { ticket: 6 }
-  large:
-    width: 5
-    length: 7
-    height: 6
-    display_width: 3.5
-    seats: 4
-    performance:
-      max_speed: 0.8
-      acceleration: 0.1
-      turn_rate: 4.0
-      braking: 0.05
     durability: 20
-    price_multiplier: 3.0
-    registration_cost: { ticket: 10 }
+    price_multiplier: 1.5
+    price: { ticket: 6 }

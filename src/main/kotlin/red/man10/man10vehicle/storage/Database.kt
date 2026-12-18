@@ -69,8 +69,8 @@ class Database(private val logger: Logger) {
         const val CONNECTION_TIMEOUT_MILLIS = 5_000L
 
         /**
-         * number is 0 to 9999 and what players tell a creator's vehicles apart by. design is the body
-         * as BodyDesign.toBytes makes it. A key opens the vehicle only while its version matches.
+         * number is 0 to 9999 and what players tell the vehicles one player registered apart by. model is
+         * the vehicle's model by its name in config.yml. A key opens the vehicle only while its version matches.
          * The _level columns are named after Upgrade.key. damage counts the crashes the body has taken
          * since it was last repaired.
          */
@@ -79,8 +79,7 @@ class Database(private val logger: Logger) {
                 id          CHAR(36)    PRIMARY KEY,
                 number      SMALLINT    NOT NULL,
                 name        VARCHAR(64) NOT NULL,
-                body_type   VARCHAR(16) NOT NULL,
-                design      MEDIUMBLOB  NOT NULL,
+                model       VARCHAR(32) NOT NULL,
                 key_version INT         NOT NULL DEFAULT 1,
                 speed_level        TINYINT NOT NULL DEFAULT 0,
                 acceleration_level TINYINT NOT NULL DEFAULT 0,
@@ -89,9 +88,9 @@ class Database(private val logger: Logger) {
                 toughness_level    TINYINT NOT NULL DEFAULT 0,
                 key_glint_level    TINYINT NOT NULL DEFAULT 0,
                 damage      INT         NOT NULL DEFAULT 0,
-                created_by  CHAR(36)    NOT NULL,
-                created_at  DATETIME    NOT NULL,
-                UNIQUE KEY uq_creator_number (created_by, number)
+                registered_by CHAR(36)  NOT NULL,
+                registered_at DATETIME  NOT NULL,
+                UNIQUE KEY uq_registrant_number (registered_by, number)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """
     }
