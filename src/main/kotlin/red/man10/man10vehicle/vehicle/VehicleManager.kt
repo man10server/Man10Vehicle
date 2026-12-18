@@ -16,6 +16,7 @@ import org.bukkit.event.entity.EntityMountEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.player.PlayerSwapHandItemsEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
@@ -233,6 +234,22 @@ class VehicleManager(
         )
     }
 
+    // The key that swaps hands is the light switch of whoever drives.
+    @EventHandler(ignoreCancelled = true)
+    fun onSwapHands(event: PlayerSwapHandItemsEvent) {
+        val vehicle = drivenBy(event.player) ?: return
+        event.isCancelled = true
+        vehicle.headlights = !vehicle.headlights
+        event.player.playSound(event.player.location, Sound.BLOCK_LEVER_CLICK, SWITCH_VOLUME, if (vehicle.headlights) 1.2f else 0.9f)
+    }
+
+    /** The vehicle [player] sits in the driver's seat of, or null when they drive none. */
+    private fun drivenBy(player: Player): Vehicle? {
+        val carrier = player.vehicle ?: return null
+        val vehicle = byEntity[carrier.uniqueId]?.vehicle ?: return null
+        return vehicle.takeIf { it.seats.first().carrier == carrier }
+    }
+
     // Someone who leaves the server in a seat would come back where the seat was, which is in the ground.
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
@@ -334,7 +351,9 @@ class VehicleManager(
         // How far from the seat the server may put someone who simply got out, in blocks.
         private const val GOT_OUT_RANGE = 3.0
 
-        const val DRIVING_HELP = "W/S で前後、A/D で旋回、スペースでブレーキ、スニークで降ります。"
+        const val DRIVING_HELP = "W/S 前後 ・ A/D 旋回 ・ スペース ブレーキ ・ F ライト ・ スニーク 降りる"
+
+        private const val SWITCH_VOLUME = 0.6f
 
         private const val BROKEN_HELP = "鍵を持って /vehicle tune で修理できます。"
 
