@@ -50,8 +50,15 @@ class VehicleModel(
     /** Something about the vehicle that there is a choice of, such as its wheels. The first of [choices] is what it comes with. */
     class Option(val name: String, val icon: Material, val choices: List<Choice>)
 
-    /** One of the things an [Option] can be. The item model knows it by [id], and changing to it costs [cost]. */
-    class Choice(val id: String, val name: String, val cost: Cost)
+    /**
+     * One of the things an [Option] can be. The item model knows it by [id], and changing to it costs [cost].
+     * A choice with a [sound] is a horn, and that the sound it makes: one the game or the resource pack has,
+     * by its name there.
+     */
+    class Choice(val id: String, val name: String, val cost: Cost, val sound: String?)
+
+    /** The sound the horn of a vehicle that looks as [appearance] says makes, or null when it has no horn. */
+    fun hornOf(appearance: Appearance): String? = options.indices.firstNotNullOfOrNull { choiceOf(appearance, it).sound }
 
     /** The colour of colour slot [slot] on a vehicle that looks as [appearance] says, as RGB. */
     fun colorOf(appearance: Appearance, slot: Int): Int = appearance.color(slot) ?: colors[slot].default
@@ -128,7 +135,7 @@ class VehicleModel(
                     val id = text(choice["id"], "$here.id")
                     require(ID.matches(id)) { "$here.id: a choice is named with up to $MAX_ID_LENGTH of a-z, 0-9 and _" }
                     val cost = choice["cost"]?.let { Cost.parse(requireNotNull(it as? Map<*, *>) { "$here.cost must be a price" }, "$here.cost") }
-                    Choice(id, text(choice["name"], "$here.name"), cost ?: Cost.FREE)
+                    Choice(id, text(choice["name"], "$here.name"), cost ?: Cost.FREE, choice["sound"]?.toString())
                 }
                 require(choices.size in 1..PaintSpec.MAX_COLORS) {
                     "$at.choices must list 1 to ${PaintSpec.MAX_COLORS} choices, the first being what the vehicle comes with"

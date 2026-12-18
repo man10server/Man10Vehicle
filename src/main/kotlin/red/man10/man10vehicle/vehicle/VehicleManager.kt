@@ -1,10 +1,12 @@
 package red.man10.man10vehicle.vehicle
 
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
 import org.bukkit.Sound
+import org.bukkit.SoundCategory
 import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Player
@@ -12,9 +14,11 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDismountEvent
+import org.bukkit.event.block.Action
 import org.bukkit.event.entity.EntityMountEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerSwapHandItemsEvent
 import org.bukkit.inventory.EquipmentSlot
@@ -63,6 +67,9 @@ class VehicleManager(
 
         // Whether its riders have been told, since it was brought out, that crashes damage it.
         var warned = false
+
+        // The server tick the horn was last sounded in.
+        var honked = 0
     }
 
     /** Told the id of a vehicle and its new damage whenever a crash damages it. */
@@ -89,7 +96,8 @@ class VehicleManager(
 
     /**
      * Brings the vehicle that [key] opens, one of [model] that looks like [look], out onto [ground] with its
-     * front pointing at [heading], to drive as [performance] says and in the state [condition] says. Only
+     * front pointing at [heading], to drive as [performance] says and in the state [condition] says, and
+     * with [horn] for a horn if it is to have one. Only
      * holders of [key] may drive it, and it is put away once nobody has ridden it for [idleSeconds].
      * A player has one vehicle out at a time: whatever else [bringer] had brought out is put away,
      * and the answer is whether there was anything.
@@ -99,6 +107,7 @@ class VehicleManager(
         key: KeyData,
         model: VehicleModel,
         look: ItemStack,
+        horn: String?,
         performance: Performance,
         condition: Condition,
         ground: Location,
@@ -110,6 +119,7 @@ class VehicleManager(
         others.forEach(::remove)
         val vehicle = Vehicle.spawn(model, look, performance, ground, heading)
         vehicle.immobile = condition.isBroken
+        vehicle.horn = horn
         register(Entry(vehicle, key, condition, idleSeconds, bringer))
         return others.isNotEmpty()
     }
@@ -149,9 +159,11 @@ class VehicleManager(
         entry.condition.toughness = toughness
     }
 
-    /** Makes the vehicle [id] look like [look], an item of its model, if it is out. */
-    fun restyle(id: UUID, look: ItemStack) {
-        byId[id]?.vehicle?.restyle(look)
+    /** Makes the vehicle [id] look like [look], an item of its model, and sound like [horn], if it is out. */
+    fun restyle(id: UUID, look: ItemStack, horn: String?) {
+        val vehicle = byId[id]?.vehicle ?: return
+        vehicle.restyle(look)
+        vehicle.horn = horn
     }
 
     /** Undoes all the damage to the vehicle [id], if it is out. */
@@ -234,20 +246,44 @@ class VehicleManager(
         )
     }
 
+    // A left click is the horn of whoever drives: one at nothing, or at a block,
+    @EventHandler
+    fun onLeftClick(event: PlayerInteractEvent) {
+        if (event.action == Action.LEFT_CLICK_AIR || event.action == Action.LEFT_CLICK_BLOCK) honk(event.player)
+    }
+
+    // or one at an entity, which from the driver's seat is mostly the vehicle itself.
+    @EventHandler
+    fun onAttack(event: PrePlayerAttackEntityEvent) {
+        if (honk(event.player)) event.isCancelled = true
+    }
+
+    /** Sounds the horn of the vehicle [player] drives. False when they drive none. */
+    private fun honk(player: Player): Boolean {
+        val entry = driving(player) ?: return false
+        val horn = entry.vehicle.horn ?: return true
+        val now = plugin.server.currentTick
+        if (now - entry.honked < HORN_COOLDOWN_TICKS) return true
+        entry.honked = now
+        val at = entry.vehicle.location
+        at.world.playSound(at, horn, SoundCategory.PLAYERS, HORN_VOLUME, 1f)
+        return true
+    }
+
     // The key that swaps hands is the light switch of whoever drives.
     @EventHandler(ignoreCancelled = true)
     fun onSwapHands(event: PlayerSwapHandItemsEvent) {
-        val vehicle = drivenBy(event.player) ?: return
+        val vehicle = driving(event.player)?.vehicle ?: return
         event.isCancelled = true
         vehicle.headlights = !vehicle.headlights
         event.player.playSound(event.player.location, Sound.BLOCK_LEVER_CLICK, SWITCH_VOLUME, if (vehicle.headlights) 1.2f else 0.9f)
     }
 
     /** The vehicle [player] sits in the driver's seat of, or null when they drive none. */
-    private fun drivenBy(player: Player): Vehicle? {
+    private fun driving(player: Player): Entry? {
         val carrier = player.vehicle ?: return null
-        val vehicle = byEntity[carrier.uniqueId]?.vehicle ?: return null
-        return vehicle.takeIf { it.seats.first().carrier == carrier }
+        val entry = byEntity[carrier.uniqueId] ?: return null
+        return entry.takeIf { it.vehicle.seats.first().carrier == carrier }
     }
 
     // Someone who leaves the server in a seat would come back where the seat was, which is in the ground.
@@ -351,7 +387,11 @@ class VehicleManager(
         // How far from the seat the server may put someone who simply got out, in blocks.
         private const val GOT_OUT_RANGE = 3.0
 
-        const val DRIVING_HELP = "W/S 前後 ・ A/D 旋回 ・ スペース ブレーキ ・ F ライト ・ スニーク 降りる"
+        const val DRIVING_HELP = "W/S 前後 ・ A/D 旋回 ・ スペース ブレーキ ・ F ライト ・ 左クリック ホーン ・ スニーク 降りる"
+
+        // Loud enough to be heard some thirty blocks off, and no oftener than twice a second.
+        private const val HORN_VOLUME = 2.0f
+        private const val HORN_COOLDOWN_TICKS = 10
 
         private const val SWITCH_VOLUME = 0.6f
 

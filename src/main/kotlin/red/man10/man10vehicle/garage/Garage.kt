@@ -164,6 +164,7 @@ class Garage(
                 key,
                 model,
                 model.item(record.appearance, record.number),
+                model.hornOf(record.appearance),
                 settings.performance(model, record.tuning),
                 Condition(model.durability, record.damage, settings.toughness(record.tuning)),
                 ground,
