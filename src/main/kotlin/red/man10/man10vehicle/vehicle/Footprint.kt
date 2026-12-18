@@ -30,21 +30,51 @@ internal class Footprint(private val model: VehicleModel) {
         }
     }
 
+    // 車の向きに合わせて回した調査点の位置（底面の中心からの x と z のずれ）。
+    // 1 tick の間に何度も調べるが、向きが変わるのは多くても 1 回なので、向きが変わったときだけ計算し直す。
+    private val offsetX = DoubleArray(probes.size)
+    private val offsetZ = DoubleArray(probes.size)
+    private var turnedTo = Float.NaN
+
+    /** 調査点を、向き [heading] に合わせて回す。前回と同じ向きなら何もしない。 */
+    private fun turnTo(heading: Float) {
+        if (heading == turnedTo) return
+        turnedTo = heading
+        val radians = Math.toRadians(heading.toDouble())
+        val cos = cos(radians)
+        val sin = sin(radians)
+        probes.forEachIndexed { index, probe ->
+            offsetX[index] = -probe.right * cos - probe.forward * sin
+            offsetZ[index] = -probe.right * sin + probe.forward * cos
+        }
+    }
+
+    /** ([x], [z]) のあるチャンクが読み込まれているかどうか。 */
+    private fun isLoaded(world: World, x: Double, z: Double): Boolean =
+        world.isChunkLoaded(Location.locToBlock(x) shr 4, Location.locToBlock(z) shr 4)
+
     /**
      * 底面の中心が ([x], [z])、向きが [heading] のときに、車体が乗る地面の高さを返す。
      * 高さ [base] から来たものとして、1 段上から [reach] 下までの範囲で、底面の下にある一番高い面を探す。
      * その範囲に地面がなければ NaN を、底面の一部が 1 段より高いものにめり込むなら null を返す。
      */
     fun ground(world: World, x: Double, base: Double, z: Double, heading: Float, reach: Double): Double? {
-        val radians = Math.toRadians(heading.toDouble())
-        val cos = cos(radians)
-        val sin = sin(radians)
+        turnTo(heading)
         val top = base + STEP_HEIGHT + PROBE_MARGIN
         var ground = Double.NaN
-        for (probe in probes) {
-            val probeX = x - probe.right * cos - probe.forward * sin
-            val probeZ = z - probe.right * sin + probe.forward * cos
-            if (!world.isChunkLoaded(Location.locToBlock(probeX) shr 4, Location.locToBlock(probeZ) shr 4)) return null
+        // 隣り合う調査点はたいてい同じチャンクにあるので、チャンクが変わったときだけ読み込みを確かめる。
+        var chunkX = Int.MIN_VALUE
+        var chunkZ = Int.MIN_VALUE
+        for (index in offsetX.indices) {
+            val probeX = x + offsetX[index]
+            val probeZ = z + offsetZ[index]
+            val inChunkX = Location.locToBlock(probeX) shr 4
+            val inChunkZ = Location.locToBlock(probeZ) shr 4
+            if (inChunkX != chunkX || inChunkZ != chunkZ) {
+                if (!world.isChunkLoaded(inChunkX, inChunkZ)) return null
+                chunkX = inChunkX
+                chunkZ = inChunkZ
+            }
             val hit = world.rayTraceBlocks(
                 Location(world, probeX, top, probeZ),
                 DOWN,
@@ -65,17 +95,15 @@ internal class Footprint(private val model: VehicleModel) {
      * 走るときに乗り越えられる 1 段の高さから屋根までの間に、底面の上を塞ぐものがなければ置ける。
      */
     fun fits(ground: Location, heading: Float): Boolean {
+        turnTo(heading)
         val world = ground.world
-        val radians = Math.toRadians(heading.toDouble())
-        val cos = cos(radians)
-        val sin = sin(radians)
         val from = ground.y + STEP_HEIGHT + PROBE_MARGIN
         // ブロックの中から始まった調査はすぐに当たるので、1 段より低い車でも壁を見つけられる。
         val room = max(model.height - STEP_HEIGHT - PROBE_MARGIN, PROBE_MARGIN)
-        return probes.none { probe ->
-            val probeX = ground.x - probe.right * cos - probe.forward * sin
-            val probeZ = ground.z - probe.right * sin + probe.forward * cos
-            !world.isChunkLoaded(Location.locToBlock(probeX) shr 4, Location.locToBlock(probeZ) shr 4) ||
+        return offsetX.indices.none { index ->
+            val probeX = ground.x + offsetX[index]
+            val probeZ = ground.z + offsetZ[index]
+            !isLoaded(world, probeX, probeZ) ||
                 world.rayTraceBlocks(Location(world, probeX, from, probeZ), UP, room, FluidCollisionMode.NEVER, true) != null
         }
     }
