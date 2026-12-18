@@ -163,6 +163,8 @@ class VehicleModel(
                     acceleration = positive("performance.acceleration"),
                     turnRate = positive("performance.turn_rate"),
                     braking = positive("performance.braking"),
+                    // Nitro is fitted, never built in.
+                    boost = 1.0,
                 ),
                 durability = durability,
                 priceMultiplier = positive("price_multiplier"),

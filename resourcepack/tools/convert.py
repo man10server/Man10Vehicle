@@ -98,6 +98,10 @@ WINGS = ["sport", "gt"]
 STICKERS = ["number", "star"]
 BEACONS = {"red": 0xFF2A2A, "blue": 0x2A6BFF, "amber": 0xFFB000}
 
+# The colour of the light a burning nitro throws on the ground, and how far from the middle of the tail its nozzles are.
+NITRO_GLOW = 0x4FA8FF
+NOZZLE_OFFSET = 4.3
+
 
 # --- geometry ---------------------------------------------------------------------------------
 
@@ -533,6 +537,29 @@ def digit_part(elements, position):
     ]
 
 
+def nitro_part(elements):
+    """The nitro burning: a jet of flame out of the tail on either side of the plate, and its light on the ground."""
+    lo, hi = bounds(elements)
+    _, (y, _) = plate_places(elements)
+    flame = all_faces("#flame")
+    out = []
+    for x in (8 - NOZZLE_OFFSET, 8 + NOZZLE_OFFSET):
+        rear = reach(elements, 2, 1, [x, y, 0])
+        if rear is None:
+            rear = hi[2]
+        # A model has no room beyond 32, and a long car ends just short of it: the jet is as long as that leaves it.
+        tip = min(rear + 2.4, 32)
+        out.append(box([x - 0.5, y - 0.5, rear - 0.1], [x + 0.5, y + 0.5, tip], flame))
+        out.append(box([x - 0.8, y - 0.8, rear - 0.1], [x + 0.8, y + 0.8, (rear + tip) / 2], flame))
+    # Over the light of the neon, which is a sheet like this one.
+    out.append(box(
+        [1, 0.14, hi[2] - 7],
+        [15, 0.16, min(hi[2] + 5, 32)],
+        {"up": {"uv": [0, 0, 16, 16], "texture": "#glow", "tintindex": 0}},
+    ))
+    return [glowing(e) for e in out]
+
+
 # --- textures ---------------------------------------------------------------------------------
 
 def solid(path, colour, size=16):
@@ -649,6 +676,14 @@ def beacon_texture(path):
     rows = [[(255, 255, 255, 255)] * 16 for _ in range(16)] + [[(70, 70, 70, 255)] * 16 for _ in range(16)]
     png.write(path, 16, 32, rows)
     write_json(path + ".mcmeta", {"animation": {"frametime": 6}})
+
+
+def flame_texture(path):
+    """A flame that flickers between shades of blue, a frame for each."""
+    shades = [(150, 215, 255), (80, 165, 255), (200, 238, 255), (60, 140, 255)]
+    rows = [[shade + (255,)] * 16 for shade in shades for _ in range(16)]
+    png.write(path, 16, 16 * len(shades), rows)
+    write_json(path + ".mcmeta", {"animation": {"frametime": 2}})
 
 
 def sticker_texture(path, style):
@@ -890,6 +925,10 @@ def convert(name, spec, source_root, pack):
         lamps = [e for e in rest if any(moved(l, shift) == e for l in lamps)]
         parts.append(flagged(flag, shown(part(f"lamp_{lamp}", {"lamp": f"{texture}/lamp_{lamp}"}, lamp_part(lamps)))))
 
+    # The flag after those of the lamps is set while the nitro burns.
+    burning = part("nitro", {"flame": f"{texture}/flame", "glow": f"{texture}/glow"}, nitro_part(rest))
+    parts.append(flagged(2, shown(burning, constant(NITRO_GLOW))))
+
     # The plugin gives the number of the car digit by digit, each one more than it is, so that nothing stands for no plate.
     parts.append(numbered(0, [shown(part("plate", {"plate": f"{texture}/plate"}, plate_part(rest)))]))
     for position in range(4):
@@ -938,6 +977,7 @@ def main():
         digit_texture(os.path.join(textures_dir, "digit", digit + ".png"), digit)
     glow_texture(os.path.join(textures_dir, "glow.png"))
     beacon_texture(os.path.join(textures_dir, "beacon.png"))
+    flame_texture(os.path.join(textures_dir, "flame.png"))
     for sticker in STICKERS:
         sticker_texture(os.path.join(textures_dir, "sticker", sticker + ".png"), sticker)
     for name, shade in (("stripe", stripe), ("flame", flame), ("checker", checker)):

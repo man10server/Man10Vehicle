@@ -50,8 +50,11 @@ class Vehicle private constructor(
         val rider: Player? get() = carrier.passengers.firstNotNullOfOrNull { it as? Player }
     }
 
-    /** What is asked of a vehicle for a tick: [throttle] and [steer] are -1, 0 or 1, backwards and left being the negative. */
-    class Controls(val throttle: Int, val steer: Int, val brake: Boolean)
+    /**
+     * What is asked of a vehicle for a tick: [throttle] and [steer] are -1, 0 or 1, backwards and left being
+     * the negative, and [boost] asks for the nitro on top of the throttle.
+     */
+    class Controls(val throttle: Int, val steer: Int, val brake: Boolean, val boost: Boolean = false)
 
     /**
      * What a vehicle ran into during a tick: [speed] is how fast it hit something in its way, as a share
@@ -94,6 +97,16 @@ class Vehicle private constructor(
 
     private var braking = false
 
+    // Ticks of burning left in the nitro tank, which fills again while none of it burns.
+    private var fuel = NITRO_TICKS.toDouble()
+
+    /** Whether the nitro is burning. */
+    var boosting = false
+        private set
+
+    /** How full the nitro tank is, from 0 to 1. Null when the vehicle has no nitro. */
+    val nitro: Double? get() = if (performance.boost > 1.0) fuel / NITRO_TICKS else null
+
     // The lamps as the body was last shown with them, in the order the item model knows them by.
     private var lit = lamps()
 
@@ -103,6 +116,13 @@ class Vehicle private constructor(
     val location: Location get() = body.location
 
     val hasRiders: Boolean get() = seats.any { it.rider != null }
+
+    /**
+     * Where players see the middle of the vehicle's tail, at the height its exhaust is about at. Clients glide
+     * the vehicle to where it is, so they see it as far behind that as it goes in the ticks the glide takes.
+     */
+    val tail: Location
+        get() = place(body.location, 0.0, model.height * EXHAUST_HEIGHT, -model.length / 2 - speed * TELEPORT_DURATION, heading)
 
     /** How fast the vehicle is going, in blocks a tick: backwards when negative. */
     val velocity: Double get() = speed
@@ -139,10 +159,11 @@ class Vehicle private constructor(
     fun tick(): Impact? {
         if (!body.isValid) return null
         val controls = seats.first().rider?.currentInput
-            ?.let { Controls(axis(it.isForward, it.isBackward), axis(it.isRight, it.isLeft), it.isJump) }
+            ?.let { Controls(axis(it.isForward, it.isBackward), axis(it.isRight, it.isLeft), it.isJump, it.isSprint) }
             ?: autopilot
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
             braking = false
+            burn(wanted = false)
             light()
             face(now = true)
             return null
@@ -151,6 +172,7 @@ class Vehicle private constructor(
         braking = controls != null && (controls.brake || controls.throttle * speed < 0)
         val throttle = if (controls == null || immobile) 0 else controls.throttle
         val steer = controls?.steer ?: 0
+        burn(wanted = controls?.boost == true && throttle > 0 && !controls.brake)
         val carried = speed
         speed = accelerate(throttle, brake = controls?.brake == true)
 
@@ -158,8 +180,9 @@ class Vehicle private constructor(
         val world = from.world
         val previousHeading = heading
         // Steering scales with speed like a car: no turning on the spot, mirrored in reverse.
+        // Past its own top speed, on nitro, it turns no faster, so the turn it makes is wider.
         if (steer != 0 && speed != 0.0) {
-            val turn = steer * performance.turnRate * speed / performance.maxSpeed
+            val turn = steer * performance.turnRate * min(speed / performance.maxSpeed, 1.0)
             heading = Location.normalizeYaw(heading + turn.toFloat())
         }
 
@@ -247,7 +270,7 @@ class Vehicle private constructor(
         body.setItemStack(lighted(look, lit))
     }
 
-    private fun lamps(): List<Boolean> = listOf(braking, headlights)
+    private fun lamps(): List<Boolean> = listOf(braking, headlights, boosting)
 
     /** Shows the body with the lamps as they now are, if they are not as it was last shown. */
     private fun light() {
@@ -279,13 +302,30 @@ class Vehicle private constructor(
 
     private fun axis(positive: Boolean, negative: Boolean): Int = (if (positive) 1 else 0) - (if (negative) 1 else 0)
 
+    /**
+     * Burns nitro for this tick if it is [wanted] and the vehicle has some, and lets the tank fill when not.
+     * Lighting it takes more in the tank than keeping it lit, or holding the key on an empty tank
+     * would make it sputter.
+     */
+    private fun burn(wanted: Boolean) {
+        boosting = wanted && performance.boost > 1.0 && fuel >= (if (boosting) 1.0 else NITRO_IGNITION_TICKS)
+        fuel = if (boosting) fuel - 1 else min(fuel + NITRO_REFILL, NITRO_TICKS.toDouble())
+    }
+
     /** The speed after one tick of [throttle], which is -1, 0 or 1, or of braking. */
     private fun accelerate(throttle: Int, brake: Boolean): Double {
         val slowed = if (speed > 0) max(speed - performance.braking, 0.0) else min(speed + performance.braking, 0.0)
+        val top = if (boosting) performance.maxSpeed * performance.boost else performance.maxSpeed
+        val gain = if (boosting) performance.acceleration * NITRO_THRUST else performance.acceleration
         return when {
             brake -> slowed
             // Steering against the way the vehicle is going brakes it first.
-            throttle > 0 -> if (speed < 0) slowed else min(speed + performance.acceleration, performance.maxSpeed)
+            throttle > 0 -> when {
+                speed < 0 -> slowed
+                // Faster than it goes by itself, as when the nitro has just gone out, it eases back to what it can do.
+                speed > top -> max(speed * NITRO_FADE, top)
+                else -> min(speed + gain, top)
+            }
             throttle < 0 ->
                 if (speed > 0) slowed else max(speed - performance.acceleration, -performance.maxSpeed * REVERSE_RATIO)
             abs(speed) < STOP_SPEED -> 0.0
@@ -335,6 +375,17 @@ class Vehicle private constructor(
         private const val STOP_SPEED = 0.005
         private const val GRAVITY = 0.08
 
+        // How long a full tank of nitro burns, in ticks, how much of that there must be in it to light it,
+        // and how much comes back each tick none burns: a full tank in ten seconds.
+        private const val NITRO_TICKS = 60
+        private const val NITRO_IGNITION_TICKS = 20.0
+        private const val NITRO_REFILL = 0.3
+
+        // How many times its own acceleration a vehicle has while its nitro burns,
+        // and the share of its speed it keeps each tick while it is faster than it goes without.
+        private const val NITRO_THRUST = 2.0
+        private const val NITRO_FADE = 0.98
+
         // The farthest a vehicle moves between two looks at what is in its way, in blocks.
         private const val MAX_STRIDE = 0.4
 
@@ -356,6 +407,9 @@ class Vehicle private constructor(
 
         // How far beyond its size a vehicle may show, in blocks: mirrors, a wing, whatever the model has sticking out.
         private const val CULLING_MARGIN = 1.0
+
+        // How high its exhaust is, as a share of the height of the vehicle.
+        private const val EXHAUST_HEIGHT = 0.25
 
         // How far from the side of the vehicle someone leaving it is put, in blocks.
         private const val EXIT_CLEARANCE = 0.6
@@ -433,8 +487,8 @@ class Vehicle private constructor(
         }
 
         /**
-         * [look] with [lamps] lit: the flags of its custom model data say which, the brake lamps first and
-         * the headlights second, and the item model draws those that are.
+         * [look] with [lamps] lit: the flags of its custom model data say which, the brake lamps first,
+         * the headlights second and the flame of the nitro third, and the item model draws those that are.
          */
         private fun lighted(look: ItemStack, lamps: List<Boolean>): ItemStack {
             val item = look.clone()

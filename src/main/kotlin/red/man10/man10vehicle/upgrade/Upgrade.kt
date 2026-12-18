@@ -12,6 +12,9 @@ enum class Upgrade(val displayName: String, val multiplies: Boolean) {
     HANDLING("まがりやすさ", multiplies = true),
     BRAKING("止まりやすさ", multiplies = true),
 
+    /** Its effect is how many times its top speed the vehicle reaches while its nitro burns. At 1 it has no nitro. */
+    NITRO("ニトロ", multiplies = true),
+
     /** Its effect is the chance that a crash does the body no damage. */
     TOUGHNESS("壊れにくさ", multiplies = false),
 

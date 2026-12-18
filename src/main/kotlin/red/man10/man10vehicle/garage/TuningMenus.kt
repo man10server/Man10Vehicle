@@ -220,11 +220,13 @@ class TuningMenus(
     /** What [upgrade] does [now] and, when there is a level left to buy, would do at the [next]. */
     private fun describe(upgrade: Upgrade, now: Double, next: Double?): Component {
         fun write(effect: Double): String = when {
+            upgrade == Upgrade.NITRO && effect <= 1.0 -> "なし"
             upgrade.multiplies -> String.format(Locale.ROOT, "x%.2f", effect)
             upgrade == Upgrade.KEY_GLINT -> if (effect > 0.0) "発光" else "なし"
             else -> "${(effect * 100).roundToInt()}%"
         }
         val what = when {
+            upgrade == Upgrade.NITRO -> "噴射中の最高速度"
             upgrade.multiplies -> "性能"
             upgrade == Upgrade.KEY_GLINT -> "鍵"
             else -> "ダメージを受けない確率"
@@ -257,8 +259,8 @@ class TuningMenus(
         const val INFO_SLOT = 4
         val APPEARANCE_SLOT = slot(0, 8)
 
-        // Left to right in the order of the upgrades: the four that change how the vehicle drives, a gap, then the rest.
-        val UPGRADE_COLUMNS = listOf(1, 2, 3, 4, 6, 7)
+        // Left to right in the order of the upgrades: the five that change how the vehicle drives, a gap, then the rest.
+        val UPGRADE_COLUMNS = listOf(0, 1, 2, 3, 4, 6, 7)
 
         // Level 1 lights the bottom row of the meter, and each level after it the row above, like a rev counter.
         const val METER_BOTTOM_ROW = 3
@@ -277,6 +279,7 @@ class TuningMenus(
             Upgrade.ACCELERATION to Material.BLAZE_POWDER,
             Upgrade.HANDLING to Material.COMPASS,
             Upgrade.BRAKING to Material.HEAVY_WEIGHTED_PRESSURE_PLATE,
+            Upgrade.NITRO to Material.FIRE_CHARGE,
             Upgrade.TOUGHNESS to Material.SHIELD,
             Upgrade.KEY_GLINT to Material.TRIPWIRE_HOOK,
         )
