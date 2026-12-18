@@ -20,6 +20,7 @@ import red.man10.man10vehicle.model.VehicleModel
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -285,6 +286,9 @@ class Vehicle private constructor(
         // as stutter. Three ticks spreads the catch-up, like vanilla entity movement does.
         private const val TELEPORT_DURATION = 3
 
+        // How far beyond its size a vehicle may show, in blocks: mirrors, a wing, whatever the model has sticking out.
+        private const val CULLING_MARGIN = 1.0
+
         // How far from the side of the vehicle someone leaving it is put, in blocks.
         private const val EXIT_CLEARANCE = 0.6
 
@@ -343,6 +347,9 @@ class Vehicle private constructor(
                     Quaternionf(),
                 )
                 body.teleportDuration = TELEPORT_DURATION
+                // Without a box to go by, clients draw a display wherever it is, behind them as well.
+                body.displayWidth = (hypot(model.width, model.length) + CULLING_MARGIN * 2).toFloat()
+                body.displayHeight = (model.height + CULLING_MARGIN).toFloat()
                 body.isPersistent = false
             }
             // The hitbox cannot turn with the vehicle, so it is as wide as the vehicle is long.
