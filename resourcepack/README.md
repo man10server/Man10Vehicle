@@ -29,6 +29,8 @@ pack/assets/man10vehicle/
     neon.json                    車体の下の光。発光する面（light_emission）で作る
     beacon.json                  屋根の回転灯。点滅はテクスチャのアニメーション
     sticker.json                 ドアに貼るステッカーの板
+    plate.json                   前後のナンバープレート
+    digit_<桁>.json              プレートの上の、各桁の数字を貼る板
     <パーツ>_<種類>.json         上のモデルのテクスチャだけを差し替えたもの（模様・リム・窓・ステッカー）
   textures/item/vehicle/         上のモデルが使うテクスチャ
 ```
@@ -59,6 +61,10 @@ pack/assets/man10vehicle/
 | strings[4] | ネオン: `on` | 回転灯: `red` / `blue` / `amber` |
 | strings[5] | 回転灯: `red` / `blue` / `amber` | ステッカー: `number` / `star` |
 | strings[6] | ステッカー: `number` / `star` | グリルガード: `guard` |
+
+ナンバーは `custom_model_data` の `floats` で渡ります。4 桁それぞれに 1 を足した値が `floats[0]`〜`floats[3]` に入り、
+アイテムモデル定義の `range_dispatch` が桁ごとに数字のモデルを選びます。1 を足すのは、ナンバーのないアイテム
+（値が 0 になる）と数字の 0 を区別するためです。
 
 どれにも一致しない値のときは、そのパーツは付きません（ホイールと窓は標準のものになります）。
 

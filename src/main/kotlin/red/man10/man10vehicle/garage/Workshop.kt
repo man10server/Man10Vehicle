@@ -193,7 +193,7 @@ class Workshop(
             }
             background.run({ repository.setAppearance(record.id, wanted.appearance) }) { result ->
                 if (result.isSuccess) {
-                    vehicles.restyle(record.id, model.item(wanted.appearance))
+                    vehicles.restyle(record.id, model.item(wanted.appearance, record.number))
                     player.sendMessage(Messages.success(wanted.news))
                 } else {
                     plugin.logger.log(Level.SEVERE, "could not store the looks of vehicle ${record.id}", result.exceptionOrNull())

@@ -17,6 +17,7 @@ can change by the item's components:
   neon      light under the car, drawn at full brightness and tinted like paint.
   beacon    a lamp on the roof, with an animated texture that blinks.
   sticker   a plate on either side of the car that shows a picture in colours of its own.
+  plate     number plates front and rear, and a part for each digit on them that shows the digit it is given.
 
 and writes the item definition that puts them together. Everything is moved so that the car stands on
 y = 0 with its middle at x = 8, z = 8 and its front to the north, which is where the plugin expects it.
@@ -405,15 +406,18 @@ def wing_part(elements, style):
 
 
 def guard_part(elements):
-    """A guard of bars before the grille: two posts and two rails."""
+    """A guard of bars before the grille: two posts either side of the number plate, and a rail under and over it."""
     lo, hi = bounds(elements)
     front = lo[2]
+    (plate, _), _ = plate_places(elements)
+    under, over = plate - PLATE[1] / 2 - 0.3, plate + PLATE[1] / 2 + 0.3
+    post = PLATE[0] / 2 + 0.2
     paint = all_faces("#paint", 0)
     return [
-        box([4.4, 1.6, front - 0.9], [5.1, 8.0, front - 0.3], paint),
-        box([10.9, 1.6, front - 0.9], [11.6, 8.0, front - 0.3], paint),
-        box([3.2, 3.2, front - 1.0], [12.8, 3.9, front - 0.4], paint),
-        box([3.2, 6.4, front - 1.0], [12.8, 7.1, front - 0.4], paint),
+        box([8 - post - 0.7, under - 1.6, front - 0.9], [8 - post, over + 3.2, front - 0.3], paint),
+        box([8 + post, under - 1.6, front - 0.9], [8 + post + 0.7, over + 3.2, front - 0.3], paint),
+        box([3.2, under - 0.7, front - 1.0], [12.8, under, front - 0.4], paint),
+        box([3.2, over + 1.6, front - 1.0], [12.8, over + 2.3, front - 0.4], paint),
     ]
 
 
@@ -458,6 +462,53 @@ def sticker_part(elements, axles):
         skin = {face: {"uv": [0, 0, 16, 16], "texture": "#sticker"}}
         out.append(box([side, y - half, z - half], [side + sign * 0.08, y + half, z + half], skin))
     return out
+
+
+# How wide and how tall a number plate is, and each of the four digits on it, in model units.
+PLATE = (5.4, 1.7)
+DIGIT = (1.15, 1.3)
+DIGIT_PITCH = 1.2
+
+
+def plate_places(elements):
+    """Where the number plates go, front and then rear: for each the height of its middle and how far out the car is there."""
+    lo, hi = bounds(elements)
+    places = []
+    for sign, end in ((-1, lo[2]), (1, hi[2])):
+        # The plate hangs on the lowest thing in the middle of that end of the car, which is its bumper.
+        ends = [bounds([e]) for e in elements]
+        ends = [(low, high) for low, high in ends if low[0] <= 8 <= high[0] and abs((high[2] if sign > 0 else low[2]) - end) < 2.5]
+        y = min(low[1] for low, _ in ends) + PLATE[1] / 2 + 0.5
+        # It stands clear of everything behind it, wherever under it the car comes out furthest.
+        under = [[8 + dx * PLATE[0] / 2, y + dy * PLATE[1] / 2, 0] for dx in (-1, -0.5, 0, 0.5, 1) for dy in (-1, 0, 1)]
+        out = [z for z in (reach(elements, 2, sign, at) for at in under) if z is not None]
+        places.append((y, min(out) if sign < 0 else max(out)))
+    return places
+
+
+def plate_part(elements):
+    """The number plates themselves, front and rear, without the number."""
+    (front_y, front), (rear_y, rear) = plate_places(elements)
+    w, h = PLATE[0] / 2, PLATE[1] / 2
+    # The plate is the top of its texture, which is square as textures had better be.
+    skin = {"uv": [0, 0, 16, 16 * PLATE[1] / PLATE[0]], "texture": "#plate"}
+    return [
+        box([8 - w, front_y - h, front - 0.1], [8 + w, front_y + h, front], {"north": skin}),
+        box([8 - w, rear_y - h, rear], [8 + w, rear_y + h, rear + 0.1], {"south": skin}),
+    ]
+
+
+def digit_part(elements, position):
+    """The place of one digit on both plates. [position] counts from the left as the plate is read."""
+    (front_y, front), (rear_y, rear) = plate_places(elements)
+    w, h = DIGIT[0] / 2, DIGIT[1] / 2
+    # Seen from the front the car's left is on the right, so the first digit is at the high end of x there.
+    out = (1.5 - position) * DIGIT_PITCH
+    skin = {"uv": [0, 0, 16, 16], "texture": "#digit"}
+    return [
+        box([8 + out - w, front_y - h, front - 0.13], [8 + out + w, front_y + h, front - 0.1], {"north": skin}),
+        box([8 - out - w, rear_y - h, rear + 0.1], [8 - out + w, rear_y + h, rear + 0.13], {"south": skin}),
+    ]
 
 
 # --- textures ---------------------------------------------------------------------------------
@@ -533,6 +584,28 @@ DIGITS = {
     "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
     "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
 }
+
+
+def plate_texture(path):
+    """A white plate with a dark rim, in the top of a square texture: as many rows of it as the plate is tall."""
+    size = 32
+    tall = round(size * PLATE[1] / PLATE[0])
+    rows = [[(0, 0, 0, 0)] * size for _ in range(size)]
+    for py in range(tall):
+        for px in range(size):
+            rim = px == 0 or py == 0 or px == size - 1 or py == tall - 1
+            rows[py][px] = (40, 40, 40, 255) if rim else (240, 240, 240, 255)
+    png.write(path, size, size, rows)
+
+
+def digit_texture(path, digit):
+    """One digit, dark on nothing, a pixel of margin around it."""
+    rows = [[(0, 0, 0, 0)] * 8 for _ in range(8)]
+    for row, line in enumerate(DIGITS[digit]):
+        for column, bit in enumerate(line):
+            if bit == "1":
+                rows[row][column + 1] = (25, 25, 25, 255)
+    png.write(path, 8, 8, rows)
 
 
 def glow_texture(path):
@@ -666,6 +739,17 @@ def chosen(index, cases, fallback):
     }
 
 
+def numbered(index, models):
+    """One of [models], by the number at [index] of custom_model_data.floats: the first for 1, the next for 2, and none for 0."""
+    return {
+        "type": "minecraft:range_dispatch",
+        "property": "minecraft:custom_model_data",
+        "index": index,
+        "entries": [{"threshold": number + 1, "model": model} for number, model in enumerate(models)],
+        "fallback": {"type": "minecraft:empty"},
+    }
+
+
 def constant(colour):
     return {"type": "minecraft:constant", "value": colour}
 
@@ -763,6 +847,14 @@ def convert(name, spec, source_root, pack):
         (s, shown(variant("sticker", f"sticker_{s}", {"sticker": f"{texture}/sticker/{s}"}))) for s in STICKERS
     ])
 
+    # The plugin gives the number of the car digit by digit, each one more than it is, so that nothing stands for no plate.
+    parts.append(numbered(0, [shown(part("plate", {"plate": f"{texture}/plate"}, plate_part(rest)))]))
+    for position in range(4):
+        part(f"digit_{position}", {"digit": f"{texture}/digit/0"}, digit_part(rest, position))
+        parts.append(numbered(position, [
+            shown(variant(f"digit_{position}", f"digit_{position}_{d}", {"digit": f"{texture}/digit/{d}"})) for d in range(10)
+        ]))
+
     # Last, for what is seen through the glass to be drawn before it.
     part("glass", {"glass": f"{texture}/glass/{WINDOWS[0]}"}, glass_part(windows))
     panes = [(w, shown(variant("glass", f"glass_{w}", {"glass": f"{texture}/glass/{w}"}))) for w in WINDOWS]
@@ -785,7 +877,7 @@ def main():
     source_root = os.path.join(sys.argv[1], "assets/minecraft")
     pack = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pack"))
     textures_dir = os.path.join(pack, "assets", NAMESPACE, "textures/item/vehicle")
-    for sub in ("", "pattern", "rim", "glass", "sticker"):
+    for sub in ("", "pattern", "rim", "glass", "sticker", "digit"):
         os.makedirs(os.path.join(textures_dir, sub), exist_ok=True)
 
     write_json(
@@ -796,6 +888,9 @@ def main():
     solid(os.path.join(textures_dir, "tire.png"), (24, 24, 24, 255))
     for pane, colour in zip(WINDOWS, ((30, 40, 52, 96), (18, 22, 28, 175), (8, 8, 10, 238))):
         solid(os.path.join(textures_dir, "glass", pane + ".png"), colour)
+    plate_texture(os.path.join(textures_dir, "plate.png"))
+    for digit in DIGITS:
+        digit_texture(os.path.join(textures_dir, "digit", digit + ".png"), digit)
     glow_texture(os.path.join(textures_dir, "glow.png"))
     beacon_texture(os.path.join(textures_dir, "beacon.png"))
     for sticker in STICKERS:

@@ -152,7 +152,7 @@ class VehicleCommand(
             }
             val performance = store.current.performance(model, Tuning.STOCK)
             // Where the command is run from, which /execute can make somewhere other than where the player is.
-            vehicles.startStress(model, model.item(Appearance.STOCK), performance, context.source.location, count, autopilot)
+            vehicles.startStress(model, model.item(Appearance.STOCK, number = null), performance, context.source.location, count, autopilot)
             player.sendMessage(Messages.success("負荷測定用の${model.displayName}を $count 台出しました。"))
         }
         return Commands.literal("stress")
