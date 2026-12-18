@@ -37,6 +37,8 @@ import kotlin.math.sin
 class Vehicle private constructor(
     val model: VehicleModel,
     private val body: ItemDisplay,
+    /** What the vehicle looks like with its lamps out: an item of its model. */
+    private var look: ItemStack,
     val hitbox: Interaction,
     val seats: List<Seat>,
     /** How the vehicle drives. It may change while the vehicle is out, as when it is upgraded. */
@@ -80,6 +82,18 @@ class Vehicle private constructor(
     /** What drives the vehicle while nobody sits in the driver's seat. With none, it rolls to a stop. */
     var autopilot: Controls? = null
 
+    /** Whether the headlights are on, which is for the driver to say. */
+    var headlights = false
+        set(value) {
+            field = value
+            light()
+        }
+
+    private var braking = false
+
+    // The lamps as the body was last shown with them, in the order the item model knows them by.
+    private var lit = lamps()
+
     val isValid: Boolean get() = body.isValid
 
     /** Where the middle of the vehicle's footprint is, on the ground it stands on. */
@@ -122,9 +136,13 @@ class Vehicle private constructor(
             ?.let { Controls(axis(it.isForward, it.isBackward), axis(it.isRight, it.isLeft), it.isJump) }
             ?: autopilot
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
+            braking = false
+            light()
             face(now = true)
             return null
         }
+        // Braking is asking to stop: with the brake, or with the throttle against the way the vehicle is going.
+        braking = controls != null && (controls.brake || controls.throttle * speed < 0)
         val throttle = if (controls == null || immobile) 0 else controls.throttle
         val steer = controls?.steer ?: 0
         val carried = speed
@@ -202,6 +220,7 @@ class Vehicle private constructor(
                 seat.carrier.teleport(seatLocation(to, seat.spec, heading), TeleportFlag.EntityState.RETAIN_PASSENGERS)
             }
         }
+        light()
         face(now = false)
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
     }
@@ -216,9 +235,20 @@ class Vehicle private constructor(
         body.transformation = bodyTransformation(model, heading)
     }
 
-    /** Makes the vehicle look like [look], an item of its model, from now on. */
+    /** Makes the vehicle look like [look], an item of its model, from now on. Lamps that are lit stay lit. */
     fun restyle(look: ItemStack) {
-        body.setItemStack(look)
+        this.look = look
+        body.setItemStack(lighted(look, lit))
+    }
+
+    private fun lamps(): List<Boolean> = listOf(braking, headlights)
+
+    /** Shows the body with the lamps as they now are, if they are not as it was last shown. */
+    private fun light() {
+        val lamps = lamps()
+        if (lamps == lit) return
+        lit = lamps
+        body.setItemStack(lighted(look, lamps))
     }
 
     /**
@@ -393,7 +423,21 @@ class Vehicle private constructor(
                 }
                 Seat(seat, carrier)
             }
-            return Vehicle(model, body, hitbox, seats, performance, heading)
+            return Vehicle(model, body, look, hitbox, seats, performance, heading)
+        }
+
+        /**
+         * [look] with [lamps] lit: the flags of its custom model data say which, the brake lamps first and
+         * the headlights second, and the item model draws those that are.
+         */
+        private fun lighted(look: ItemStack, lamps: List<Boolean>): ItemStack {
+            val item = look.clone()
+            item.editMeta { meta ->
+                val data = meta.customModelDataComponent
+                data.flags = lamps
+                meta.setCustomModelDataComponent(data)
+            }
+            return item
         }
 
         /** What draws the body of [model] standing on the ground with its front pointing at [heading]. */

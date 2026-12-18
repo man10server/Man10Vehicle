@@ -257,6 +257,30 @@
         }
       },
       {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": 0,
+        "on_true": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:chiron/lamp_brake"
+        },
+        "on_false": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": 1,
+        "on_true": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:chiron/lamp_head"
+        },
+        "on_false": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
         "type": "minecraft:range_dispatch",
         "property": "minecraft:custom_model_data",
         "index": 0,

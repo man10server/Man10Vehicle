@@ -29,6 +29,8 @@ pack/assets/man10vehicle/
     neon.json                    車体の下の光。発光する面（light_emission）で作る
     beacon.json                  屋根の回転灯。点滅はテクスチャのアニメーション
     sticker.json                 ドアに貼るステッカーの板
+    lamp_brake.json              点灯したブレーキランプ。元のランプに重ねて描く、発光する面
+    lamp_head.json               点灯したヘッドライト
     plate.json                   前後のナンバープレート
     digit_<桁>.json              プレートの上の、各桁の数字を貼る板
     <パーツ>_<種類>.json         上のモデルのテクスチャだけを差し替えたもの（模様・リム・窓・ステッカー）
@@ -61,6 +63,9 @@ pack/assets/man10vehicle/
 | strings[4] | ネオン: `on` | 回転灯: `red` / `blue` / `amber` |
 | strings[5] | 回転灯: `red` / `blue` / `amber` | ステッカー: `number` / `star` |
 | strings[6] | ステッカー: `number` / `star` | グリルガード: `guard` |
+
+ランプの点灯は `custom_model_data` の `flags` で渡ります。`flags[0]` がブレーキランプ、`flags[1]` がヘッドライトで、
+立っている間だけ、アイテムモデル定義の `condition` が「光っているランプ」のモデルを重ねます。
 
 ナンバーは `custom_model_data` の `floats` で渡ります。4 桁それぞれに 1 を足した値が `floats[0]`〜`floats[3]` に入り、
 アイテムモデル定義の `range_dispatch` が桁ごとに数字のモデルを選びます。1 を足すのは、ナンバーのないアイテム

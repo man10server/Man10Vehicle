@@ -17,6 +17,7 @@ can change by the item's components:
   neon      light under the car, drawn at full brightness and tinted like paint.
   beacon    a lamp on the roof, with an animated texture that blinks.
   sticker   a plate on either side of the car that shows a picture in colours of its own.
+  lamps     the brake lamps and the headlights once more, drawn at full brightness, for when the plugin says they are lit.
   plate     number plates front and rear, and a part for each digit on them that shows the digit it is given.
 
 and writes the item definition that puts them together. Everything is moved so that the car stands on
@@ -64,6 +65,12 @@ CARS = {
         ],
         # The windows: their texture, and where on the car, the headlights being of the same.
         "glass": ("man10/common/gray10", lambda x, y, z: y > 6),
+        # The lamps: their texture, where on the car, and how much of its brightness the texture keeps
+        # for when they are out. Lit, they are drawn over at full brightness.
+        "lamps": {
+            "brake": ("man10/common/red", lambda x, y, z: True, 0.55),
+            "head": ("man10/common/gray10", lambda x, y, z: y <= 6, 1.0),
+        },
         # What there is a choice of, in the order the item takes its strings in.
         "options": ["pattern", "wheels", "wing", "window", "neon", "beacon", "sticker"],
     },
@@ -76,6 +83,10 @@ CARS = {
             ("trim", "man10/common/gray13", lambda x, y, z: True, False),
         ],
         "glass": ("man10/common/gray11", lambda x, y, z: True),
+        "lamps": {
+            "brake": ("man10/common/red", lambda x, y, z: True, 0.55),
+            "head": ("man10/common/gray0", lambda x, y, z: True, 0.6),
+        },
         "options": ["pattern", "wheels", "window", "neon", "beacon", "sticker", "guard"],
     },
 }
@@ -380,6 +391,17 @@ def wheel_part(spec, shift):
 def glowing(element):
     """[element], drawn at full brightness whatever the light around it."""
     return dict(element, light_emission=15)
+
+
+def lamp_part(elements):
+    """[elements], which are lamps, once more and a hair larger, to draw over them when they are lit."""
+    out = []
+    for element in elements:
+        lit = dict(element, faces={name: {"uv": [0, 0, 16, 16], "texture": "#lamp"} for name in element["faces"]})
+        lit["from"] = [v - 0.03 for v in element["from"]]
+        lit["to"] = [v + 0.03 for v in element["to"]]
+        out.append(glowing(lit))
+    return out
 
 
 def wing_part(elements, style):
@@ -750,6 +772,17 @@ def numbered(index, models):
     }
 
 
+def flagged(index, model):
+    """[model] while the flag at [index] of custom_model_data.flags is set, and nothing while it is not."""
+    return {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": index,
+        "on_true": model,
+        "on_false": {"type": "minecraft:empty"},
+    }
+
+
 def constant(colour):
     return {"type": "minecraft:constant", "value": colour}
 
@@ -816,9 +849,12 @@ def convert(name, spec, source_root, pack):
     solid_parts = rest + windows
 
     elements, textures, painted, copied = body_part(model, rest, spec["paint"])
+    dimmed = {source: keep for source, _, keep in spec["lamps"].values()}
     for source, key in copied.items():
         _, _, rows = png.read(os.path.join(source_root, "textures", source + ".png"))
-        solid(os.path.join(textures_dir, key + ".png"), rows[0][0])
+        r, g, b, a = rows[0][0]
+        keep = dimmed.get(source, 1.0)
+        solid(os.path.join(textures_dir, key + ".png"), (int(r * keep), int(g * keep), int(b * keep), a))
     parts = [shown(part("body", textures, elements), *[colour(slot) for slot, _, _, _ in spec["paint"]])]
 
     patterned = [element for element, entry in painted if spec["paint"][entry][3]]
@@ -846,6 +882,13 @@ def convert(name, spec, source_root, pack):
     parts += choice("sticker", [
         (s, shown(variant("sticker", f"sticker_{s}", {"sticker": f"{texture}/sticker/{s}"}))) for s in STICKERS
     ])
+
+    # The plugin sets a flag for each lamp that is lit: the brake lamps first, the headlights second.
+    for flag, lamp in enumerate(("brake", "head")):
+        source, where, _ = spec["lamps"][lamp]
+        lamps = [e for e in model["elements"] if texture_of(model, e) == source and where(*middle(e))]
+        lamps = [e for e in rest if any(moved(l, shift) == e for l in lamps)]
+        parts.append(flagged(flag, shown(part(f"lamp_{lamp}", {"lamp": f"{texture}/lamp_{lamp}"}, lamp_part(lamps)))))
 
     # The plugin gives the number of the car digit by digit, each one more than it is, so that nothing stands for no plate.
     parts.append(numbered(0, [shown(part("plate", {"plate": f"{texture}/plate"}, plate_part(rest)))]))
@@ -888,6 +931,8 @@ def main():
     solid(os.path.join(textures_dir, "tire.png"), (24, 24, 24, 255))
     for pane, colour in zip(WINDOWS, ((30, 40, 52, 96), (18, 22, 28, 175), (8, 8, 10, 238))):
         solid(os.path.join(textures_dir, "glass", pane + ".png"), colour)
+    solid(os.path.join(textures_dir, "lamp_brake.png"), (255, 45, 35, 255))
+    solid(os.path.join(textures_dir, "lamp_head.png"), (255, 250, 225, 255))
     plate_texture(os.path.join(textures_dir, "plate.png"))
     for digit in DIGITS:
         digit_texture(os.path.join(textures_dir, "digit", digit + ".png"), digit)
