@@ -29,6 +29,8 @@ data class Settings(
     val mysql: MysqlSettings,
     /** How long a vehicle stays out with nobody riding it, in seconds. */
     val idleSeconds: Int,
+    /** How many ticks pass between two times a vehicle with wheels of its own is drawn anew as it stands. */
+    val wheelUpdateTicks: Int,
     /** The vehicles on offer, by their name in config.yml and in the order it lists them. */
     val models: Map<String, VehicleModel>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
@@ -94,6 +96,10 @@ data class Settings(
             )
             val idleSeconds = config.getInt("idle_seconds")
             require(idleSeconds >= 1) { "idle_seconds must be 1 or more, got $idleSeconds" }
+            val wheelUpdateTicks = config.getInt("wheel_update_ticks")
+            require(wheelUpdateTicks in 1..MAX_WHEEL_UPDATE_TICKS) {
+                "wheel_update_ticks must be from 1 to $MAX_WHEEL_UPDATE_TICKS, got $wheelUpdateTicks"
+            }
             val upgrades = Upgrade.entries.associateWith { upgrade ->
                 val path = "upgrades.${upgrade.key}"
                 val effects = config.getDoubleList("$path.effects")
@@ -137,6 +143,7 @@ data class Settings(
             return Settings(
                 mysql,
                 idleSeconds,
+                wheelUpdateTicks,
                 models,
                 upgrades,
                 crashSpeed,
@@ -158,5 +165,8 @@ data class Settings(
             val section = requireNotNull(source?.getConfigurationSection(path)) { "$path is missing" }
             return Cost.parse(section.getValues(false), path)
         }
+
+        // Told any less often, a wheel at speed would roll more than half a turn between two times, and seem to roll backwards.
+        private const val MAX_WHEEL_UPDATE_TICKS = 5
     }
 }

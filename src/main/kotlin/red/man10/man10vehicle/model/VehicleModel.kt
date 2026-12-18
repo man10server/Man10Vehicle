@@ -41,6 +41,8 @@ class VehicleModel(
     val colors: List<ColorSlot>,
     /** What of it can be changed for something else, in the order the item model takes the choices in. */
     val options: List<Option>,
+    /** Its wheels, when they are shown apart from the body so that they can turn. Without, the item model draws them itself. */
+    val wheels: Wheels?,
 ) {
 
     /** Where a player sits, in blocks from the middle of the footprint: to the right, up from the ground, and towards the front. */
@@ -72,11 +74,34 @@ class VehicleModel(
     }
 
     /**
-     * The item that looks like a vehicle of this model made to look as [appearance] says,
-     * for a display entity or a slot of a screen to show. With [number], which is that of a registered
-     * vehicle, it carries the number on its plates.
+     * Wheels shown apart from the body: [itemModel] is the item model of one wheel, drawn around its middle
+     * with its axle from left to right, [radius] how far that middle is off the ground in blocks,
+     * and [places] where each wheel is.
      */
-    fun item(appearance: Appearance, number: Int?): ItemStack {
+    class Wheels(val itemModel: NamespacedKey, val radius: Double, val places: List<Wheel>)
+
+    /** Where a wheel is, in blocks from the middle of the footprint, and whether it turns with the steering. */
+    class Wheel(val right: Double, val forward: Double, val steers: Boolean)
+
+    /** What a vehicle is shown as in the world: its body, and one of its wheels when those are shown apart from it. */
+    class Look(val body: ItemStack, val wheel: ItemStack?)
+
+    /**
+     * The item that looks like a vehicle of this model made to look as [appearance] says, wheels and all,
+     * for a slot of a screen to show. With [number], which is that of a registered vehicle, it carries
+     * the number on its plates.
+     */
+    fun item(appearance: Appearance, number: Int?): ItemStack = dressed(itemModel, appearance, number)
+
+    /**
+     * How a vehicle of this model made to look as [appearance] says is shown in the world,
+     * with [number] on its plates if it has one.
+     */
+    fun look(appearance: Appearance, number: Int?): Look =
+        // A wheel is given all that the body is, and takes from it what is about wheels.
+        Look(item(appearance, number), wheels?.let { dressed(it.itemModel, appearance, number) })
+
+    private fun dressed(itemModel: NamespacedKey, appearance: Appearance, number: Int?): ItemStack {
         val item = ItemStack(ITEM)
         item.editMeta { meta ->
             meta.itemModel = itemModel
@@ -147,6 +172,21 @@ class VehicleModel(
             }
             require(options.size <= MAX_OPTIONS) { "$path.options must list at most $MAX_OPTIONS, got ${options.size}" }
 
+            val wheels = (section.get("wheels", null) as? ConfigurationSection)?.let { wheels ->
+                val at = "$path.wheels"
+                val model = wheels.getString("item_model", null)?.let(NamespacedKey::fromString)
+                requireNotNull(model) { "$at.item_model must name the item model of a wheel, like man10vehicle:chiron_wheel" }
+                val radius = (wheels.get("radius", null) as? Number)?.toDouble()
+                require(radius != null && radius > 0.0) { "$at.radius must be a number above 0" }
+                val places = wheels.getMapList("places").mapIndexed { index, place ->
+                    fun at(key: String): Double =
+                        requireNotNull((place[key] as? Number)?.toDouble()) { "$at.places[$index].$key must be a number" }
+                    Wheel(at("right"), at("forward"), place["steers"] == true)
+                }
+                require(places.isNotEmpty()) { "$at.places must list where the wheels are" }
+                Wheels(model, radius, places)
+            }
+
             val durability = number("durability").toInt()
             require(durability >= 1) { "$path.durability must be 1 or more, got $durability" }
             val price = requireNotNull(section.get("price", null) as? ConfigurationSection) { "$path.price is missing" }
@@ -180,6 +220,7 @@ class VehicleModel(
                 trunk = trunk,
                 colors = colors,
                 options = options,
+                wheels = wheels,
             )
         }
 
