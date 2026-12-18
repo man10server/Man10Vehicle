@@ -36,6 +36,8 @@ class Help(private val tickets: Tickets) {
                 "admin rekey <登録者> <ナンバー>" to "鍵を再発行",
                 "admin ticket <プレイヤー> [枚数]" to "${tickets.name}を渡す",
                 "admin reload" to "config.yml を読み直す",
+                "admin stress start <台数> [車種] [straight|idle]" to "負荷測定用の車を出す",
+                "admin stress stop" to "負荷測定用の車をしまう",
                 "admin world [add|remove <ワールド>]" to "使えるワールド",
             )
         }

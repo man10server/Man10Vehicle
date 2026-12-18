@@ -45,6 +45,9 @@ class Vehicle private constructor(
         val rider: Player? get() = carrier.passengers.firstNotNullOfOrNull { it as? Player }
     }
 
+    /** What is asked of a vehicle for a tick: [throttle] and [steer] are -1, 0 or 1, backwards and left being the negative. */
+    class Controls(val throttle: Int, val steer: Int, val brake: Boolean)
+
     /**
      * What a vehicle ran into during a tick: [speed] is how fast it hit something in its way, as a share
      * of its top speed, and [fall] how far it fell before it landed, in blocks. Either is 0 when it did not.
@@ -66,6 +69,9 @@ class Vehicle private constructor(
 
     /** An immobile vehicle does not answer to the throttle. It still steers, brakes and rolls to a stop. */
     var immobile = false
+
+    /** What drives the vehicle while nobody sits in the driver's seat. With none, it rolls to a stop. */
+    var autopilot: Controls? = null
 
     val isValid: Boolean get() = body.isValid
 
@@ -100,18 +106,19 @@ class Vehicle private constructor(
     }
 
     /**
-     * Moves the vehicle by one tick of what its driver asks for. Without a driver it rolls to a stop.
-     * Returns what it ran into on the way, or null when it ran into nothing.
+     * Moves the vehicle by one tick of what its driver, or else its autopilot, asks for. Without either
+     * it rolls to a stop. Returns what it ran into on the way, or null when it ran into nothing.
      */
     fun tick(): Impact? {
         if (!body.isValid) return null
-        val driver = seats.first().rider
-        if (driver == null && speed == 0.0 && fallSpeed == 0.0) return null
-        val input = driver?.currentInput
-        val throttle = if (input == null || immobile) 0 else axis(input.isForward, input.isBackward)
-        val steer = if (input == null) 0 else axis(input.isRight, input.isLeft)
+        val controls = seats.first().rider?.currentInput
+            ?.let { Controls(axis(it.isForward, it.isBackward), axis(it.isRight, it.isLeft), it.isJump) }
+            ?: autopilot
+        if (controls == null && speed == 0.0 && fallSpeed == 0.0) return null
+        val throttle = if (controls == null || immobile) 0 else controls.throttle
+        val steer = controls?.steer ?: 0
         val carried = speed
-        speed = accelerate(throttle, brake = input?.isJump == true)
+        speed = accelerate(throttle, brake = controls?.brake == true)
 
         val from = body.location
         val world = from.world

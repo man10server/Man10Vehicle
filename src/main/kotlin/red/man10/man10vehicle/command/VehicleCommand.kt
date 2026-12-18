@@ -20,9 +20,13 @@ import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.message.Messages
+import red.man10.man10vehicle.model.Appearance
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.upgrade.Tuning
+import red.man10.man10vehicle.vehicle.Vehicle
+import red.man10.man10vehicle.vehicle.VehicleManager
 
 /** The `/vehicle` command: its subcommands, who may run each, and whom each hands the work to. */
 class VehicleCommand(
@@ -32,6 +36,7 @@ class VehicleCommand(
     private val workshop: Workshop,
     private val menus: TuningMenus,
     private val tickets: Tickets,
+    private val vehicles: VehicleManager,
     private val store: SettingsStore,
 ) {
 
@@ -77,6 +82,7 @@ class VehicleCommand(
                         ),
                     )
                     .then(Commands.literal("reload").executes(::reload))
+                    .then(stressCommand())
                     .then(
                         Commands.literal("world")
                             .executes(::listWorlds)
@@ -129,6 +135,46 @@ class VehicleCommand(
                         ),
                     ),
             )
+
+    /**
+     * `stress start <count>`, optionally followed by a model and by `straight` or `idle`, stands that many
+     * vehicles around where it is run from. They drive in circles unless they are to drive straight on
+     * or to idle. `stress stop` takes them away again.
+     */
+    private fun stressCommand(): LiteralArgumentBuilder<CommandSourceStack> {
+        fun start(context: CommandContext<CommandSourceStack>, player: Player, autopilot: Vehicle.Controls?) {
+            val count = IntegerArgumentType.getInteger(context, "count")
+            val named = runCatching { StringArgumentType.getString(context, "model") }.getOrNull()
+            val model = if (named == null) store.current.models.values.firstOrNull() else store.current.model(named)
+            if (model == null) {
+                player.sendMessage(Messages.error("その車種はありません。"))
+                return
+            }
+            val performance = store.current.performance(model, Tuning.STOCK)
+            // Where the command is run from, which /execute can make somewhere other than where the player is.
+            vehicles.startStress(model, model.item(Appearance.STOCK), performance, context.source.location, count, autopilot)
+            player.sendMessage(Messages.success("負荷測定用の${model.displayName}を $count 台出しました。"))
+        }
+        return Commands.literal("stress")
+            .then(
+                Commands.literal("start").then(
+                    Commands.argument("count", IntegerArgumentType.integer(1, MAX_STRESS_VEHICLES))
+                        .executes(playerOnly { player, context -> start(context, player, CIRCLING) })
+                        .then(
+                            modelArgument()
+                                .executes(playerOnly { player, context -> start(context, player, CIRCLING) })
+                                .then(Commands.literal("straight").executes(playerOnly { player, context -> start(context, player, STRAIGHT) }))
+                                .then(Commands.literal("idle").executes(playerOnly { player, context -> start(context, player, null) })),
+                        ),
+                ),
+            )
+            .then(
+                Commands.literal("stop").executes { context ->
+                    context.source.sender.sendMessage(Messages.success("負荷測定用の車を ${vehicles.stopStress()} 台しまいました。"))
+                    Command.SINGLE_SUCCESS
+                },
+            )
+    }
 
     /** The name of a model, completed from those config.yml lists at the time. */
     private fun modelArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
@@ -293,5 +339,10 @@ class VehicleCommand(
         const val DESCRIPTION = "Buys vehicles, upgrades them and manages them"
 
         private const val MAX_TICKETS_AT_ONCE = 640
+        private const val MAX_STRESS_VEHICLES = 500
+
+        // Full speed in a circle is as hard as a vehicle works: it moves and turns every tick.
+        private val CIRCLING = Vehicle.Controls(throttle = 1, steer = 1, brake = false)
+        private val STRAIGHT = Vehicle.Controls(throttle = 1, steer = 0, brake = false)
     }
 }
