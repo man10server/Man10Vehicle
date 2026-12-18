@@ -30,6 +30,8 @@ import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -70,6 +72,9 @@ class VehicleManager(
 
         // The server tick the horn was last sounded in.
         var honked = 0
+
+        // The server tick until which the driver is left to read what the action bar was last used for.
+        var meterHidden = 0
     }
 
     /** Told the id of a vehicle and its new damage whenever a crash damages it. */
@@ -198,6 +203,7 @@ class VehicleManager(
                 player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" $BROKEN_HELP")))
             } else {
                 player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
+                entry.meterHidden = plugin.server.currentTick + HELP_TICKS
             }
         } else if (seat == null) {
             val message = if (!mayDrive && vehicle.seats.first().rider == null) {
@@ -308,6 +314,30 @@ class VehicleManager(
             }
         }
         if (++ticks % 20 == 0) sweep()
+        if (ticks % METER_TICKS == 0) entries.forEach(::showSpeed)
+    }
+
+    /** Shows whoever drives [entry] how fast they are going, while they are going at all. */
+    private fun showSpeed(entry: Entry) {
+        val vehicle = entry.vehicle
+        val velocity = vehicle.velocity
+        if (velocity == 0.0 || plugin.server.currentTick < entry.meterHidden) return
+        val driver = vehicle.seats.first().rider ?: return
+        val share = abs(velocity) / vehicle.performance.maxSpeed
+        val lit = (share * METER_SEGMENTS).roundToInt().coerceIn(0, METER_SEGMENTS)
+        val color = when {
+            share > 0.9 -> NamedTextColor.RED
+            share > 0.6 -> NamedTextColor.YELLOW
+            else -> NamedTextColor.GREEN
+        }
+        // A block is a metre and a tick a twentieth of a second.
+        val kmh = (abs(velocity) * 20 * 3.6).roundToInt()
+        driver.sendActionBar(
+            Component.text(if (velocity < 0) "R " else "", NamedTextColor.GRAY)
+                .append(Component.text("▮".repeat(lit), color))
+                .append(Component.text("▮".repeat(METER_SEGMENTS - lit), NamedTextColor.DARK_GRAY))
+                .append(Component.text(" $kmh km/h", NamedTextColor.WHITE)),
+        )
     }
 
     /**
@@ -332,6 +362,7 @@ class VehicleManager(
         riders.forEach {
             it.sendActionBar(Component.text("車体の耐久力 $left/${condition.durability}", NamedTextColor.YELLOW))
         }
+        entry.meterHidden = plugin.server.currentTick + NOTICE_TICKS
         if (condition.isBroken) {
             vehicle.immobile = true
             at.world.playSound(at, Sound.ENTITY_ITEM_BREAK, CRASH_VOLUME, BREAK_PITCH)
@@ -388,6 +419,14 @@ class VehicleManager(
         private const val GOT_OUT_RANGE = 3.0
 
         const val DRIVING_HELP = "W/S 前後 ・ A/D 旋回 ・ スペース ブレーキ ・ F ライト ・ 左クリック ホーン ・ スニーク 降りる"
+
+        // How often the driver is shown their speed, and in how many segments of a bar.
+        private const val METER_TICKS = 2
+        private const val METER_SEGMENTS = 10
+
+        // How long the action bar is left to what else it says: how to drive, and what a crash did.
+        private const val HELP_TICKS = 60
+        private const val NOTICE_TICKS = 40
 
         // Loud enough to be heard some thirty blocks off, and no oftener than twice a second.
         private const val HORN_VOLUME = 2.0f

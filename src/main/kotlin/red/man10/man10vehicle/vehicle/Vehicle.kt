@@ -104,6 +104,9 @@ class Vehicle private constructor(
 
     val hasRiders: Boolean get() = seats.any { it.rider != null }
 
+    /** How fast the vehicle is going, in blocks a tick: backwards when negative. */
+    val velocity: Double get() = speed
+
     fun seatOn(carrier: Entity): Seat? = seats.find { it.carrier == carrier }
 
     /**
