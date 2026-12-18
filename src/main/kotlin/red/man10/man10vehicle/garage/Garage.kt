@@ -173,6 +173,7 @@ class Garage(
             )
             player.sendMessage(Messages.success("「${record.name}」を出しました。"))
             player.sendMessage(Messages.detail("右クリックで乗れます。もう一度鍵を使うとしまえます。"))
+            if (model.trunk > 0) player.sendMessage(Messages.detail("スニークしながら右クリックすると、トランクを開けます。"))
             if (replaced) player.sendMessage(Messages.detail("先に出していた車はしまいました。"))
         }
     }

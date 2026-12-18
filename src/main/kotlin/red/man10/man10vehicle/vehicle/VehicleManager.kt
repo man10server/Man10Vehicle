@@ -84,6 +84,9 @@ class VehicleManager(
     /** Told the id of a vehicle and its new damage whenever a crash damages it. */
     var onDamaged: (UUID, Int) -> Unit = { _, _ -> }
 
+    /** Told who opens the trunk of which vehicle, by its id, and the model that vehicle is one of. */
+    var onTrunk: (Player, UUID, VehicleModel) -> Unit = { _, _, _ -> }
+
     private val riderScaleKey = NamespacedKey(plugin, "rider_scale")
 
     private val entries = ArrayList<Entry>()
@@ -201,6 +204,15 @@ class VehicleManager(
         val player = event.player
         if (player.vehicle != null) return
         val mayDrive = keys.holds(player, entry.key)
+        // Sneaking gets a player out of a seat at once, so a click made sneaking is not for getting in: it is for the trunk.
+        if (player.isSneaking) {
+            when {
+                vehicle.model.trunk == 0 -> player.sendMessage(Messages.error("この車にトランクはありません。"))
+                !mayDrive -> player.sendMessage(Messages.error("トランクを開けるには、この車の鍵が必要です。"))
+                else -> onTrunk(player, entry.key.vehicleId, vehicle.model)
+            }
+            return
+        }
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
             if (entry.condition.isBroken) {

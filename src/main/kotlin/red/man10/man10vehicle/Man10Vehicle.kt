@@ -9,6 +9,7 @@ import red.man10.man10vehicle.garage.AppearanceMenus
 import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.MenuClicks
+import red.man10.man10vehicle.garage.Trunks
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
@@ -26,6 +27,7 @@ class Man10Vehicle : JavaPlugin() {
 
     // Created on enable because it starts a task, which a plugin cannot do before then.
     private var vehicles: VehicleManager? = null
+    private var trunks: Trunks? = null
 
     override fun onEnable() {
         saveDefaultConfig()
@@ -52,7 +54,8 @@ class Man10Vehicle : JavaPlugin() {
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance)
-        for (listener in listOf(vehicles, garage, menus, MenuClicks())) {
+        val trunks = Trunks(this, repository, background, keys, vehicles).also { trunks = it }
+        for (listener in listOf(vehicles, garage, menus, trunks, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }
 
@@ -63,6 +66,8 @@ class Man10Vehicle : JavaPlugin() {
     }
 
     override fun onDisable() {
+        // While the database is still there to save them to.
+        trunks?.close()
         vehicles?.removeAll()
         database.close()
     }

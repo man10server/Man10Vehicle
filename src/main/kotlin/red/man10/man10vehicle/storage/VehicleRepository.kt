@@ -150,6 +150,22 @@ class VehicleRepository(private val db: Database) {
         }
     }
 
+    /** What is in the trunk of vehicle [id], as [setTrunk] was given it. Null when nothing was ever put in it. */
+    fun trunk(id: UUID): ByteArray? = db.withConnection { connection ->
+        connection.prepareStatement("SELECT trunk FROM vehicle WHERE id = ?").use { statement ->
+            statement.setString(1, id.toString())
+            statement.executeQuery().use { rows -> if (rows.next()) rows.getBytes(1) else null }
+        }
+    }
+
+    fun setTrunk(id: UUID, packed: ByteArray) = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET trunk = ? WHERE id = ?").use { statement ->
+            statement.setBytes(1, packed)
+            statement.setString(2, id.toString())
+            statement.executeUpdate()
+        }
+    }
+
     private fun numbersOf(connection: Connection, registrant: UUID): Set<Int> =
         connection.prepareStatement("SELECT number FROM vehicle WHERE registered_by = ?").use { statement ->
             statement.setString(1, registrant.toString())
@@ -186,7 +202,10 @@ class VehicleRepository(private val db: Database) {
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """
 
-        private const val SELECT_RECORD = "SELECT * FROM vehicle"
+        // Everything but the trunk, which is large and only wanted when it is opened.
+        private val SELECT_RECORD =
+            "SELECT id, number, name, model, key_version, registered_by, damage, colors, choices, " +
+                Upgrade.entries.joinToString { "${it.key}_level" } + " FROM vehicle"
 
         private const val BUMP_KEY_VERSION = "UPDATE vehicle SET key_version = key_version + 1 WHERE registered_by = ? AND number = ?"
 
