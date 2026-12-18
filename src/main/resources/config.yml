@@ -86,6 +86,35 @@ upgrades:
     costs:
       - { ticket: 4 }
 
+# 塗装。車の色は、カスタマイズ画面でここにある色から選びます（28 色まで）。
+#   cost:   1 か所を塗り替える費用。書き方はカスタマイズの costs と同じです。
+#   colors: 選べる色。name が表示名、color が色（'#RRGGBB'）です。
+#           # 以降は YAML のコメントになってしまうので、色は必ず引用符で囲みます。
+paint:
+  cost: { money: 5000 }
+  colors:
+    - { name: ホワイト, color: '#FFFFFF' }
+    - { name: シルバー, color: '#C0C0C0' }
+    - { name: グレー, color: '#888888' }
+    - { name: ブラック, color: '#222222' }
+    - { name: レッド, color: '#D0202A' }
+    - { name: ワインレッド, color: '#7A1026' }
+    - { name: オレンジ, color: '#F07818' }
+    - { name: イエロー, color: '#F5D020' }
+    - { name: ライム, color: '#8CD21E' }
+    - { name: グリーン, color: '#1E9632' }
+    - { name: ダークグリーン, color: '#0F5A2D' }
+    - { name: ターコイズ, color: '#14B4AA' }
+    - { name: スカイブルー, color: '#6495ED' }
+    - { name: ブルー, color: '#1E50C8' }
+    - { name: ネイビー, color: '#14235A' }
+    - { name: パープル, color: '#7828B4' }
+    - { name: マゼンタ, color: '#D228A0' }
+    - { name: ピンク, color: '#F58CB4' }
+    - { name: ブラウン, color: '#6E4628' }
+    - { name: ベージュ, color: '#E1CDA5' }
+    - { name: ゴールド, color: '#D4AF37' }
+
 # 車体がダメージを受ける条件。条件を満たすたびに耐久力が 1 減ります（壊れにくさの確率で無効になります）。
 # 耐久力が尽きた車は、修理するまで走れません。
 #   damage_speed: 最高速度に対してこの割合以上の速さで、何かにぶつかったとき。
@@ -122,6 +151,16 @@ repair:
 #   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
 #   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
 #   price:            車の価格。書き方は upgrades の costs と同じです。
+#   colors:           塗装できる場所（省略可）。カスタマイズ画面で、上の paint の色に塗り替えられます。
+#                     name が表示名、default が買ったときの色（'#RRGGBB'。引用符が必要）です。
+#                     書いた順に、アイテムの custom_model_data の colors としてリソースパックに渡ります。
+#   options:          付け替えられるパーツ（省略可）。
+#                     書いた順に、選ばれている選択肢の id が custom_model_data の strings として渡ります。
+#     name:           表示名。
+#     icon:           カスタマイズ画面でこのパーツを表すアイテム（省略可）。
+#     choices:        選択肢。最初の 1 つが、買ったときの状態です。
+#                     id がリソースパック側での名前（半角の英小文字・数字・_）、name が表示名、
+#                     cost がそれに変える費用（省略すると無料。書き方は upgrades の costs と同じ）です。
 models:
   chiron:
     name: シロン
@@ -140,6 +179,30 @@ models:
     durability: 15
     price_multiplier: 3.0
     price: { ticket: 10 }
+    colors:
+      - { name: ボディ, default: '#6495ED' }
+      - { name: サブカラー, default: '#222222' }
+      - { name: 模様, default: '#FFFFFF' }
+      - { name: ホイール, default: '#C0C0C0' }
+    options:
+      - name: 模様
+        icon: PAINTING
+        choices:
+          - { id: none, name: なし }
+          - { id: stripe, name: ストライプ, cost: { money: 30000 } }
+          - { id: flame, name: ファイア, cost: { money: 50000 } }
+          - { id: checker, name: チェッカー, cost: { money: 50000 } }
+      - name: ホイール
+        icon: MUSIC_DISC_STAL
+        choices:
+          - { id: standard, name: スタンダード }
+          - { id: sport, name: スポーツ, cost: { money: 20000 } }
+          - { id: dish, name: ディッシュ, cost: { money: 20000 } }
+      - name: リアウイング
+        icon: ELYTRA
+        choices:
+          - { id: none, name: なし }
+          - { id: wing, name: あり, cost: { ticket: 2 } }
   cybertruck:
     name: サイバートラック
     item_model: man10vehicle:cybertruck
@@ -159,3 +222,21 @@ models:
     durability: 20
     price_multiplier: 1.5
     price: { ticket: 6 }
+    colors:
+      - { name: ボディ, default: '#888888' }
+      - { name: 模様, default: '#222222' }
+      - { name: ホイール, default: '#C0C0C0' }
+    options:
+      - name: 模様
+        icon: PAINTING
+        choices:
+          - { id: none, name: なし }
+          - { id: stripe, name: ストライプ, cost: { money: 30000 } }
+          - { id: flame, name: ファイア, cost: { money: 50000 } }
+          - { id: checker, name: チェッカー, cost: { money: 50000 } }
+      - name: ホイール
+        icon: MUSIC_DISC_STAL
+        choices:
+          - { id: standard, name: スタンダード }
+          - { id: sport, name: スポーツ, cost: { money: 20000 } }
+          - { id: dish, name: ディッシュ, cost: { money: 20000 } }

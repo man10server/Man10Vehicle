@@ -16,6 +16,8 @@ data class Cost(val money: Double, val tickets: Int) {
     operator fun times(multiplier: Double): Cost = Cost(ceil(money * multiplier), ceil(tickets * multiplier).toInt())
 
     companion object {
+        val FREE = Cost(0.0, 0)
+
         /**
          * Reads a price written as `{ money: 1000 }`, `{ ticket: 2 }` or both together, rounding fractions up.
          * Throws [IllegalArgumentException], naming [path], when it is written any other way.

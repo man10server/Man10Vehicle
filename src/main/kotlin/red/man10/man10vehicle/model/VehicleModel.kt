@@ -1,5 +1,6 @@
 package red.man10.man10vehicle.model
 
+import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.configuration.ConfigurationSection
@@ -34,15 +35,47 @@ class VehicleModel(
     val priceMultiplier: Double,
     /** What buying one costs. */
     val price: Cost,
+    /** What of it can be painted, in the order the item model takes the colours in. */
+    val colors: List<ColorSlot>,
+    /** What of it can be changed for something else, in the order the item model takes the choices in. */
+    val options: List<Option>,
 ) {
 
     /** Where a player sits, in blocks from the middle of the footprint: to the right, up from the ground, and towards the front. */
     class Seat(val right: Double, val up: Double, val forward: Double)
 
-    /** The item that looks like the vehicle, for a display entity or a slot of a screen to show. */
-    fun item(): ItemStack {
+    /** A part of the vehicle that can be painted: what players call it, and the colour it has until it is, as RGB. */
+    class ColorSlot(val name: String, val default: Int)
+
+    /** Something about the vehicle that there is a choice of, such as its wheels. The first of [choices] is what it comes with. */
+    class Option(val name: String, val icon: Material, val choices: List<Choice>)
+
+    /** One of the things an [Option] can be. The item model knows it by [id], and changing to it costs [cost]. */
+    class Choice(val id: String, val name: String, val cost: Cost)
+
+    /** The colour of colour slot [slot] on a vehicle that looks as [appearance] says, as RGB. */
+    fun colorOf(appearance: Appearance, slot: Int): Int = appearance.color(slot) ?: colors[slot].default
+
+    /** What option [option] is on a vehicle that looks as [appearance] says. A choice the model no longer offers counts as none made. */
+    fun choiceOf(appearance: Appearance, option: Int): Choice {
+        val choices = options[option].choices
+        return choices.find { it.id == appearance.choice(option) } ?: choices.first()
+    }
+
+    /**
+     * The item that looks like a vehicle of this model made to look as [appearance] says,
+     * for a display entity or a slot of a screen to show.
+     */
+    fun item(appearance: Appearance): ItemStack {
         val item = ItemStack(ITEM)
-        item.editMeta { meta -> meta.itemModel = itemModel }
+        item.editMeta { meta ->
+            meta.itemModel = itemModel
+            // The item model paints and assembles itself from these.
+            val data = meta.customModelDataComponent
+            data.colors = colors.indices.map { Color.fromRGB(colorOf(appearance, it)) }
+            data.strings = options.indices.map { choiceOf(appearance, it).id }
+            meta.setCustomModelDataComponent(data)
+        }
         return item
     }
 
@@ -76,6 +109,28 @@ class VehicleModel(
             }
             require(seats.isNotEmpty()) { "$path.seats must list at least the driver's seat" }
 
+            val colors = section.getMapList("colors").mapIndexed { index, slot ->
+                val at = "$path.colors[$index]"
+                ColorSlot(text(slot["name"], "$at.name"), PaintSpec.parseColor(slot["default"], "$at.default"))
+            }
+            val options = section.getMapList("options").mapIndexed { index, option ->
+                val at = "$path.options[$index]"
+                val icon = option["icon"]?.let { name ->
+                    requireNotNull(Material.matchMaterial(name.toString())?.takeIf { it.isItem && !it.isAir }) { "$at.icon: $name is not an item" }
+                }
+                val choices = (option["choices"] as? List<*>).orEmpty().mapIndexed { number, choice ->
+                    val here = "$at.choices[$number]"
+                    require(choice is Map<*, *>) { "$here must have an id and a name" }
+                    val id = text(choice["id"], "$here.id")
+                    require(ID.matches(id)) { "$here.id: a choice is named with up to $MAX_ID_LENGTH of a-z, 0-9 and _" }
+                    val cost = choice["cost"]?.let { Cost.parse(requireNotNull(it as? Map<*, *>) { "$here.cost must be a price" }, "$here.cost") }
+                    Choice(id, text(choice["name"], "$here.name"), cost ?: Cost.FREE)
+                }
+                require(choices.isNotEmpty()) { "$at.choices must list at least what the vehicle comes with" }
+                require(choices.distinctBy { it.id }.size == choices.size) { "$at.choices must not name a choice twice" }
+                Option(text(option["name"], "$at.name"), icon ?: DEFAULT_ICON, choices)
+            }
+
             val durability = number("durability").toInt()
             require(durability >= 1) { "$path.durability must be 1 or more, got $durability" }
             val price = requireNotNull(section.get("price", null) as? ConfigurationSection) { "$path.price is missing" }
@@ -98,7 +153,15 @@ class VehicleModel(
                 durability = durability,
                 priceMultiplier = positive("price_multiplier"),
                 price = Cost.parse(price.getValues(false), "$path.price"),
+                colors = colors,
+                options = options,
             )
+        }
+
+        private fun text(value: Any?, path: String): String {
+            val text = value?.toString()
+            require(!text.isNullOrBlank()) { "$path must not be empty" }
+            return text
         }
 
         // As long as the database has room for.
@@ -107,5 +170,7 @@ class VehicleModel(
 
         // What the item is does not show: its item model replaces how it looks.
         private val ITEM = Material.GOLDEN_SHOVEL
+
+        private val DEFAULT_ICON = Material.ITEM_FRAME
     }
 }
