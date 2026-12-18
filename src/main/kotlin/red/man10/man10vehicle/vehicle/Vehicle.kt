@@ -29,7 +29,10 @@ import kotlin.math.sin
  * A vehicle brought into the world to be ridden. The display that shows its model carries the hitbox
  * players click to get in, so moving the one moves the other. Each seat is an invisible carrier of its own
  * instead, because passengers all sit at the same point of what they ride, and do not turn with it.
- * None of it is saved with the world.
+ * The display itself never turns either: which way the vehicle heads is part of how its model is drawn.
+ * A client that is told where an entity has moved without being told how it is turned, as it is of
+ * a vehicle that goes on after a turn, leaves the entity turned only as far as it had got in gliding
+ * there, and that is short of where the vehicle heads. None of it is saved with the world.
  */
 class Vehicle private constructor(
     val model: VehicleModel,
@@ -66,6 +69,10 @@ class Vehicle private constructor(
     private var fellFrom = Double.NaN
 
     private val probes = footprint(model)
+
+    // Where the body was last drawn to head, and the ticks the vehicle has been moved for.
+    private var facing = heading
+    private var ticks = 0
 
     /** An immobile vehicle does not answer to the throttle. It still steers, brakes and rolls to a stop. */
     var immobile = false
@@ -114,7 +121,10 @@ class Vehicle private constructor(
         val controls = seats.first().rider?.currentInput
             ?.let { Controls(axis(it.isForward, it.isBackward), axis(it.isRight, it.isLeft), it.isJump) }
             ?: autopilot
-        if (controls == null && speed == 0.0 && fallSpeed == 0.0) return null
+        if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
+            face(now = true)
+            return null
+        }
         val throttle = if (controls == null || immobile) 0 else controls.throttle
         val steer = controls?.steer ?: 0
         val carried = speed
@@ -185,14 +195,25 @@ class Vehicle private constructor(
         }
 
         if (x != from.x || y != from.y || z != from.z || heading != previousHeading) {
-            val to = Location(world, x, y, z, yawOf(heading), 0f)
+            val to = Location(world, x, y, z)
             body.teleport(to, TeleportFlag.EntityState.RETAIN_PASSENGERS)
             // The seats go where the body goes in the same tick, so that clients glide both alike.
             for (seat in seats) {
                 seat.carrier.teleport(seatLocation(to, seat.spec, heading), TeleportFlag.EntityState.RETAIN_PASSENGERS)
             }
         }
+        face(now = false)
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
+    }
+
+    /** Draws the body heading where the vehicle now does, if it has turned: every [HEADING_TICKS] ticks, or at once when [now]. */
+    private fun face(now: Boolean) {
+        if (!now && ++ticks % HEADING_TICKS != 0) return
+        if (heading == facing) return
+        facing = heading
+        // From now, whatever it was told before, or a turn told in the middle of another would wait for that one to end.
+        body.interpolationDelay = 0
+        body.transformation = bodyTransformation(model, heading)
     }
 
     /** Makes the vehicle look like [look], an item of its model, from now on. */
@@ -293,13 +314,17 @@ class Vehicle private constructor(
         // as stutter. Three ticks spreads the catch-up, like vanilla entity movement does.
         private const val TELEPORT_DURATION = 3
 
+        // How often the body is drawn anew while the vehicle turns, in ticks, and so the ticks clients take
+        // to turn it: a turn that takes as long as the wait for the next is as smooth as one told every tick.
+        private const val HEADING_TICKS = 2
+
         // How far beyond its size a vehicle may show, in blocks: mirrors, a wing, whatever the model has sticking out.
         private const val CULLING_MARGIN = 1.0
 
         // How far from the side of the vehicle someone leaving it is put, in blocks.
         private const val EXIT_CLEARANCE = 0.6
 
-        // What to turn the display by for the front of its model, which is its north, to point where the vehicle heads.
+        // What to turn the model by for its front, which is its north, to point where the vehicle heads.
         private const val MODEL_YAW = 0f
 
         private val DOWN = Vector(0, -1, 0)
@@ -340,19 +365,14 @@ class Vehicle private constructor(
          */
         fun spawn(model: VehicleModel, look: ItemStack, performance: Performance, ground: Location, heading: Float): Vehicle {
             val base = ground.clone().apply {
-                yaw = yawOf(heading)
+                yaw = 0f
                 pitch = 0f
             }
             val world = base.world
             val body = world.spawn(base, ItemDisplay::class.java) { body ->
                 body.setItemStack(look)
-                // An item is drawn around the middle of its model, and the vehicle stands on the bottom of it.
-                body.transformation = Transformation(
-                    Vector3f(0f, model.scale / 2, 0f),
-                    Quaternionf(),
-                    Vector3f(model.scale),
-                    Quaternionf(),
-                )
+                body.transformation = bodyTransformation(model, heading)
+                body.interpolationDuration = HEADING_TICKS
                 body.teleportDuration = TELEPORT_DURATION
                 // Without a box to go by, clients draw a display wherever it is, behind them as well.
                 body.displayWidth = (hypot(model.width, model.length) + CULLING_MARGIN * 2).toFloat()
@@ -376,7 +396,13 @@ class Vehicle private constructor(
             return Vehicle(model, body, hitbox, seats, performance, heading)
         }
 
-        private fun yawOf(heading: Float): Float = Location.normalizeYaw(heading + MODEL_YAW)
+        /** What draws the body of [model] standing on the ground with its front pointing at [heading]. */
+        private fun bodyTransformation(model: VehicleModel, heading: Float): Transformation {
+            // A display is drawn turned against the yaw it is given.
+            val turned = Quaternionf().rotationY(-Math.toRadians((heading + MODEL_YAW).toDouble()).toFloat())
+            // An item is drawn around the middle of its model, and the vehicle stands on the bottom of it.
+            return Transformation(Vector3f(0f, model.scale / 2, 0f), turned, Vector3f(model.scale), Quaternionf())
+        }
 
         private fun seatLocation(ground: Location, seat: VehicleModel.Seat, heading: Float): Location =
             place(ground, seat.right, seat.up, seat.forward, heading)
