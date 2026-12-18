@@ -76,13 +76,17 @@ class VehicleManager(
     /** トランクを開けようとしたプレイヤー、車の ID、その車の車種を伝える先。 */
     var onTrunk: (Player, UUID, VehicleModel) -> Unit = { _, _, _ -> }
 
-    private val entries = ArrayList<ActiveVehicle>()
+    // 出ている車。出した順に並び、1 台を外すのに全体を探さなくて済む。
+    private val entries = LinkedHashSet<ActiveVehicle>()
 
     // 当たり判定と各座席のエンティティの UUID から、その車を引く。
     private val byEntity = HashMap<UUID, ActiveVehicle>()
 
     // 車自身の ID から引く。
     private val byId = HashMap<UUID, ActiveVehicle>()
+
+    // 出したプレイヤーの UUID から引く。1 人が同時に出せるのは 1 台。負荷測定用の車は入れない。
+    private val byBringer = HashMap<UUID, ActiveVehicle>()
 
     private var ticks = 0
 
@@ -115,14 +119,14 @@ class VehicleManager(
         heading: Float,
         idleSeconds: Int,
     ): Boolean {
-        byId.remove(key.vehicleId)?.let(::remove)
-        val others = byId.values.filter { it.bringer == bringer }
-        others.forEach(::remove)
+        byId[key.vehicleId]?.let(::remove)
+        val other = byBringer[bringer]
+        other?.let(::remove)
         val vehicle = Vehicle.spawn(model, look, performance, ground, heading, settings.current.wheelUpdateTicks)
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
         register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer))
-        return others.isNotEmpty()
+        return other != null
     }
 
     /**
@@ -174,7 +178,7 @@ class VehicleManager(
 
     /** 車 [id] をしまう。出ていなければ false を返す。 */
     fun putAway(id: UUID): Boolean {
-        remove(byId.remove(id) ?: return false)
+        remove(byId[id] ?: return false)
         return true
     }
 
@@ -257,21 +261,24 @@ class VehicleManager(
      * 車を使えなくなったワールドにいる車をしまう。
      */
     private fun sweep() {
-        for (active in entries.toList()) {
+        // 見回りの途中で一覧を書き換えないように、しまう車は集めておいて、最後にまとめてしまう。
+        val leaving = ArrayList<ActiveVehicle>()
+        for (active in entries) {
             if (!active.vehicle.isValid) {
-                remove(active)
+                leaving += active
                 continue
             }
             // 車を出した後で、そのワールドが「車を使えるワールド」から外されることがある。
             if (!settings.current.allows(active.vehicle.location.world)) {
                 val news = Messages.warn("このワールドでは車を使えなくなったため、車をしまいました。")
                 active.vehicle.seats.mapNotNull { it.rider }.forEach { it.sendMessage(news) }
-                remove(active)
+                leaving += active
                 continue
             }
             active.idleSeconds = if (active.vehicle.hasRiders) 0 else active.idleSeconds + 1
-            if (active.idleSeconds >= active.idleLimit) remove(active)
+            if (active.idleSeconds >= active.idleLimit) leaving += active
         }
+        leaving.forEach(::remove)
     }
 
     private fun register(active: ActiveVehicle) {
@@ -279,12 +286,16 @@ class VehicleManager(
         byEntity[active.vehicle.hitbox.uniqueId] = active
         active.vehicle.seats.forEach { byEntity[it.carrier.uniqueId] = active }
         byId[active.key.vehicleId] = active
+        if (active.bringer != STRESS) byBringer[active.bringer] = active
     }
 
+    /** [active] を管理から外して、ワールドから消す。どの索引も、登録したときのキーで直接外す。 */
     private fun remove(active: ActiveVehicle) {
         entries.remove(active)
-        byEntity.values.removeIf { it === active }
-        byId.values.removeIf { it === active }
+        byEntity.remove(active.vehicle.hitbox.uniqueId)
+        active.vehicle.seats.forEach { byEntity.remove(it.carrier.uniqueId) }
+        byId.remove(active.key.vehicleId, active)
+        byBringer.remove(active.bringer, active)
         active.vehicle.remove()
     }
 
