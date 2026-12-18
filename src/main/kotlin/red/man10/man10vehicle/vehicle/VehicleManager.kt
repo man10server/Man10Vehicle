@@ -127,6 +127,11 @@ class VehicleManager(
         entry.condition.toughness = toughness
     }
 
+    /** Makes the vehicle [id] look like [look], an item of its model, if it is out. */
+    fun restyle(id: UUID, look: ItemStack) {
+        byId[id]?.vehicle?.restyle(look)
+    }
+
     /** Undoes all the damage to the vehicle [id], if it is out. */
     fun repair(id: UUID) {
         val entry = byId[id] ?: return

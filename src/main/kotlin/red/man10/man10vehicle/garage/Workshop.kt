@@ -5,6 +5,8 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
+import red.man10.man10vehicle.model.Appearance
+import red.man10.man10vehicle.model.PaintColor
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.Payments
@@ -16,7 +18,7 @@ import red.man10.man10vehicle.vehicle.VehicleManager
 import java.util.UUID
 import java.util.logging.Level
 
-/** What whoever holds the key of a vehicle can have done to it: upgrades and repairs, each at its price. */
+/** What whoever holds the key of a vehicle can have done to it: upgrades, repairs and changes of its looks, each at its price. */
 class Workshop(
     private val plugin: Plugin,
     private val repository: VehicleRepository,
@@ -129,6 +131,74 @@ class Workshop(
                     plugin.logger.log(Level.SEVERE, "could not repair vehicle ${record.id}", result.exceptionOrNull())
                     payments.refund(player, cost)
                     player.sendMessage(Messages.error("修理を保存できなかったため、費用はお返ししました。"))
+                }
+                finish(result.isSuccess)
+            }
+        }
+    }
+
+    /**
+     * Paints colour slot [slot] of the vehicle [key] opens in [color], for what a coat of paint costs [player].
+     * [done] hears whether it went through, once that is settled.
+     */
+    fun paint(player: Player, key: KeyData, slot: Int, color: PaintColor, done: (Boolean) -> Unit) {
+        restyle(player, key, done) { record, model ->
+            val part = model.colors.getOrNull(slot) ?: return@restyle null
+            if (model.colorOf(record.appearance, slot) == color.rgb) {
+                player.sendMessage(Messages.warn("${part.name}はすでに${color.name}です。"))
+                return@restyle null
+            }
+            Restyle(record.appearance.withColor(slot, color.rgb), settings.paint.cost, "${part.name}を${color.name}に塗装しました。")
+        }
+    }
+
+    /**
+     * Changes option [option] of the vehicle [key] opens to its choice called [choiceId], for what that choice
+     * costs [player]. [done] hears whether it went through, once that is settled.
+     */
+    fun fit(player: Player, key: KeyData, option: Int, choiceId: String, done: (Boolean) -> Unit) {
+        restyle(player, key, done) { record, model ->
+            val part = model.options.getOrNull(option) ?: return@restyle null
+            val choice = part.choices.find { it.id == choiceId } ?: return@restyle null
+            if (model.choiceOf(record.appearance, option) === choice) {
+                player.sendMessage(Messages.warn("${part.name}はすでに「${choice.name}」です。"))
+                return@restyle null
+            }
+            Restyle(record.appearance.withChoice(option, choice.id), choice.cost, "${part.name}を「${choice.name}」に変更しました。")
+        }
+    }
+
+    /** A change of looks that is about to be paid for: what the vehicle is to look like, the price, and what to say once it does. */
+    private class Restyle(val appearance: Appearance, val cost: Cost, val news: String)
+
+    /**
+     * Changes the looks of the vehicle [key] opens, as [change] says for the vehicle as it is, for the price
+     * that names. [change] answers null, after telling [player] why where they need telling, when there is
+     * nothing to change. [done] hears whether the change went through, once that is settled.
+     */
+    private fun restyle(player: Player, key: KeyData, done: (Boolean) -> Unit, change: (VehicleRecord, VehicleModel) -> Restyle?) {
+        if (!buying.add(key.vehicleId)) return done(false)
+        fun finish(bought: Boolean) {
+            buying.remove(key.vehicleId)
+            done(bought)
+        }
+        lookup.lookUp(player, key) { record ->
+            val model = record?.let { lookup.modelOf(player, it) }
+            val wanted = model?.let { change(record, it) }
+            if (record == null || model == null || wanted == null) return@lookUp finish(false)
+            val shortfall = payments.shortfall(player, wanted.cost)
+            if (shortfall != null || !payments.charge(player, wanted.cost)) {
+                shortfall?.let(player::sendMessage)
+                return@lookUp finish(false)
+            }
+            background.run({ repository.setAppearance(record.id, wanted.appearance) }) { result ->
+                if (result.isSuccess) {
+                    vehicles.restyle(record.id, model.item(wanted.appearance))
+                    player.sendMessage(Messages.success(wanted.news))
+                } else {
+                    plugin.logger.log(Level.SEVERE, "could not store the looks of vehicle ${record.id}", result.exceptionOrNull())
+                    payments.refund(player, wanted.cost)
+                    player.sendMessage(Messages.error("変更を保存できなかったため、費用はお返ししました。"))
                 }
                 finish(result.isSuccess)
             }

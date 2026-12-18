@@ -17,7 +17,6 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
-import red.man10.man10vehicle.model.Appearance
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.Condition
@@ -164,7 +163,7 @@ class Garage(
                 player.uniqueId,
                 key,
                 model,
-                model.item(Appearance.STOCK),
+                model.item(record.appearance),
                 settings.performance(model, record.tuning),
                 Condition(model.durability, record.damage, settings.toughness(record.tuning)),
                 ground,

@@ -23,7 +23,6 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.message.Messages
-import red.man10.man10vehicle.model.Appearance
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.upgrade.Upgrade
@@ -119,7 +118,7 @@ class TuningMenus(
         inventory.setItem(
             INFO_SLOT,
             described(
-                model.item(Appearance.STOCK),
+                model.item(record.appearance),
                 Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD),
                 listOf(
                     labelled("車種", model.displayName),

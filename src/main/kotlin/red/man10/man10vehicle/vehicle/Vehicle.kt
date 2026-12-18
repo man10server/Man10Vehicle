@@ -187,6 +187,11 @@ class Vehicle private constructor(
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
     }
 
+    /** Makes the vehicle look like [look], an item of its model, from now on. */
+    fun restyle(look: ItemStack) {
+        body.setItemStack(look)
+    }
+
     /**
      * Takes whoever sits in [seat] out and puts them beside the vehicle, or at the foot of the seat when
      * there is no room beside it. A seat is lower than someone standing there would be, so a rider merely
