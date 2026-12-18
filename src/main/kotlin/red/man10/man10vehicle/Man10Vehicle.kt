@@ -5,8 +5,10 @@ import org.bukkit.plugin.java.JavaPlugin
 import red.man10.man10vehicle.command.VehicleCommand
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.garage.AppearanceMenus
 import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
+import red.man10.man10vehicle.garage.MenuClicks
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
@@ -48,8 +50,9 @@ class Man10Vehicle : JavaPlugin() {
         val dealer = Dealer(this, repository, background, keys, payments, settings)
         val garage = Garage(this, repository, keys, background, lookup, vehicles, settings)
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, settings)
-        val menus = TuningMenus(this, workshop, lookup, keys, payments, settings)
-        for (listener in listOf(vehicles, garage, menus)) {
+        val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
+        val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance)
+        for (listener in listOf(vehicles, garage, menus, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }
 

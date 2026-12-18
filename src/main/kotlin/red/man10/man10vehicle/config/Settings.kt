@@ -3,6 +3,8 @@ package red.man10.man10vehicle.config
 import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
+import red.man10.man10vehicle.model.PaintColor
+import red.man10.man10vehicle.model.PaintSpec
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.TicketSpec
@@ -37,6 +39,7 @@ data class Settings(
     /** What it costs to mend a damaged vehicle, however damaged it is. */
     val repairCost: Cost,
     val ticket: TicketSpec,
+    val paint: PaintSpec,
     /** The names of the worlds vehicles may be used in, as config.yml writes them. In no other world can one be brought out. */
     val allowedWorlds: List<String>,
 ) {
@@ -121,6 +124,14 @@ data class Settings(
             )
             require(ticket.name.isNotBlank()) { "ticket.name must not be empty" }
             require(ticket.customModelData >= 0) { "ticket.custom_model_data must not be negative, got ${ticket.customModelData}" }
+            val paintColors = config.getMapList("paint.colors").mapIndexed { index, color ->
+                val at = "paint.colors[$index]"
+                val name = color["name"]?.toString()
+                require(!name.isNullOrBlank()) { "$at.name must not be empty" }
+                PaintColor(name, PaintSpec.parseColor(color["color"], "$at.color"))
+            }
+            require(paintColors.size in 1..PaintSpec.MAX_COLORS) { "paint.colors must list 1 to ${PaintSpec.MAX_COLORS} colours, got ${paintColors.size}" }
+            val paint = PaintSpec(costAt(config, "paint.cost"), paintColors)
             val repairCost = costAt(config, "repair.cost")
             return Settings(
                 mysql,
@@ -131,6 +142,7 @@ data class Settings(
                 fallHeight,
                 repairCost,
                 ticket,
+                paint,
                 config.getStringList("allowed_worlds"),
             )
         }

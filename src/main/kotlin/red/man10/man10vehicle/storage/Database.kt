@@ -72,7 +72,8 @@ class Database(private val logger: Logger) {
          * number is 0 to 9999 and what players tell the vehicles one player registered apart by. model is
          * the vehicle's model by its name in config.yml. A key opens the vehicle only while its version matches.
          * The _level columns are named after Upgrade.key. damage counts the crashes the body has taken
-         * since it was last repaired.
+         * since it was last repaired. colors and choices are how the vehicle has been made to look,
+         * as Appearance encodes them.
          */
         const val CREATE_VEHICLE_TABLE = """
             CREATE TABLE IF NOT EXISTS vehicle (
@@ -88,6 +89,8 @@ class Database(private val logger: Logger) {
                 toughness_level    TINYINT NOT NULL DEFAULT 0,
                 key_glint_level    TINYINT NOT NULL DEFAULT 0,
                 damage      INT         NOT NULL DEFAULT 0,
+                colors      VARCHAR(255) NOT NULL DEFAULT '',
+                choices     VARCHAR(255) NOT NULL DEFAULT '',
                 registered_by CHAR(36)  NOT NULL,
                 registered_at DATETIME  NOT NULL,
                 UNIQUE KEY uq_registrant_number (registered_by, number)

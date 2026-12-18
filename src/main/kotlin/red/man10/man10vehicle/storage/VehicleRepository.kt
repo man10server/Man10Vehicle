@@ -1,5 +1,6 @@
 package red.man10.man10vehicle.storage
 
+import red.man10.man10vehicle.model.Appearance
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import java.sql.Connection
@@ -24,6 +25,7 @@ class VehicleRecord(
     val tuning: Tuning,
     /** How many damaging crashes the body has taken since it was last repaired. */
     val damage: Int,
+    val appearance: Appearance,
 ) {
     /** [number] the way players see it, always four digits. */
     val plate: String get() = formatPlate(number)
@@ -49,7 +51,9 @@ class VehicleRepository(private val db: Database) {
                 val taken = numbersOf(connection, registeredBy)
                 val free = (0 until NUMBERS).filter { it !in taken }
                 if (free.isEmpty()) throw SQLException("$registeredBy has a vehicle with every number already")
-                val record = VehicleRecord(id, free.random(), name, model, FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0)
+                val record = VehicleRecord(
+                    id, free.random(), name, model, FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0, Appearance.STOCK,
+                )
                 try {
                     connection.prepareStatement(INSERT).use { statement ->
                         statement.setString(1, record.id.toString())
@@ -137,6 +141,15 @@ class VehicleRepository(private val db: Database) {
         }
     }
 
+    fun setAppearance(id: UUID, appearance: Appearance) = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET colors = ?, choices = ? WHERE id = ?").use { statement ->
+            statement.setString(1, appearance.encodedColors)
+            statement.setString(2, appearance.encodedChoices)
+            statement.setString(3, id.toString())
+            statement.executeUpdate()
+        }
+    }
+
     private fun numbersOf(connection: Connection, registrant: UUID): Set<Int> =
         connection.prepareStatement("SELECT number FROM vehicle WHERE registered_by = ?").use { statement ->
             statement.setString(1, registrant.toString())
@@ -156,6 +169,7 @@ class VehicleRepository(private val db: Database) {
         registeredBy = UUID.fromString(getString("registered_by")),
         tuning = Tuning(Upgrade.entries.associateWith { getInt(levelColumn(it)) }),
         damage = getInt("damage"),
+        appearance = Appearance.decode(getString("colors"), getString("choices")),
     )
 
     private fun levelColumn(upgrade: Upgrade): String = "${upgrade.key}_level"
