@@ -208,8 +208,6 @@ class VehicleModel(
                     acceleration = positive("performance.acceleration"),
                     turnRate = positive("performance.turn_rate"),
                     braking = positive("performance.braking"),
-                    // ニトロは後から付けるもので、最初から付いていることはない。
-                    boost = 1.0,
                 ),
                 durability = durability,
                 priceMultiplier = positive("price_multiplier"),

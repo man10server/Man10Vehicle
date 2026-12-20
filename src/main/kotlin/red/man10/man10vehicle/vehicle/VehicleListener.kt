@@ -61,8 +61,7 @@ internal class VehicleListener(
             if (active.condition.isBroken) {
                 player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")))
             } else {
-                val help = if (vehicle.nitro == null) DRIVING_HELP else "$DRIVING_HELP ・ $NITRO_HELP"
-                player.sendActionBar(Component.text(help, NamedTextColor.GREEN))
+                player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
                 Speedometer.hold(active, HELP_TICKS)
             }
         } else if (seat == null) {
@@ -165,9 +164,6 @@ internal class VehicleListener(
         const val GOT_OUT_RANGE = 3.0
 
         const val DRIVING_HELP = "W/S 前後 ・ A/D 旋回 ・ スペース ブレーキ ・ F ライト ・ 左クリック ホーン ・ スニーク 降りる"
-
-        // ニトロの付いた車の運転手には、これも続けて案内する。
-        const val NITRO_HELP = "ダッシュ ニトロ"
 
         // 操作の案内を読ませておく時間（tick）。
         const val HELP_TICKS = 60

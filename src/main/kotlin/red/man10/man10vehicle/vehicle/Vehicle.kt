@@ -25,11 +25,8 @@ class Vehicle private constructor(
     var performance: Performance,
     heading: Float,
 ) {
-    /**
-     * 1 tick 分の操作。[throttle] と [steer] は -1・0・1 のどれかで、後退と左がマイナス。
-     * [boost] は、アクセルに加えてニトロを使うかどうか。
-     */
-    class Controls(val throttle: Int, val steer: Int, val brake: Boolean, val boost: Boolean = false)
+    /** 1 tick 分の操作。[throttle] と [steer] は -1・0・1 のどれかで、後退と左がマイナス。 */
+    class Controls(val throttle: Int, val steer: Int, val brake: Boolean)
 
     /**
      * 1 tick の間に車がぶつかったもの。[speed] は行く手の何かに当たったときの速さ（最高速度に対する割合）、
@@ -38,7 +35,6 @@ class Vehicle private constructor(
     class Impact(val speed: Double, val fall: Double)
 
     private val footprint = Footprint(model)
-    private val tank = NitroTank()
 
     // 底面の中心の位置と、車の前が向いている方角（ワールドの yaw）。
     private var x = entities.location.x
@@ -67,14 +63,8 @@ class Vehicle private constructor(
     var headlights = false
         set(value) {
             field = value
-            entities.light(braking, value, tank.burning)
+            entities.light(braking, value)
         }
-
-    /** ニトロを噴射しているかどうか。 */
-    val boosting: Boolean get() = tank.burning
-
-    /** ニトロのタンクの残量（0〜1）。ニトロの付いていない車は null。 */
-    val nitro: Double? get() = if (performance.hasNitro) tank.level else null
 
     val hitbox: Interaction get() = entities.hitbox
 
@@ -86,13 +76,6 @@ class Vehicle private constructor(
     val location: Location get() = entities.location
 
     val hasRiders: Boolean get() = entities.hasRiders
-
-    /**
-     * プレイヤーから見える車の後端の中央。高さは排気口のあたり。
-     * クライアントは車を滑らかに追従させて描くので、その時間に車が進む分だけ、実際の位置より後ろに見えている。
-     */
-    val tail: Location
-        get() = entities.point(0.0, model.height * EXHAUST_HEIGHT, -model.length / 2 - speed * VehicleEntities.GLIDE_TICKS)
 
     /** 車の速度（ブロック/tick）。後退中はマイナス。 */
     val velocity: Double get() = speed
@@ -127,10 +110,9 @@ class Vehicle private constructor(
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
             // だれも操作していない車が止まっている。位置は変わらないので、見た目だけを落ち着かせる。
             braking = false
-            tank.tick(wanted = false)
             // 位置は同じでも呼んでおく。走っている間に置いていかれた空席が、ここで正しい位置に戻る。
             entities.moveTo(x, y, z, heading)
-            entities.light(braking, headlights, tank.burning)
+            entities.light(braking, headlights)
             // ハンドルを離すと前輪はまっすぐに戻る。タイヤを、止まった位置で描いておく。
             entities.animate(speed, steer = 0, now = true)
             return null
@@ -139,9 +121,8 @@ class Vehicle private constructor(
         braking = controls != null && (controls.brake || controls.throttle * speed < 0)
         val throttle = if (controls == null || immobile) 0 else controls.throttle
         val steer = controls?.steer ?: 0
-        tank.tick(wanted = controls?.boost == true && throttle > 0 && !controls.brake && performance.hasNitro)
         val carried = speed
-        speed = performance.speedAfter(speed, throttle, brake = controls?.brake == true, boosting = tank.burning)
+        speed = performance.speedAfter(speed, throttle, brake = controls?.brake == true)
 
         val world = entities.world
         val previousHeading = heading
@@ -150,7 +131,7 @@ class Vehicle private constructor(
         val fall = settle(world)
 
         entities.moveTo(x, y, z, heading)
-        entities.light(braking, headlights, tank.burning)
+        entities.light(braking, headlights)
         entities.animate(speed, steer, now = false)
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
     }
@@ -158,7 +139,7 @@ class Vehicle private constructor(
     /** 運転席に座っている人が、いま押しているキー。運転席にだれもいなければ null。 */
     private fun driverControls(): Controls? {
         val input = entities.driver?.currentInput ?: return null
-        return Controls(axis(input.isForward, input.isBackward), axis(input.isRight, input.isLeft), input.isJump, input.isSprint)
+        return Controls(axis(input.isForward, input.isBackward), axis(input.isRight, input.isLeft), input.isJump)
     }
 
     private fun axis(positive: Boolean, negative: Boolean): Int = (if (positive) 1 else 0) - (if (negative) 1 else 0)
@@ -166,11 +147,10 @@ class Vehicle private constructor(
     /**
      * ハンドルを [steer] の向きに切って、車の向きを変える。
      * 曲がる角度は速度に比例する。止まったままでは回れず、後退中は逆に曲がる。本物の車と同じ。
-     * ニトロで最高速度を超えていても、それ以上は速く曲がらない。その分、曲がる円は大きくなる。
      */
     private fun turn(steer: Int) {
         if (steer == 0 || speed == 0.0) return
-        val turn = steer * performance.turnRate * min(speed / performance.maxSpeed, 1.0)
+        val turn = steer * performance.turnRate * speed / performance.maxSpeed
         heading = Location.normalizeYaw(heading + turn.toFloat())
     }
 
@@ -248,9 +228,6 @@ class Vehicle private constructor(
 
         // 何かに塞がれて止まるとき、これより近くまでは寄せない距離（ブロック）。
         private const val CONTACT_GAP = 0.03
-
-        // 排気口の高さ。車の高さに対する割合。
-        private const val EXHAUST_HEIGHT = 0.25
 
         /** [model] の車を、中心を [ground]、前を [heading] に向けて置く空きがあるかどうか。 */
         fun fits(model: VehicleModel, ground: Location, heading: Float): Boolean = Footprint(model).fits(ground, heading)

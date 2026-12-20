@@ -210,13 +210,11 @@ class TuningMenus(
     /** [upgrade] の今の効果 [now] と、まだ買えるレベルが残っていれば次のレベルでの効果 [next]。 */
     private fun describe(upgrade: Upgrade, now: Double, next: Double?): Component {
         fun write(effect: Double): String = when {
-            upgrade == Upgrade.NITRO && effect <= 1.0 -> "なし"
             upgrade.multiplies -> String.format(Locale.ROOT, "x%.2f", effect)
             upgrade == Upgrade.KEY_GLINT -> if (effect > 0.0) "発光" else "なし"
             else -> "${(effect * 100).roundToInt()}%"
         }
         val what = when {
-            upgrade == Upgrade.NITRO -> "噴射中の最高速度"
             upgrade.multiplies -> "性能"
             upgrade == Upgrade.KEY_GLINT -> "鍵"
             else -> "ダメージを受けない確率"
@@ -249,8 +247,8 @@ class TuningMenus(
         const val INFO_SLOT = 4
         val APPEARANCE_SLOT = slot(0, 8)
 
-        // 強化の順に左から並べる。走りを変える 5 種類のあと、1 列空けて残りを置く。
-        val UPGRADE_COLUMNS = listOf(0, 1, 2, 3, 4, 6, 7)
+        // 強化の順に左から並べる。走りを変える 4 種類のあと、1 列空けて残りを置く。
+        val UPGRADE_COLUMNS = listOf(1, 2, 3, 4, 6, 7)
 
         // タコメーターのように、レベル 1 でメーターの一番下の行が光り、レベルが上がるごとに 1 つ上の行が光る。
         const val METER_BOTTOM_ROW = 3
@@ -269,7 +267,6 @@ class TuningMenus(
             Upgrade.ACCELERATION to Material.BLAZE_POWDER,
             Upgrade.HANDLING to Material.COMPASS,
             Upgrade.BRAKING to Material.HEAVY_WEIGHTED_PRESSURE_PLATE,
-            Upgrade.NITRO to Material.FIRE_CHARGE,
             Upgrade.TOUGHNESS to Material.SHIELD,
             Upgrade.KEY_GLINT to Material.TRIPWIRE_HOOK,
         )
