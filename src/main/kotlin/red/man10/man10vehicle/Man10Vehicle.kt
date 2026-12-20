@@ -3,6 +3,7 @@ package red.man10.man10vehicle
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import org.bukkit.plugin.java.JavaPlugin
 import red.man10.man10vehicle.command.VehicleCommand
+import red.man10.man10vehicle.config.MysqlSettings
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.AppearanceMenus
@@ -16,6 +17,7 @@ import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.Database
+import red.man10.man10vehicle.storage.MemoryVehicleRepository
 import red.man10.man10vehicle.storage.MysqlVehicleRepository
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.payment.Payments
@@ -41,14 +43,13 @@ class Man10Vehicle : JavaPlugin() {
             return
         }
 
-        database.connect(initial.mysql)
+        val repository = storage(initial.mysql)
         val settings = SettingsStore(this, initial)
 
         val keys = VehicleKeys(this)
         val vehicles = VehicleManager(this, keys, settings).also { vehicles = it }
         val tickets = Tickets(this) { settings.current.ticket }
         val payments = Payments(this, tickets)
-        val repository: VehicleRepository = MysqlVehicleRepository(database)
         val background = Background(this)
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val dealer = Dealer(this, repository, background, keys, payments, settings)
@@ -65,6 +66,19 @@ class Man10Vehicle : JavaPlugin() {
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(command.build(), VehicleCommand.DESCRIPTION)
         }
+    }
+
+    /** 車の保存先。設定でデータベースを使わないことにしていれば、サーバーのメモリー。 */
+    private fun storage(mysql: MysqlSettings): VehicleRepository {
+        if (!mysql.enabled) {
+            logger.warning("データベースを使わない設定です（config.yml の mysql.enabled: false）。")
+            logger.warning("車の情報はサーバーのメモリーに置かれ、サーバーを止めるとすべて消えます。")
+            return MemoryVehicleRepository()
+        }
+        if (!database.connect(mysql)) {
+            logger.warning("データベースなしで車を試すには、config.yml の mysql.enabled を false にして、サーバーを再起動してください。")
+        }
+        return MysqlVehicleRepository(database)
     }
 
     override fun onDisable() {
