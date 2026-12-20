@@ -76,6 +76,20 @@ TUB = 6.7
 HEADLIGHT = ((5.4, 8.9), (5.1, 6.1))
 TAILLIGHT = (6.3, 7.2)
 
+# 色の違う面を、同じ位置やごく近くに重ねると、離れて見たときにちらつく。そうならないように、
+# 黒い部品は車体を切り欠いた所に置き、車体の面に付ける部品は面から十分に離す。
+# 車体の塗装する部分の下端。これより下は、黒いバンパーとサイドシル。
+LOWER = 2.4
+# 黒いバンパーとサイドシルを、車体の面からどれだけ引っ込めるか。
+INSET = 0.15
+# 車体の面に付ける部品（グリル、ランプ、ドアハンドル）を、面からどれだけ浮かせるか。
+PROUD = 0.2
+# ドアの後端と、ドアの前後の継ぎ目の幅。
+DOOR_REAR = 4.0
+SEAM = 0.15
+# 横の窓を前後に分ける柱の位置。
+PILLAR_B = (3.6, 4.4)
+
 # リムの絵を貼る板が、タイヤの側面からどれだけ浮いているかと、タイヤに対する大きさ。
 RIM_GAP = 0.12
 RIM_REACH = 0.78
@@ -97,6 +111,9 @@ HEADLIGHTS = 1
 WHEELS_APART = 2
 
 SIDES = ("north", "east", "south", "west", "up", "down")
+# 車の前面・後面に付ける部品の面。車体の中に隠れる裏側の面は作らない。
+FRONT_FACES = ("north", "east", "west", "up", "down")
+REAR_FACES = ("south", "east", "west", "up", "down")
 MIRRORED = {"east": "west", "west": "east"}
 
 
@@ -180,51 +197,55 @@ def body_part():
     part.group("front")
     part.ramp("hood", (-HALF_WIDTH, HALF_WIDTH), HOOD_FRONT, COWL, 1.0, **paint)
     part.ramp("hood_bulge", (-3.0, 3.0), (-18.5, hood(-18.5) + 0.25), (-7.5, hood(-7.5) + 0.25), 0.5, **paint)
-    part.box("nose", (-9.3, 9.3), (2.2, 6.6), (NOSE, -20.0), **paint)
+    # 先端の上面は、ボンネットの前端と同じ高さにする。低いと、ボンネットとの間にすき間ができる。
+    part.box("nose", (-9.3, 9.3), (LOWER, HOOD_FRONT[1]), (NOSE, HOOD_FRONT[0]), **paint)
     # ボンネットは斜めの板なので、その下に置く箱は、板の厚みの中に上面が収まる高さにする。
     front_arch = (AXLES[0] - ARCH, AXLES[0] + ARCH)
-    part.pair("fender_front", side, (floor, 6.6), (-20.0, front_arch[0]), **paint)
+    part.pair("fender_front", side, (LOWER, 6.6), (HOOD_FRONT[0], front_arch[0]), **paint)
     part.pair("fender_front_top", side, (ARCH_TOP, 7.15), front_arch, **paint)
-    part.pair("fender_front_rear", side, (floor, 7.7), (front_arch[1], FIREWALL), **paint)
-    part.box("grille", (-4.6, 4.6), (2.8, 4.4), (NOSE - 0.06, NOSE + 0.05), "black")
-    part.pair("intake", (5.5, 8.6), (2.8, 3.9), (NOSE - 0.06, NOSE + 0.05), "black")
-    part.pair("headlight", HEADLIGHT[0], HEADLIGHT[1], (NOSE - 0.06, NOSE + 0.05), "lamp_head")
-    part.box("valance_front", (-9.55, 9.55), (1.3, 2.4), (NOSE - 0.05, -19.5), "black")
+    part.pair("fender_front_rear", side, (LOWER, 7.7), (front_arch[1], FIREWALL), **paint)
+    part.box("grille", (-4.6, 4.6), (2.9, 4.4), (NOSE - PROUD, NOSE + 0.05), "black")
+    part.pair("intake", (5.5, 8.6), (2.9, 3.9), (NOSE - PROUD, NOSE + 0.05), "black")
+    part.pair("headlight", HEADLIGHT[0], HEADLIGHT[1], (NOSE - PROUD, NOSE + 0.05), "lamp_head", only=FRONT_FACES)
+    trim = HALF_WIDTH - INSET
+    part.box("valance_front", (-trim, trim), (1.3, LOWER), (NOSE + INSET, front_arch[0]), "black")
 
     part.group("side")
     rear_arch = (AXLES[1] - ARCH, AXLES[1] + ARCH)
-    # タイヤハウスの上の角を斜めに埋めて、四角い穴を丸く見せる。
+    # タイヤハウスの上の角を斜めに埋めて、四角い穴を丸く見せる。板の厚みは、角の頂点まで届く厚さにする。
+    corner = ARCH_CORNER / math.sqrt(2) + 0.1
     for name, (front, rear) in (("arch_front", front_arch), ("arch_rear", rear_arch)):
-        part.ramp(name + "_a", side, (front, ARCH_TOP - ARCH_CORNER), (front + ARCH_CORNER, ARCH_TOP), 0.8, above=True, both=True, **paint)
-        part.ramp(name + "_b", side, (rear - ARCH_CORNER, ARCH_TOP), (rear, ARCH_TOP - ARCH_CORNER), 0.8, above=True, both=True, **paint)
-    part.pair("door", (CABIN, HALF_WIDTH), (floor, BELT), (FIREWALL, rear_arch[0]), **paint)
-    part.pair("sill", (9.3, 9.55), (1.3, 2.4), (front_arch[1], rear_arch[0]), "black")
-    # ドアの継ぎ目は、ドアの面からわずかに浮かせた、外側の面だけの薄い箱。
-    for name, z in (("seam_front", FIREWALL + 0.05), ("seam_rear", 4.0)):
-        part.pair(name, (HALF_WIDTH, HALF_WIDTH + 0.02), (2.4, BELT), (z, z + 0.15), "black", only=("east",))
-    part.pair("handle", (HALF_WIDTH, HALF_WIDTH + 0.12), (7.3, 7.6), (2.4, 3.6), "silver")
+        part.ramp(name + "_a", side, (front, ARCH_TOP - ARCH_CORNER), (front + ARCH_CORNER, ARCH_TOP), corner, above=True, both=True, **paint)
+        part.ramp(name + "_b", side, (rear - ARCH_CORNER, ARCH_TOP), (rear, ARCH_TOP - ARCH_CORNER), corner, above=True, both=True, **paint)
+    # ドアの前後の継ぎ目は、パネルの間のすき間にして、その奥に黒い板を置く。
+    part.pair("door", (CABIN, HALF_WIDTH), (LOWER, BELT), (FIREWALL + SEAM, DOOR_REAR), **paint)
+    part.pair("panel_rear", (CABIN, HALF_WIDTH), (LOWER, BELT), (DOOR_REAR + SEAM, rear_arch[0]), **paint)
+    for name, z in (("seam_front", FIREWALL), ("seam_rear", DOOR_REAR)):
+        part.pair(name, (CABIN, HALF_WIDTH - PROUD), (LOWER, BELT - PROUD), (z, z + SEAM), "black")
+    part.pair("sill", (TUB, trim), (1.3, LOWER), (front_arch[1], rear_arch[0]), "black")
+    part.pair("handle", (HALF_WIDTH, HALF_WIDTH + PROUD), (7.3, 7.6), (2.4, 3.6), "silver")
     part.pair("mirror", (HALF_WIDTH, 10.9), (8.5, 9.4), (-4.9, -4.1), **paint)
     part.pair("mirror_stalk", (GREENHOUSE, 9.7), (8.4, 8.7), (-4.8, -4.3), "black")
 
     part.group("rear")
     part.pair("fender_rear_top", side, (ARCH_TOP, BELT), rear_arch, **paint)
-    part.pair("quarter", side, (floor, BELT), (rear_arch[1], TAIL), **paint)
+    part.pair("quarter", side, (LOWER, BELT), (rear_arch[1], TAIL), **paint)
     part.box("deck", (-TUB, TUB), (7.4, BELT), (rear_arch[1], TAIL), **paint)
-    part.box("tail", (-TUB, TUB), (floor, 7.4), (20.0, TAIL), **paint)
-    part.box("taillight", (-8.9, 8.9), TAILLIGHT, (TAIL - 0.05, TAIL + 0.06), "lamp_brake")
-    part.box("valance_rear", (-9.55, 9.55), (1.3, 2.6), (19.5, TAIL + 0.05), "black")
-    part.pair("exhaust", (3.2, 4.6), (1.8, 2.5), (TAIL - 0.1, TAIL + 0.35), "silver")
+    part.box("tail", (-TUB, TUB), (LOWER, 7.4), (20.0, TAIL), **paint)
+    part.box("taillight", (-8.9, 8.9), TAILLIGHT, (TAIL - 0.05, TAIL + PROUD), "lamp_brake", only=REAR_FACES)
+    part.box("valance_rear", (-trim, trim), (1.3, LOWER), (rear_arch[1], TAIL - INSET), "black")
+    part.pair("exhaust", (3.2, 4.6), (1.6, 2.2), (TAIL - 0.5, TAIL + 0.2), "silver")
 
     part.group("cabin")
     part.box("roof", (-GREENHOUSE, GREENHOUSE), (ROOF - ROOF_THICKNESS, ROOF), (ROOF_FRONT[0], ROOF_REAR[0]), **paint)
     pillar = (PILLAR_INNER, GREENHOUSE)
     part.ramp("pillar_a", pillar, COWL, ROOF_FRONT, PILLAR_A, both=True, **paint)
     part.ramp("pillar_c", pillar, ROOF_REAR, DECK, PILLAR_C, both=True, **paint)
-    part.pair("pillar_b", (PANE[0] - 0.05, PANE[1] + 0.05), (BELT, ROOF - ROOF_THICKNESS), (3.6, 4.4), "black")
+    part.pair("pillar_b", (PANE[0] - 0.05, PANE[1] + 0.05), (BELT, ROOF - ROOF_THICKNESS), PILLAR_B, "black")
 
     # タイヤハウスの奥に見える部分と床下は、塗装しない。
     part.group("underbody")
-    part.box("tub_front", (-TUB, TUB), (floor, 6.8), (-19.8, AXLES[0]), "black")
+    part.box("tub_front", (-TUB, TUB), (floor, 6.8), (HOOD_FRONT[0], AXLES[0]), "black")
     part.box("tub_front_rear", (-TUB, TUB), (floor, 7.5), (AXLES[0], FIREWALL), "black")
     part.box("tub_rear", (-TUB, TUB), (floor, 7.4), (rear_arch[0], 20.0), "black")
     part.box("floor", (-CABIN, CABIN), (1.3, 1.9), (FIREWALL, rear_arch[0]), "black")
@@ -264,7 +285,9 @@ def glass_part():
     ceiling = ROOF - ROOF_THICKNESS
     front = reaches(COWL, ROOF_FRONT, ceiling)
     rear = reaches(ROOF_REAR, DECK, ceiling)
-    part.pair("side", PANE, (BELT, ceiling), (front, rear), "glass")
+    # 窓を分ける柱とは重ねない。柱の前と後ろで、ガラスを分ける。
+    part.pair("side_door", PANE, (BELT, ceiling), (front, PILLAR_B[0]), "glass")
+    part.pair("side_quarter", PANE, (BELT, ceiling), (PILLAR_B[1], rear), "glass")
     # 段の上端が柱の上の面より下、段の角が柱の下の面より上にあれば、段は柱に隠れる。
     # 段の数は、それを満たせる最小の数。
     steps = 3
@@ -326,7 +349,7 @@ def aero_part(style):
         part.group("lip")
         part.box("lip", (-9.5, 9.5), (0.9, 1.4), (NOSE - 0.9, -19.6), **paint)
         part.group("skirts")
-        part.pair("skirt", (HALF_WIDTH, 9.95), (1.1, 2.3), doors, **paint)
+        part.pair("skirt", (HALF_WIDTH - INSET, 9.95), (1.1, LOWER), doors, **paint)
         part.group("spoiler")
         part.ramp("ducktail", (-9.0, 9.0), (19.2, BELT + 0.1), (21.6, 9.6), 0.5, **paint)
     elif style == "sport":
@@ -334,7 +357,7 @@ def aero_part(style):
         part.box("lip", (-9.7, 9.7), (0.8, 1.3), (NOSE - 1.2, -19.6), "black")
         part.pair("lip_fence", (9.4, 9.7), (1.3, 2.6), (NOSE - 0.6, -20.0), "black")
         part.group("skirts")
-        part.pair("skirt", (HALF_WIDTH, 10.0), (0.9, 2.2), doors, "black")
+        part.pair("skirt", (HALF_WIDTH - INSET, 10.0), (0.9, LOWER), doors, "black")
         part.group("wing")
         part.pair("wing_stay", (5.0, 5.5), (BELT, 10.2), (18.9, 20.3), "black")
         part.ramp("wing_blade", (-9.0, 9.0), (18.2, 10.5), (21.4, 10.9), 0.4, **paint)
@@ -347,7 +370,7 @@ def aero_part(style):
         for index, y in enumerate((3.0, 4.4)):
             part.pair(f"canard_{index}", (HALF_WIDTH, 10.5), (y, y + 0.25), (-20.6, -18.6), "black", turn=("x", -18.0, (0, y, -20.6)))
         part.group("skirts")
-        part.pair("skirt", (HALF_WIDTH, 10.2), (0.8, 2.0), doors, "black")
+        part.pair("skirt", (HALF_WIDTH - INSET, 10.2), (0.8, LOWER), doors, "black")
         part.group("wing")
         part.pair("wing_stay", (4.4, 4.9), (BELT, 13.1), (18.8, 20.4), "black")
         part.ramp("wing_blade", (-10.0, 10.0), (18.0, 13.2), (22.0, 13.8), 0.45, **paint)
@@ -360,13 +383,15 @@ def aero_part(style):
 
 
 def lamp_part(lamp):
-    """点灯したランプ。車体の消えたランプの手前に、ほんの少しだけ浮かせて重ねる。"""
+    """点灯したランプ。車体の消えたランプをひと回り大きく覆う箱にして、消えたランプのどの面とも重ならないようにする。"""
     part = Part()
     part.group(f"lamp_{lamp}")
+    grow = 0.1
     if lamp == "brake":
-        part.box("taillight", (-8.9, 8.9), TAILLIGHT, (TAIL, TAIL + 0.1), "lamp", glow=True)
+        part.box("taillight", (-8.9 - grow, 8.9 + grow), (TAILLIGHT[0] - grow, TAILLIGHT[1] + grow), (TAIL, TAIL + PROUD * 2), "lamp", glow=True, only=REAR_FACES)
     else:
-        part.pair("headlight", HEADLIGHT[0], HEADLIGHT[1], (NOSE - 0.1, NOSE), "lamp", glow=True)
+        (x0, x1), (y0, y1) = HEADLIGHT
+        part.pair("headlight", (x0 - grow, x1 + grow), (y0 - grow, y1 + grow), (NOSE - PROUD * 2, NOSE), "lamp", glow=True, only=FRONT_FACES)
     return part
 
 
