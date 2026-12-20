@@ -44,7 +44,6 @@ pack/assets/man10vehicle/
     sticker.json                 ドアに貼るステッカーの板
     lamp_brake.json              点灯したブレーキランプ。元のランプに重ねて描く、発光する面
     lamp_head.json               点灯したヘッドライト
-    nitro.json                   ニトロの噴射。後ろの排気口の炎と、地面に落ちる光
     plate.json                   前後のナンバープレート
     digit_<桁>.json              プレートの上の、各桁の数字を貼る板
     <パーツ>_<種類>.json         上のモデルのテクスチャだけを差し替えたもの（模様・リム・窓・ステッカー）
@@ -78,16 +77,12 @@ pack/assets/man10vehicle/
 | strings[5] | 回転灯: `red` / `blue` / `amber` | ステッカー: `number` / `star` |
 | strings[6] | ステッカー: `number` / `star` | グリルガード: `guard` |
 
-走行中に変わる状態は `custom_model_data` の `flags` で渡ります。`flags[0]` がブレーキランプ、`flags[1]` がヘッドライト、
-`flags[2]` がニトロの噴射で、立っている間だけ、アイテムモデル定義の `condition` がそのモデル
-（光っているランプ、排気口の炎）を重ねます。
+走行中に変わる状態は `custom_model_data` の `flags` で渡ります。`flags[0]` がブレーキランプ、`flags[1]` がヘッドライトで、
+立っている間だけ、アイテムモデル定義の `condition` が光っているランプのモデルを重ねます。
 
 config.yml の車種に `wheels` を書くと、プラグインはタイヤ 4 本を車体とは別に表示して、回転・操舵させます。
 このとき車体のアイテムには `flags[3]` が立つので、車体側のアイテムモデル定義はそれを見て `wheels.json` を外します。
 タイヤのアイテムには車体と同じ `colors` と `strings` が渡り、`<車種>_wheel.json` がリムの種類と色を読みます。
-
-ニトロの炎は、モデルの範囲（下の「大きさ」）に収まる長さしかありません。車の後ろに伸びる炎の尾は、
-噴射している間だけプラグインが出すパーティクルです。
 
 ナンバーは `custom_model_data` の `floats` で渡ります。4 桁それぞれに 1 を足した値が `floats[0]`〜`floats[3]` に入り、
 アイテムモデル定義の `range_dispatch` が桁ごとに数字のモデルを選びます。1 を足すのは、ナンバーのないアイテム

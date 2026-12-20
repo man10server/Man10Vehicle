@@ -99,12 +99,8 @@ WINGS = ["sport", "gt"]
 STICKERS = ["number", "star"]
 BEACONS = {"red": 0xFF2A2A, "blue": 0x2A6BFF, "amber": 0xFFB000}
 
-# タイヤを車体とは別に表示するとき、プラグインが車体に立てるフラグ。ランプとニトロのフラグの次の番号。
+# タイヤを車体とは別に表示するとき、プラグインが車体に立てるフラグ。
 WHEELS_APART = 3
-
-# ニトロの噴射中に地面に落ちる光の色と、噴射口が後端の中心からどれだけ離れているか。
-NITRO_GLOW = 0x4FA8FF
-NOZZLE_OFFSET = 4.3
 
 
 # --- 幾何計算 ---------------------------------------------------------------------------------
@@ -554,29 +550,6 @@ def digit_part(elements, position):
     ]
 
 
-def nitro_part(elements):
-    """ニトロの噴射。後端のプレートの左右から噴き出す炎と、それが地面に落とす光。"""
-    lo, hi = bounds(elements)
-    _, (y, _) = plate_places(elements)
-    flame = all_faces("#flame")
-    out = []
-    for x in (8 - NOZZLE_OFFSET, 8 + NOZZLE_OFFSET):
-        rear = reach(elements, 2, 1, [x, y, 0])
-        if rear is None:
-            rear = hi[2]
-        # モデルは 32 より先には置けず、長い車はそのすぐ手前で終わる。炎はその残りに収まる長さにする。
-        tip = min(rear + 2.4, 32)
-        out.append(box([x - 0.5, y - 0.5, rear - 0.1], [x + 0.5, y + 0.5, tip], flame))
-        out.append(box([x - 0.8, y - 0.8, rear - 0.1], [x + 0.8, y + 0.8, (rear + tip) / 2], flame))
-    # ネオンの光の上に重ねる。ネオンの光もこれと同じ板。
-    out.append(box(
-        [1, 0.14, hi[2] - 7],
-        [15, 0.16, min(hi[2] + 5, 32)],
-        {"up": {"uv": [0, 0, 16, 16], "texture": "#glow", "tintindex": 0}},
-    ))
-    return [glowing(e) for e in out]
-
-
 # --- テクスチャ -------------------------------------------------------------------------------
 
 def solid(path, colour, size=16):
@@ -693,14 +666,6 @@ def beacon_texture(path):
     rows = [[(255, 255, 255, 255)] * 16 for _ in range(16)] + [[(70, 70, 70, 255)] * 16 for _ in range(16)]
     png.write(path, 16, 32, rows)
     write_json(path + ".mcmeta", {"animation": {"frametime": 6}})
-
-
-def flame_texture(path):
-    """何段階かの青の間でちらつく炎。色ごとに 1 フレーム。"""
-    shades = [(150, 215, 255), (80, 165, 255), (200, 238, 255), (60, 140, 255)]
-    rows = [[shade + (255,)] * 16 for shade in shades for _ in range(16)]
-    png.write(path, 16, 16 * len(shades), rows)
-    write_json(path + ".mcmeta", {"animation": {"frametime": 2}})
 
 
 def sticker_texture(path, style):
@@ -961,10 +926,6 @@ def convert(name, spec, source_root, pack):
         lamps = [e for e in rest if any(moved(l, shift) == e for l in lamps)]
         parts.append(flagged(flag, shown(part(f"lamp_{lamp}", {"lamp": f"{texture}/lamp_{lamp}"}, lamp_part(lamps)))))
 
-    # ランプのフラグの次のフラグは、ニトロを噴射している間だけ立つ。
-    burning = part("nitro", {"flame": f"{texture}/flame", "glow": f"{texture}/glow"}, nitro_part(rest))
-    parts.append(flagged(2, shown(burning, constant(NITRO_GLOW))))
-
     # プラグインは車のナンバーを 1 桁ずつ、それぞれ 1 を足して渡す。値がない（0 の）ときにナンバーなしを表せるようにするため。
     parts.append(numbered(0, [shown(part("plate", {"plate": f"{texture}/plate"}, plate_part(rest)))]))
     for position in range(4):
@@ -1015,7 +976,6 @@ def main():
         digit_texture(os.path.join(textures_dir, "digit", digit + ".png"), digit)
     glow_texture(os.path.join(textures_dir, "glow.png"))
     beacon_texture(os.path.join(textures_dir, "beacon.png"))
-    flame_texture(os.path.join(textures_dir, "flame.png"))
     for sticker in STICKERS:
         sticker_texture(os.path.join(textures_dir, "sticker", sticker + ".png"), sticker)
     for name, shade in (("stripe", stripe), ("flame", flame), ("checker", checker)):

@@ -270,24 +270,6 @@
         }
       },
       {
-        "type": "minecraft:condition",
-        "property": "minecraft:custom_model_data",
-        "index": 2,
-        "on_true": {
-          "type": "minecraft:model",
-          "model": "man10vehicle:cybertruck/nitro",
-          "tints": [
-            {
-              "type": "minecraft:constant",
-              "value": 5220607
-            }
-          ]
-        },
-        "on_false": {
-          "type": "minecraft:empty"
-        }
-      },
-      {
         "type": "minecraft:range_dispatch",
         "property": "minecraft:custom_model_data",
         "index": 0,
