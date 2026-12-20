@@ -1,0 +1,152 @@
+{
+  "model": {
+    "type": "minecraft:composite",
+    "models": [
+      {
+        "type": "minecraft:model",
+        "model": "man10vehicle:sample/body",
+        "tints": [
+          {
+            "type": "minecraft:custom_model_data",
+            "index": 0,
+            "default": 13639722
+          }
+        ]
+      },
+      {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": 3,
+        "on_true": {
+          "type": "minecraft:empty"
+        },
+        "on_false": {
+          "type": "minecraft:select",
+          "property": "minecraft:custom_model_data",
+          "index": 0,
+          "cases": [
+            {
+              "when": "mesh",
+              "model": {
+                "type": "minecraft:model",
+                "model": "man10vehicle:sample/wheels_mesh",
+                "tints": [
+                  {
+                    "type": "minecraft:custom_model_data",
+                    "index": 1,
+                    "default": 12632256
+                  }
+                ]
+              }
+            },
+            {
+              "when": "dish",
+              "model": {
+                "type": "minecraft:model",
+                "model": "man10vehicle:sample/wheels_dish",
+                "tints": [
+                  {
+                    "type": "minecraft:custom_model_data",
+                    "index": 1,
+                    "default": 12632256
+                  }
+                ]
+              }
+            }
+          ],
+          "fallback": {
+            "type": "minecraft:model",
+            "model": "man10vehicle:sample/wheels_five",
+            "tints": [
+              {
+                "type": "minecraft:custom_model_data",
+                "index": 1,
+                "default": 12632256
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "minecraft:select",
+        "property": "minecraft:custom_model_data",
+        "index": 1,
+        "cases": [
+          {
+            "when": "street",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:sample/aero_street",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 13639722
+                }
+              ]
+            }
+          },
+          {
+            "when": "sport",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:sample/aero_sport",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 13639722
+                }
+              ]
+            }
+          },
+          {
+            "when": "race",
+            "model": {
+              "type": "minecraft:model",
+              "model": "man10vehicle:sample/aero_race",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 13639722
+                }
+              ]
+            }
+          }
+        ],
+        "fallback": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": 0,
+        "on_true": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:sample/lamp_brake"
+        },
+        "on_false": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "index": 1,
+        "on_true": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:sample/lamp_head"
+        },
+        "on_false": {
+          "type": "minecraft:empty"
+        }
+      },
+      {
+        "type": "minecraft:model",
+        "model": "man10vehicle:sample/glass"
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "format_version": "1.21.6",
+  "parent": "man10vehicle:sample/base",
+  "textures": {
+    "lamp": "man10vehicle:item/sample/lamp_head_on"
+  },
+  "elements": [
+    {"name": "headlight_r", "from": [13.4, 5.1, -13.1], "to": [16.9, 6.1, -13.0], "light_emission": 15, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "east": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "south": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "west": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "up": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "down": {"uv": [0, 0, 16, 16], "texture": "#lamp"}}},
+    {"name": "headlight_l", "from": [-0.9, 5.1, -13.1], "to": [2.6, 6.1, -13.0], "light_emission": 15, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "east": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "south": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "west": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "up": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "down": {"uv": [0, 0, 16, 16], "texture": "#lamp"}}}
+  ],
+  "groups": [
+    {"name": "lamp_head", "origin": [8, 8, 8], "color": 0, "children": [0, 1]}
+  ]
+}

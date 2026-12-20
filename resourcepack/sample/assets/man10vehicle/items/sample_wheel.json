@@ -1,0 +1,48 @@
+{
+  "model": {
+    "type": "minecraft:select",
+    "property": "minecraft:custom_model_data",
+    "index": 0,
+    "cases": [
+      {
+        "when": "mesh",
+        "model": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:sample/wheel_mesh",
+          "tints": [
+            {
+              "type": "minecraft:custom_model_data",
+              "index": 1,
+              "default": 12632256
+            }
+          ]
+        }
+      },
+      {
+        "when": "dish",
+        "model": {
+          "type": "minecraft:model",
+          "model": "man10vehicle:sample/wheel_dish",
+          "tints": [
+            {
+              "type": "minecraft:custom_model_data",
+              "index": 1,
+              "default": 12632256
+            }
+          ]
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "man10vehicle:sample/wheel_five",
+      "tints": [
+        {
+          "type": "minecraft:custom_model_data",
+          "index": 1,
+          "default": 12632256
+        }
+      ]
+    }
+  }
+}
