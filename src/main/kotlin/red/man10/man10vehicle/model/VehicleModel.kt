@@ -84,21 +84,15 @@ class VehicleModel(
     /** ワールドでの車の表示。車体と、タイヤを車体と別に表示するときはタイヤ 1 本分。 */
     class Look(val body: ItemStack, val wheel: ItemStack?)
 
-    /**
-     * この車種で見た目が [appearance] の車を、タイヤまで含めてかたどったアイテム。画面のスロットに表示するためのもの。
-     * [number]（登録された車のナンバー）を渡すと、ナンバープレートにその番号が付く。
-     */
-    fun item(appearance: Appearance, number: Int?): ItemStack = dressed(itemModel, appearance, number)
+    /** この車種で見た目が [appearance] の車を、タイヤまで含めてかたどったアイテム。画面のスロットに表示するためのもの。 */
+    fun item(appearance: Appearance): ItemStack = dressed(itemModel, appearance)
 
-    /**
-     * この車種で見た目が [appearance] の車を、ワールドでどう表示するか。
-     * [number] があれば、ナンバープレートにその番号を付ける。
-     */
-    fun look(appearance: Appearance, number: Int?): Look =
+    /** この車種で見た目が [appearance] の車を、ワールドでどう表示するか。 */
+    fun look(appearance: Appearance): Look =
         // タイヤには車体と同じ情報をすべて渡し、タイヤのモデルがそこからタイヤに関わるものだけを使う。
-        Look(item(appearance, number), wheels?.let { dressed(it.itemModel, appearance, number) })
+        Look(item(appearance), wheels?.let { dressed(it.itemModel, appearance) })
 
-    private fun dressed(itemModel: NamespacedKey, appearance: Appearance, number: Int?): ItemStack {
+    private fun dressed(itemModel: NamespacedKey, appearance: Appearance): ItemStack {
         val item = ItemStack(ITEM)
         item.editMeta { meta ->
             meta.itemModel = itemModel
@@ -106,8 +100,6 @@ class VehicleModel(
             val data = meta.customModelDataComponent
             data.colors = colors.indices.map { Color.fromRGB(colorOf(appearance, it)) }
             data.strings = options.indices.map { choiceOf(appearance, it).id }
-            // アイテムモデルが「0」と「ナンバーなし」を見分けられるように、各桁は 1 を足して渡す。
-            if (number != null) data.floats = number.toString().padStart(PLATE_DIGITS, '0').map { it.digitToInt() + 1f }
             meta.setCustomModelDataComponent(data)
         }
         return item
@@ -233,8 +225,6 @@ class VehicleModel(
         private val ITEM = Material.GOLDEN_SHOVEL
 
         private val DEFAULT_ICON = Material.ITEM_FRAME
-
-        private const val PLATE_DIGITS = 4
 
         // 色の枠は、それを並べる画面の 1 行に入る数まで。パーツは 2 行に入る数まで。
         private const val MAX_COLORS = 7
