@@ -78,7 +78,7 @@
       {
         "type": "minecraft:condition",
         "property": "minecraft:custom_model_data",
-        "index": 3,
+        "index": 2,
         "on_true": {
           "type": "minecraft:empty"
         },
@@ -283,24 +283,6 @@
         "on_true": {
           "type": "minecraft:model",
           "model": "man10vehicle:chiron/lamp_head"
-        },
-        "on_false": {
-          "type": "minecraft:empty"
-        }
-      },
-      {
-        "type": "minecraft:condition",
-        "property": "minecraft:custom_model_data",
-        "index": 2,
-        "on_true": {
-          "type": "minecraft:model",
-          "model": "man10vehicle:chiron/nitro",
-          "tints": [
-            {
-              "type": "minecraft:constant",
-              "value": 5220607
-            }
-          ]
         },
         "on_false": {
           "type": "minecraft:empty"

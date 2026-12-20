@@ -3,9 +3,7 @@ package red.man10.man10vehicle.vehicle
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
-import org.bukkit.Particle
 import org.bukkit.Sound
-import org.bukkit.SoundCategory
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
@@ -46,9 +44,6 @@ internal class ActiveVehicle(
 
     // 最後にクラクションを鳴らしたサーバー tick。
     var honked = 0
-
-    // 1 tick 前にニトロを噴射していたかどうか。
-    var boosted = false
 
     // このサーバー tick までは、速度計を出さない（アクションバーに出したほかの文を読ませるため）。
     var meterHeldUntil = 0
@@ -191,26 +186,10 @@ class VehicleManager(
         val settings = settings.current
         for (active in entries) {
             val impact = active.vehicle.tick()
-            showNitro(active)
             if (impact != null) collide(active, impact, settings)
         }
         if (++ticks % 20 == 0) sweep()
         if (ticks % Speedometer.INTERVAL_TICKS == 0) entries.forEach(Speedometer::show)
-    }
-
-    /** ニトロの噴射が始まった瞬間に音を鳴らし、噴射している間は車の後ろに炎のパーティクルを出す。 */
-    private fun showNitro(active: ActiveVehicle) {
-        val vehicle = active.vehicle
-        if (vehicle.boosting && !active.boosted) {
-            val at = vehicle.location
-            at.world.playSound(at, Sound.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, NITRO_VOLUME, NITRO_PITCH)
-        }
-        active.boosted = vehicle.boosting
-        if (vehicle.boosting) {
-            // モデルが描く炎は、モデルに収まる短さしかない。後ろに伸びる尾は、このパーティクルで見せる。
-            val tail = vehicle.tail
-            tail.world.spawnParticle(Particle.SOUL_FIRE_FLAME, tail, NITRO_PARTICLES, NITRO_SPREAD, 0.05, NITRO_SPREAD, 0.01)
-        }
     }
 
     /** [active] が [impact] の強さで何かにぶつかった。強さに応じて、ダメージを与えるか、音だけ鳴らす。 */
@@ -308,13 +287,6 @@ class VehicleManager(
         // 負荷測定用の車を、中心からどれだけ離れた範囲に出すか（ブロック）と、場所を決める乱数の種。
         private const val STRESS_SPREAD = 15.0
         private const val STRESS_SEED = 611
-
-        // ニトロの噴射中、1 tick ごとに出すパーティクルの数と、後端の中央から左右に散らす幅（ブロック）。
-        private const val NITRO_PARTICLES = 3
-        private const val NITRO_SPREAD = 0.3
-
-        private const val NITRO_VOLUME = 1.5f
-        private const val NITRO_PITCH = 0.7f
 
         // 衝突の知らせを読ませておく時間（tick）。
         private const val NOTICE_TICKS = 40

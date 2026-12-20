@@ -12,12 +12,10 @@ internal data class MeterReading(
     val lit: Int,
     val color: NamedTextColor,
     val kmh: Int,
-    val nitro: Int?,
-    val boosting: Boolean,
 )
 
 /**
- * 運転手のアクションバーに出す速度計。速度のバーと km/h を出し、ニトロの付いた車ではタンクの残量も並べる。
+ * 運転手のアクションバーに出す速度計。速度のバーと km/h を出す。
  * アクションバーは操作の案内や衝突の知らせにも使うので、それらを出した直後は速度計を控える。
  * 表示が変わらない間は送り直さない。一定の速度で走っている間、同じ文を毎秒 10 回送ることになるため。
  */
@@ -26,9 +24,8 @@ internal object Speedometer {
     /** 速度計を更新する間隔（tick）。 */
     const val INTERVAL_TICKS = 2
 
-    // 速度のバーと、ニトロの残量のバーの目盛りの数。
+    // 速度のバーの目盛りの数。
     private const val SPEED_SEGMENTS = 10
-    private const val NITRO_SEGMENTS = 5
 
     // 表示が変わらなくても送り直す間隔（tick）。アクションバーの文は 3 秒で消え、最後の 1 秒は薄くなっていく。
     private const val REFRESH_TICKS = 20
@@ -56,21 +53,15 @@ internal object Speedometer {
         }
         // 1 ブロックを 1 m、1 tick を 20 分の 1 秒として換算する。
         val kmh = (abs(velocity) * 20 * 3.6).roundToInt()
-        val nitro = vehicle.nitro?.let { (it * NITRO_SEGMENTS).roundToInt() }
-        val reading = MeterReading(velocity < 0, lit, color, kmh, nitro, vehicle.boosting)
+        val reading = MeterReading(velocity < 0, lit, color, kmh)
         if (reading == active.meterShown && now - active.meterShownAt < REFRESH_TICKS) return
         active.meterShown = reading
         active.meterShownAt = now
 
-        var meter = Component.text(if (reading.reverse) "R " else "", NamedTextColor.GRAY)
+        val meter = Component.text(if (reading.reverse) "R " else "", NamedTextColor.GRAY)
             .append(Component.text("▮".repeat(lit), color))
             .append(Component.text("▮".repeat(SPEED_SEGMENTS - lit), NamedTextColor.DARK_GRAY))
             .append(Component.text(" $kmh km/h", NamedTextColor.WHITE))
-        if (nitro != null) {
-            meter = meter.append(Component.text("  N ", NamedTextColor.GRAY))
-                .append(Component.text("▮".repeat(nitro), if (reading.boosting) NamedTextColor.GOLD else NamedTextColor.AQUA))
-                .append(Component.text("▮".repeat(NITRO_SEGMENTS - nitro), NamedTextColor.DARK_GRAY))
-        }
         driver.sendActionBar(meter)
     }
 }

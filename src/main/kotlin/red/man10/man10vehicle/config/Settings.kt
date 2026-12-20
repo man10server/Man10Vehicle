@@ -67,7 +67,6 @@ data class Settings(
             acceleration = stock.acceleration * effect(Upgrade.ACCELERATION),
             turnRate = stock.turnRate * effect(Upgrade.HANDLING),
             braking = stock.braking * effect(Upgrade.BRAKING),
-            boost = stock.boost * effect(Upgrade.NITRO),
         )
     }
 
