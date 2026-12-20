@@ -19,7 +19,6 @@ usage: convert.py <checkout of man10_resource_pack>
   beacon    屋根の上の回転灯。点滅するアニメーションのテクスチャを使う。
   sticker   車の左右に貼る板。テクスチャ自体の色で絵を表示する。
   lamps     ブレーキランプとヘッドライトを、最大の明るさでもう一度描いたもの。プラグインが点灯を指示したときに表示する。
-  plate     前後のナンバープレートと、その上の桁ごとに、渡された数字を表示するパーツ。
 
 あわせて、それらをまとめるアイテムモデル定義も書き出す。車が y = 0 に立ち、中心が x = 8, z = 8、
 前が北を向くように全体を移動する。プラグインはこの置き方を前提にしている。
@@ -444,13 +443,20 @@ def wing_part(elements, style):
     return out
 
 
+# グリルガードの棒が囲む、バンパー中央の空きの幅と高さ。モデルの単位。
+GUARD_OPENING = (5.4, 1.7)
+
+
 def guard_part(elements):
-    """グリルの前に付ける、棒を組んだグリルガード。ナンバープレートの左右に支柱を 1 本ずつ、上下に横棒を 1 本ずつ付ける。"""
+    """グリルの前に付ける、棒を組んだグリルガード。バンパーの中央を囲むように、左右に支柱を 1 本ずつ、上下に横棒を 1 本ずつ付ける。"""
     lo, hi = bounds(elements)
     front = lo[2]
-    (plate, _), _ = plate_places(elements)
-    under, over = plate - PLATE[1] / 2 - 0.3, plate + PLATE[1] / 2 + 0.3
-    post = PLATE[0] / 2 + 0.2
+    # 囲むのは、車の前端の中央でいちばん低いもの、つまりバンパーのすぐ上。
+    ends = [bounds([e]) for e in elements]
+    bumper = min(low[1] for low, high in ends if low[0] <= 8 <= high[0] and abs(low[2] - front) < 2.5)
+    centre = bumper + GUARD_OPENING[1] / 2 + 0.5
+    under, over = centre - GUARD_OPENING[1] / 2 - 0.3, centre + GUARD_OPENING[1] / 2 + 0.3
+    post = GUARD_OPENING[0] / 2 + 0.2
     paint = all_faces("#paint", 0)
     return [
         box([8 - post - 0.7, under - 1.6, front - 0.9], [8 - post, over + 3.2, front - 0.3], paint),
@@ -501,53 +507,6 @@ def sticker_part(elements, axles):
         skin = {face: {"uv": [0, 0, 16, 16], "texture": "#sticker"}}
         out.append(box([side, y - half, z - half], [side + sign * 0.08, y + half, z + half], skin))
     return out
-
-
-# ナンバープレートと、その上の 4 桁の数字それぞれの幅と高さ。モデルの単位。
-PLATE = (5.4, 1.7)
-DIGIT = (1.15, 1.3)
-DIGIT_PITCH = 1.2
-
-
-def plate_places(elements):
-    """ナンバープレートを付ける位置を、前、後ろの順に返す。それぞれ、プレートの中心の高さと、そこで車がどこまで出ているか。"""
-    lo, hi = bounds(elements)
-    places = []
-    for sign, end in ((-1, lo[2]), (1, hi[2])):
-        # プレートは、車のその端の中央でいちばん低いもの、つまりバンパーに付ける。
-        ends = [bounds([e]) for e in elements]
-        ends = [(low, high) for low, high in ends if low[0] <= 8 <= high[0] and abs((high[2] if sign > 0 else low[2]) - end) < 2.5]
-        y = min(low[1] for low, _ in ends) + PLATE[1] / 2 + 0.5
-        # プレートの裏で車がいちばん外へ出ている所に合わせて、裏にあるものすべてより外側に置く。
-        under = [[8 + dx * PLATE[0] / 2, y + dy * PLATE[1] / 2, 0] for dx in (-1, -0.5, 0, 0.5, 1) for dy in (-1, 0, 1)]
-        out = [z for z in (reach(elements, 2, sign, at) for at in under) if z is not None]
-        places.append((y, min(out) if sign < 0 else max(out)))
-    return places
-
-
-def plate_part(elements):
-    """前後のナンバープレートの板そのもの。数字は含まない。"""
-    (front_y, front), (rear_y, rear) = plate_places(elements)
-    w, h = PLATE[0] / 2, PLATE[1] / 2
-    # テクスチャは正方形にしておくのが無難なので正方形にしてあり、プレートはその上の部分だけを使う。
-    skin = {"uv": [0, 0, 16, 16 * PLATE[1] / PLATE[0]], "texture": "#plate"}
-    return [
-        box([8 - w, front_y - h, front - 0.1], [8 + w, front_y + h, front], {"north": skin}),
-        box([8 - w, rear_y - h, rear], [8 + w, rear_y + h, rear + 0.1], {"south": skin}),
-    ]
-
-
-def digit_part(elements, position):
-    """前後両方のプレート上の、数字 1 桁分の場所。[position] は、プレートを読む向きで左から数える。"""
-    (front_y, front), (rear_y, rear) = plate_places(elements)
-    w, h = DIGIT[0] / 2, DIGIT[1] / 2
-    # 前から見ると車の左側は右に見えるので、前のプレートでは 1 桁目が x の大きい側に来る。
-    out = (1.5 - position) * DIGIT_PITCH
-    skin = {"uv": [0, 0, 16, 16], "texture": "#digit"}
-    return [
-        box([8 + out - w, front_y - h, front - 0.13], [8 + out + w, front_y + h, front - 0.1], {"north": skin}),
-        box([8 - out - w, rear_y - h, rear + 0.1], [8 - out + w, rear_y + h, rear + 0.13], {"south": skin}),
-    ]
 
 
 # --- テクスチャ -------------------------------------------------------------------------------
@@ -610,7 +569,7 @@ def checker(view, u, v):
     return 255
 
 
-# 数字の字形。幅 5 ピクセル、高さ 7 ピクセルで、1 行を 1 つの文字列で表す。
+# ゼッケンのステッカーに描く数字の字形。幅 5 ピクセル、高さ 7 ピクセルで、1 行を 1 つの文字列で表す。
 DIGITS = {
     "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
     "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
@@ -623,28 +582,6 @@ DIGITS = {
     "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
     "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
 }
-
-
-def plate_texture(path):
-    """縁の暗い白いプレートを、正方形のテクスチャの上の部分に描く。使う行数はプレートの高さに合わせる。"""
-    size = 32
-    tall = round(size * PLATE[1] / PLATE[0])
-    rows = [[(0, 0, 0, 0)] * size for _ in range(size)]
-    for py in range(tall):
-        for px in range(size):
-            rim = px == 0 or py == 0 or px == size - 1 or py == tall - 1
-            rows[py][px] = (40, 40, 40, 255) if rim else (240, 240, 240, 255)
-    png.write(path, size, size, rows)
-
-
-def digit_texture(path, digit):
-    """数字 1 つ。透明の上に暗い色で描き、周りに 1 ピクセルの余白を取る。"""
-    rows = [[(0, 0, 0, 0)] * 8 for _ in range(8)]
-    for row, line in enumerate(DIGITS[digit]):
-        for column, bit in enumerate(line):
-            if bit == "1":
-                rows[row][column + 1] = (25, 25, 25, 255)
-    png.write(path, 8, 8, rows)
 
 
 def glow_texture(path):
@@ -775,17 +712,6 @@ def chosen(index, cases, fallback):
         "index": index,
         "cases": [{"when": when, "model": model} for when, model in cases],
         "fallback": fallback,
-    }
-
-
-def numbered(index, models):
-    """custom_model_data.floats の [index] 番目の数で、[models] のどれかを選ぶ。1 なら最初、2 なら次、0 なら何も表示しない。"""
-    return {
-        "type": "minecraft:range_dispatch",
-        "property": "minecraft:custom_model_data",
-        "index": index,
-        "entries": [{"threshold": number + 1, "model": model} for number, model in enumerate(models)],
-        "fallback": {"type": "minecraft:empty"},
     }
 
 
@@ -926,14 +852,6 @@ def convert(name, spec, source_root, pack):
         lamps = [e for e in rest if any(moved(l, shift) == e for l in lamps)]
         parts.append(flagged(flag, shown(part(f"lamp_{lamp}", {"lamp": f"{texture}/lamp_{lamp}"}, lamp_part(lamps)))))
 
-    # プラグインは車のナンバーを 1 桁ずつ、それぞれ 1 を足して渡す。値がない（0 の）ときにナンバーなしを表せるようにするため。
-    parts.append(numbered(0, [shown(part("plate", {"plate": f"{texture}/plate"}, plate_part(rest)))]))
-    for position in range(4):
-        part(f"digit_{position}", {"digit": f"{texture}/digit/0"}, digit_part(rest, position))
-        parts.append(numbered(position, [
-            shown(variant(f"digit_{position}", f"digit_{position}_{d}", {"digit": f"{texture}/digit/{d}"})) for d in range(10)
-        ]))
-
     # 窓の向こうに見えるものが先に描かれるよう、最後に置く。
     part("glass", {"glass": f"{texture}/glass/{WINDOWS[0]}"}, glass_part(windows))
     panes = [(w, shown(variant("glass", f"glass_{w}", {"glass": f"{texture}/glass/{w}"}))) for w in WINDOWS]
@@ -958,7 +876,7 @@ def main():
     source_root = os.path.join(sys.argv[1], "assets/minecraft")
     pack = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pack"))
     textures_dir = os.path.join(pack, "assets", NAMESPACE, "textures/item/vehicle")
-    for sub in ("", "pattern", "rim", "glass", "sticker", "digit"):
+    for sub in ("", "pattern", "rim", "glass", "sticker"):
         os.makedirs(os.path.join(textures_dir, sub), exist_ok=True)
 
     write_json(
@@ -971,9 +889,6 @@ def main():
         solid(os.path.join(textures_dir, "glass", pane + ".png"), colour)
     solid(os.path.join(textures_dir, "lamp_brake.png"), (255, 45, 35, 255))
     solid(os.path.join(textures_dir, "lamp_head.png"), (255, 250, 225, 255))
-    plate_texture(os.path.join(textures_dir, "plate.png"))
-    for digit in DIGITS:
-        digit_texture(os.path.join(textures_dir, "digit", digit + ".png"), digit)
     glow_texture(os.path.join(textures_dir, "glow.png"))
     beacon_texture(os.path.join(textures_dir, "beacon.png"))
     for sticker in STICKERS:
