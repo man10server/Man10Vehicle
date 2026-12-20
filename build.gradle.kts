@@ -60,4 +60,16 @@ tasks {
         archiveFileName.set("Man10Vehicle-sample-pack.zip")
         destinationDirectory.set(layout.buildDirectory.dir("resourcepack"))
     }
+
+    // 車モデルを作る人に渡す、見本の車 1 台だけのリソースパック。作り方の説明も一緒に入れる。
+    register<Zip>("sampleCarPack") {
+        from("resourcepack/sample")
+        from("docs") {
+            include("車モデルの作り方.md", "images/sample-car.jpg")
+            // zip の中の日本語のファイル名は、展開するソフトによって文字化けする。
+            rename("車モデルの作り方.md", "README.md")
+        }
+        archiveFileName.set("Man10Vehicle-sample-car-pack.zip")
+        destinationDirectory.set(layout.buildDirectory.dir("resourcepack"))
+    }
 }
