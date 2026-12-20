@@ -1,6 +1,0 @@
-{
-  "parent": "man10vehicle:cybertruck/digit_3",
-  "textures": {
-    "digit": "man10vehicle:item/vehicle/digit/2"
-  }
-}

@@ -1,6 +1,0 @@
-{
-  "parent": "man10vehicle:chiron/digit_0",
-  "textures": {
-    "digit": "man10vehicle:item/vehicle/digit/6"
-  }
-}

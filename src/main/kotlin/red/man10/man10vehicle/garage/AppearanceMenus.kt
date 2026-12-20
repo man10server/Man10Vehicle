@@ -57,7 +57,7 @@ class AppearanceMenus(
                 model.options.indices.map { labelled(model.options[it].name, model.choiceOf(record.appearance, it).name) }
             menu.inventory.setItem(
                 PREVIEW_SLOT,
-                described(model.item(record.appearance, record.number), Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD), summary),
+                described(model.item(record.appearance), Component.text(record.name, NamedTextColor.WHITE, TextDecoration.BOLD), summary),
             )
 
             spread(model.colors.size).forEachIndexed { index, column ->
@@ -123,7 +123,7 @@ class AppearanceMenus(
             part.choices.zip(GRID).forEach { (choice, at) ->
                 val name = Component.text(choice.name, NamedTextColor.WHITE, TextDecoration.BOLD)
                 // クラクションは見た目に表れないので、選択肢は名前だけで見分ける。
-                val look = if (choice.sound != null) ItemStack(part.icon) else model.item(record.appearance.withChoice(option, choice.id), record.number)
+                val look = if (choice.sound != null) ItemStack(part.icon) else model.item(record.appearance.withChoice(option, choice.id))
                 if (choice === current) {
                     menu.inventory.setItem(at, described(look, name, listOf(Component.text("装着中", NamedTextColor.GOLD))))
                 } else {
@@ -147,7 +147,7 @@ class AppearanceMenus(
             menu.button(BACK_SLOT, item(Material.ARROW, Component.text("戻る", NamedTextColor.WHITE))) { turn(::overview) }
             menu.inventory.setItem(
                 PREVIEW_SLOT,
-                described(model.item(record.appearance, record.number), Component.text(heading, NamedTextColor.WHITE, TextDecoration.BOLD), emptyList()),
+                described(model.item(record.appearance), Component.text(heading, NamedTextColor.WHITE, TextDecoration.BOLD), emptyList()),
             )
         }
 
