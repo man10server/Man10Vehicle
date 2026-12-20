@@ -248,7 +248,7 @@ internal class VehicleEntities private constructor(
 
     // タイヤを別表示にしているかどうかは、車を出している間は変わらない。
     private fun flagsOf(braking: Boolean, headlights: Boolean): List<Boolean> =
-        listOf(braking, headlights, false, wheels.isNotEmpty())
+        listOf(braking, headlights, wheels.isNotEmpty())
 
     companion object {
         /**
@@ -295,7 +295,7 @@ internal class VehicleEntities private constructor(
             val stanceTicks = if (model.wheels == null) HEADING_TICKS else wheelTicks
             val body = world.spawn(base, ItemDisplay::class.java) { body ->
                 // 出した直後は、ランプは点いていない。伝えるのは、タイヤを別表示にしているかどうかだけ。
-                body.setItemStack(flagged(look.body, listOf(false, false, false, model.wheels != null)))
+                body.setItemStack(flagged(look.body, listOf(false, false, model.wheels != null)))
                 body.transformation = bodyTransformation(model, heading)
                 body.interpolationDuration = stanceTicks
                 body.teleportDuration = GLIDE_TICKS
@@ -339,7 +339,7 @@ internal class VehicleEntities private constructor(
         /**
          * 車体のアイテム [look] に、[flags] を付けたものを返す。
          * フラグは custom_model_data の flags に入り、アイテムモデルがそれを読む。順に、ブレーキランプ、ヘッドライト
-         * （立っているものを描く）、使っていない番号、タイヤの別表示（立っていると、車体のモデルからタイヤを外す）。
+         * （立っているものを描く）、タイヤの別表示（立っていると、車体のモデルからタイヤを外す）。
          */
         private fun flagged(look: ItemStack, flags: List<Boolean>): ItemStack {
             val item = look.clone()

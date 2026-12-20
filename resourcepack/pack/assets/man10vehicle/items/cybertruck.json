@@ -73,7 +73,7 @@
       {
         "type": "minecraft:condition",
         "property": "minecraft:custom_model_data",
-        "index": 3,
+        "index": 2,
         "on_true": {
           "type": "minecraft:empty"
         },

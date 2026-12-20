@@ -94,7 +94,7 @@ AERO_OPTION = 1
 # プラグインが車体に立てるフラグ（custom_model_data の flags の番号）。
 BRAKING = 0
 HEADLIGHTS = 1
-WHEELS_APART = 3
+WHEELS_APART = 2
 
 SIDES = ("north", "east", "south", "west", "up", "down")
 MIRRORED = {"east": "west", "west": "east"}
