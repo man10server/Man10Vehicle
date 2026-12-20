@@ -54,6 +54,9 @@ tasks {
     // 同梱の config.yml にある車を描くサンプルのリソースパックを、サーバーから配れるように zip にする。
     register<Zip>("samplePack") {
         from("resourcepack/pack")
+        from("resourcepack/sample") {
+            exclude("pack.mcmeta")
+        }
         archiveFileName.set("Man10Vehicle-sample-pack.zip")
         destinationDirectory.set(layout.buildDirectory.dir("resourcepack"))
     }
