@@ -16,6 +16,7 @@ import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.Database
+import red.man10.man10vehicle.storage.MysqlVehicleRepository
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.payment.Tickets
@@ -47,7 +48,7 @@ class Man10Vehicle : JavaPlugin() {
         val vehicles = VehicleManager(this, keys, settings).also { vehicles = it }
         val tickets = Tickets(this) { settings.current.ticket }
         val payments = Payments(this, tickets)
-        val repository = VehicleRepository(database)
+        val repository: VehicleRepository = MysqlVehicleRepository(database)
         val background = Background(this)
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val dealer = Dealer(this, repository, background, keys, payments, settings)
