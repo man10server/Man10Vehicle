@@ -1,6 +1,0 @@
-{
-  "parent": "man10vehicle:chiron/wheels",
-  "textures": {
-    "rim": "man10vehicle:item/vehicle/rim/dish"
-  }
-}

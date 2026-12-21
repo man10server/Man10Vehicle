@@ -1,0 +1,23 @@
+{
+  "format_version": "1.21.6",
+  "parent": "man10/vehicle/sample/base",
+  "textures": {
+    "tire": "man10/vehicle/sample/tire",
+    "rim": "man10/vehicle/sample/rim_five"
+  },
+  "elements": [
+    {"name": "wheel_tread_0", "from": [6.9, 7.4147, 5.0576], "to": [9.1, 8.5853, 10.9424], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"name": "wheel_tread_1", "from": [6.9, 7.4147, 5.0576], "to": [9.1, 8.5853, 10.9424], "rotation": {"angle": 22.5, "axis": "x", "origin": [8.0, 8.0, 8.0]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"name": "wheel_tread_2", "from": [6.9, 7.4147, 5.0576], "to": [9.1, 8.5853, 10.9424], "rotation": {"angle": 45, "axis": "x", "origin": [8.0, 8.0, 8.0]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"name": "wheel_tread_3", "from": [6.9, 7.4147, 5.0576], "to": [9.1, 8.5853, 10.9424], "rotation": {"angle": -22.5, "axis": "x", "origin": [8.0, 8.0, 8.0]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"name": "wheel_tread_4", "from": [6.9, 7.4147, 5.0576], "to": [9.1, 8.5853, 10.9424], "rotation": {"angle": -45, "axis": "x", "origin": [8.0, 8.0, 8.0]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"name": "wheel_tread_5", "from": [6.9, 5.0576, 7.4147], "to": [9.1, 10.9424, 8.5853], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"name": "wheel_tread_6", "from": [6.9, 5.0576, 7.4147], "to": [9.1, 10.9424, 8.5853], "rotation": {"angle": 22.5, "axis": "x", "origin": [8.0, 8.0, 8.0]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"name": "wheel_tread_7", "from": [6.9, 5.0576, 7.4147], "to": [9.1, 10.9424, 8.5853], "rotation": {"angle": -22.5, "axis": "x", "origin": [8.0, 8.0, 8.0]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"name": "wheel_rim_west", "from": [6.78, 5.66, 5.66], "to": [6.9, 10.34, 10.34], "faces": {"west": {"uv": [0, 0, 16, 16], "texture": "#rim", "tintindex": 0}}},
+    {"name": "wheel_rim_east", "from": [9.1, 5.66, 5.66], "to": [9.22, 10.34, 10.34], "faces": {"east": {"uv": [0, 0, 16, 16], "texture": "#rim", "tintindex": 0}}}
+  ],
+  "groups": [
+    {"name": "wheel", "origin": [8, 8, 8], "color": 0, "children": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
+  ]
+}

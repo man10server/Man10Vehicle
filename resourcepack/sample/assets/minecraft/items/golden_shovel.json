@@ -1,0 +1,172 @@
+{
+  "model": {
+    "type": "minecraft:range_dispatch",
+    "property": "minecraft:custom_model_data",
+    "entries": [
+      {
+        "threshold": 17,
+        "model": {
+          "type": "minecraft:composite",
+          "models": [
+            {
+              "type": "minecraft:model",
+              "model": "minecraft:man10/vehicle/sample/body",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 13639722
+                }
+              ]
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 2,
+              "on_true": {
+                "type": "minecraft:empty"
+              },
+              "on_false": {
+                "type": "minecraft:select",
+                "property": "minecraft:custom_model_data",
+                "index": 0,
+                "cases": [
+                  {
+                    "when": "mesh",
+                    "model": {
+                      "type": "minecraft:model",
+                      "model": "minecraft:man10/vehicle/sample/wheels_mesh",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 1,
+                          "default": 12632256
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "when": "dish",
+                    "model": {
+                      "type": "minecraft:model",
+                      "model": "minecraft:man10/vehicle/sample/wheels_dish",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 1,
+                          "default": 12632256
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "fallback": {
+                  "type": "minecraft:model",
+                  "model": "minecraft:man10/vehicle/sample/wheels_five",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 1,
+                      "default": 12632256
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 1,
+              "cases": [
+                {
+                  "when": "street",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/sample/aero_street",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 0,
+                        "default": 13639722
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "sport",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/sample/aero_sport",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 0,
+                        "default": 13639722
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "race",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/sample/aero_race",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 0,
+                        "default": 13639722
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 0,
+              "on_true": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/sample/lamp_brake"
+              },
+              "on_false": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 1,
+              "on_true": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/sample/lamp_head"
+              },
+              "on_false": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:model",
+              "model": "minecraft:man10/vehicle/sample/glass"
+            }
+          ]
+        }
+      },
+      {
+        "threshold": 18,
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/golden_shovel"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/golden_shovel"
+    }
+  }
+}

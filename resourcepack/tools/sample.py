@@ -5,6 +5,7 @@ usage: sample.py
 
 入っているのは、オリジナルの車 1 台（sample）と、そのホイール 3 種類・エアロ 3 種類だけ。
 どこに何を置くか、プラグインから何が渡るかは docs/車モデルの作り方.md に書いてある。
+置き場所と、車種を番号で登録する方式は、Man10 のリソースパックに合わせている（registration.py）。
 
   body          車体と内装。塗装する面は白いテクスチャと tintindex 0。
   glass         窓。透けるテクスチャ。
@@ -26,9 +27,12 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import png  # noqa: E402
+import registration  # noqa: E402
 
-NAMESPACE = "man10vehicle"
 CAR = "sample"
+# この車種を登録する番号。config.yml の custom_model_data と同じにする。
+# Man10 のリソースパックでは、金のシャベルの 1〜16 番がほかの乗り物に使われている。
+NUMBER = 17
 # Blockbench がモデルを開くときに使う、形式のバージョン。1.21.6〜1.21.10 では、
 # 要素の回転は 1 軸だけで、-45〜45 度の好きな角度にできる。ゲームはこの値を読まない。
 FORMAT_VERSION = "1.21.6"
@@ -512,16 +516,17 @@ def flagged(index, on, off={"type": "minecraft:empty"}):
 
 def main():
     pack = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sample"))
-    assets = os.path.join(pack, "assets", NAMESPACE)
+    assets = os.path.join(pack, "assets", "minecraft")
     # 前に作ったファイルが残らないよう、作り直す。
     shutil.rmtree(os.path.join(pack, "assets"), ignore_errors=True)
-    models = os.path.join(assets, "models", CAR)
-    textures = os.path.join(assets, "textures", "item", CAR)
+    models = os.path.join(assets, "models", registration.CATEGORY, CAR)
+    textures = os.path.join(assets, "textures", registration.CATEGORY, CAR)
     os.makedirs(textures)
-    ref = f"{NAMESPACE}:{CAR}"
-    texture = f"{NAMESPACE}:item/{CAR}"
+    # モデルの中から、ほかのモデルやテクスチャを指すときの名前。
+    ref = texture = f"{registration.CATEGORY}/{CAR}"
 
     write_json(os.path.join(pack, "pack.mcmeta"), {"pack": {"pack_format": 64, "description": "Man10Vehicle sample car"}})
+    write_json(os.path.join(assets, "atlases", "blocks.json"), registration.ATLAS)
 
     for name, value in SOLIDS.items():
         solid(os.path.join(textures, name + ".png"), value)
@@ -534,12 +539,12 @@ def main():
         model["elements"] = built.elements
         model["groups"] = built.groups
         write_model(os.path.join(models, file + ".json"), model)
-        return f"{ref}/{file}"
+        return f"minecraft:{ref}/{file}"
 
     def variant(of, file, textures_used):
         """別のパーツのテクスチャだけを差し替えたパーツを書き出す。"""
         write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/{of}", "textures": {key: f"{texture}/{value}" for key, value in textures_used.items()}})
-        return f"{ref}/{file}"
+        return f"minecraft:{ref}/{file}"
 
     # 全パーツの親。画面のスロット・地面・額縁での見え方だけを決める。ワールドに出た車の大きさには関わらない。
     length, width = TAIL - NOSE, HALF_WIDTH * 2
@@ -565,12 +570,12 @@ def main():
         part(f"{shape}_{RIMS[0]}", built, {"tire": "tire", "rim": f"rim_{RIMS[0]}"})
         for rim in RIMS[1:]:
             variant(f"{shape}_{RIMS[0]}", f"{shape}_{rim}", {"rim": f"rim_{rim}"})
-        each = [(rim, shown(f"{ref}/{shape}_{rim}", colour(RIM_COLOUR))) for rim in RIMS]
+        each = [(rim, shown(f"minecraft:{ref}/{shape}_{rim}", colour(RIM_COLOUR))) for rim in RIMS]
         return chosen(RIM_OPTION, each[1:], each[0][1])
 
     # プラグインがタイヤを車体とは別に表示している間は、車体の側のタイヤを外す。
     parts.append(flagged(WHEELS_APART, {"type": "minecraft:empty"}, rimmed("wheels", wheels_part())))
-    write_json(os.path.join(assets, "items", CAR + "_wheel.json"), {"model": rimmed("wheel", wheel_part())})
+    wheel = rimmed("wheel", wheel_part())
 
     parts.append(chosen(AERO_OPTION, [
         (aero, shown(part(f"aero_{aero}", aero_part(aero), {"paint": "paint", "black": "black"}), colour(BODY_COLOUR))) for aero in AEROS
@@ -582,7 +587,11 @@ def main():
     # 窓の向こうに見えるものが先に描かれるよう、最後に置く。
     glass = glass_part()
     parts.append(shown(part("glass", glass, {"glass": "glass"})))
-    write_json(os.path.join(assets, "items", CAR + ".json"), {"model": {"type": "minecraft:composite", "models": parts}})
+
+    # 車体は金のシャベルの、タイヤ 1 本は minecraft:air の、この車種の番号に登録する。
+    registered = {registration.BODY: {"type": "minecraft:composite", "models": parts}, registration.WHEEL: wheel}
+    for item, model in registered.items():
+        write_json(os.path.join(assets, "items", item + ".json"), registration.definition(item, {NUMBER: model}))
 
     # config.yml に書く値。scale が 1.6 のとき、モデルの 1 単位は 0.1 ブロック。
     unit = 1.6 / 16
