@@ -140,8 +140,9 @@ repair:
 # 車種の名前（chiron など）は、半角の英小文字・数字・_ で付けます。
 # 登録済みの車は車種をこの名前で覚えているので、名前を変えたり消したりすると、その車種の車は出せなくなります。
 #   name:             表示名。
-#   item_model:       リソースパックのアイテムモデル。man10vehicle:chiron なら
-#                     assets/man10vehicle/items/chiron.json を指します。
+#   custom_model_data: リソースパックに、この車種を登録した番号。車体は金のシャベル（items/golden_shovel.json）、
+#                     タイヤは minecraft:air（items/air.json）の、この番号に登録します。
+#                     リソースパックを入れていない人には、車体が金のシャベルに見え、タイヤは見えません。
 #                     モデルは「底面の中心が (8, 0, 8)、前が北」になるように作ります。
 #   scale:            モデルを何倍の大きさで表示するか。
 #   size:             当たり判定の大きさ（ブロック数）。width が左右、length が前後、height が高さです。
@@ -167,7 +168,7 @@ repair:
 #   wheels:           タイヤ（省略可）。書くと、タイヤを車体とは別に表示して動かします。
 #                     省略すると、タイヤは車体のモデルに含まれたままで動きません。
 #                     動かすと、走っている車 1 台・見ている 1 人あたりの通信量が 2〜3 倍になります（docs/負荷レポート.md）。
-#     item_model:     タイヤ 1 本のアイテムモデル。車体と同じ colors と strings が渡ります。
+#                     タイヤ 1 本のモデルにも、車体と同じ番号・colors・strings が渡ります。
 #     radius:         タイヤの半径（ブロック数）。タイヤの中心が地面からこの高さになります。
 #     places:         各タイヤの位置（ブロック数）。車体の底面の中心から、right が右、forward が前です。
 #                     steers: true のタイヤは、ハンドルに合わせて向きを変えます。
@@ -186,7 +187,7 @@ repair:
 models:
   chiron:
     name: シロン
-    item_model: man10vehicle:chiron
+    custom_model_data: 18
     scale: 1.6
     size: { width: 2.0, length: 4.5, height: 1.2 }
     seats:
@@ -203,7 +204,6 @@ models:
     price: { ticket: 10 }
     trunk: 9
     wheels:
-      item_model: man10vehicle:chiron_wheel
       radius: 0.27
       places:
         - { right: 0.97, forward: 1.37, steers: true }
@@ -270,7 +270,7 @@ models:
           - { id: bell, name: ベル, sound: 'minecraft:block.bell.use', cost: { money: 10000 } }
   cybertruck:
     name: サイバートラック
-    item_model: man10vehicle:cybertruck
+    custom_model_data: 19
     scale: 2.0
     size: { width: 2.2, length: 4.7, height: 1.5 }
     seats:
@@ -289,7 +289,6 @@ models:
     price: { ticket: 6 }
     trunk: 27
     wheels:
-      item_model: man10vehicle:cybertruck_wheel
       radius: 0.4
       places:
         - { right: 1.03, forward: 1.57, steers: true }
@@ -355,7 +354,7 @@ models:
   # 車モデルを作る人向けの見本。モデルは resourcepack/sample、作り方は docs/車モデルの作り方.md にあります。
   sample:
     name: サンプルカー
-    item_model: man10vehicle:sample
+    custom_model_data: 17
     scale: 1.6
     size: { width: 1.9, length: 4.2, height: 1.25 }
     seats:
@@ -372,7 +371,6 @@ models:
     price: { ticket: 3 }
     trunk: 9
     wheels:
-      item_model: man10vehicle:sample_wheel
       radius: 0.3
       places:
         - { right: 0.82, forward: 1.3, steers: true }
