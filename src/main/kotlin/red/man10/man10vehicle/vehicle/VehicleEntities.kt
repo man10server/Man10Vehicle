@@ -23,6 +23,8 @@ import kotlin.math.sin
 /** 座席 1 つ。[carrier] は、座った人を乗せる見えないエンティティ。車の最初の座席が運転席。 */
 class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
     val rider: Player? get() = carrier.passengers.firstNotNullOfOrNull { it as? Player }
+
+    internal val view = RiderView()
 }
 
 /**
@@ -148,6 +150,12 @@ internal class VehicleEntities private constructor(
     /** [seat] のエンティティを、車のいまの位置と向きに合った場所へ動かす。 */
     private fun moveSeat(seat: Seat) {
         seat.carrier.teleport(seatLocation(location, seat.spec, heading), TeleportFlag.EntityState.RETAIN_PASSENGERS)
+    }
+
+    /** 車が [by] 度だけ向きを変えたので、乗っている人の視線も同じだけ回す。 */
+    fun turnRiders(by: Float) {
+        val now = body.server.currentTick
+        for (seat in seats) seat.rider?.let { seat.view.turn(it, by, now) }
     }
 
     /** ブレーキランプとヘッドライトの状態を車体に反映する。前回と同じなら何も送らない。 */

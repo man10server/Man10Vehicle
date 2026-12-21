@@ -185,7 +185,7 @@ class VehicleManager(
     private fun tick() {
         val settings = settings.current
         for (active in entries) {
-            val impact = active.vehicle.tick()
+            val impact = active.vehicle.tick(settings.turnView)
             if (impact != null) collide(active, impact, settings)
         }
         if (++ticks % 20 == 0) sweep()
