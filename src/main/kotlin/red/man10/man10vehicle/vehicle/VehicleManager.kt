@@ -187,6 +187,7 @@ class VehicleManager(
         for (active in entries) {
             val impact = active.vehicle.tick()
             if (impact != null) collide(active, impact, settings)
+            active.vehicle.glow(settings.lampGlow)
         }
         if (++ticks % 20 == 0) sweep()
         if (ticks % Speedometer.INTERVAL_TICKS == 0) entries.forEach(Speedometer::show)

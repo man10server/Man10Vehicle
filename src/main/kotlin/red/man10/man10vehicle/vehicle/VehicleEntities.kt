@@ -105,6 +105,10 @@ internal class VehicleEntities private constructor(
     // 最後に車体へ渡したフラグ。アイテムモデルが知っている順に並べてある。
     private var flags = flagsOf(braking = false, headlights = false)
 
+    // 点灯したランプの明かりと、それを動かし始めてからの tick 数。
+    private val glow = LampGlow()
+    private var glowTicks = 0
+
     val isValid: Boolean get() = body.isValid
 
     val world: World get() = body.world
@@ -156,6 +160,22 @@ internal class VehicleEntities private constructor(
         if (now == flags) return
         flags = now
         body.setItemStack(flagged(look, now))
+    }
+
+    /**
+     * 点灯しているランプの明かりを、車のいまの位置に合わせる。明るさと、動かす間隔（tick）は [spec] のとおり。
+     * ヘッドライトは車の少し前を、ブレーキランプは車のすぐ後ろを照らす。
+     */
+    fun glow(spec: LampGlowSpec) {
+        if (glowTicks++ % spec.updateTicks != 0) return
+        val (braking, headlights) = flags
+        glow.show(
+            body.trackedBy,
+            if (headlights) point(0.0, GLOW_HEIGHT, model.length / 2 + HEAD_REACH) else null,
+            spec.headlights,
+            if (braking) point(0.0, GLOW_HEIGHT, -(model.length / 2 + BRAKE_REACH)) else null,
+            spec.brake,
+        )
     }
 
     /**
@@ -239,6 +259,7 @@ internal class VehicleEntities private constructor(
 
     /** 全員を降ろしてから、すべてのエンティティをワールドから消す。 */
     fun remove() {
+        glow.clear()
         seats.forEach(::unseat)
         seats.forEach { it.carrier.remove() }
         wheels.forEach { it.display.remove() }
@@ -278,6 +299,13 @@ internal class VehicleEntities private constructor(
 
         // 降りた人を、車の側面からどれだけ離して立たせるか（ブロック）。
         private const val EXIT_CLEARANCE = 0.6
+
+        // ランプの明かりを置く、地面からの高さ（ブロック）。地面のすぐ上のブロックに置く。
+        private const val GLOW_HEIGHT = 0.5
+
+        // 明かりを、車の前端・後端からどれだけ離して置くか（ブロック）。ヘッドライトは少し先の路面を照らす。
+        private const val HEAD_REACH = 2.5
+        private const val BRAKE_REACH = 0.5
 
         // モデルの前（北向きに作ってある）を車の向きに合わせるために、モデルを回す角度。
         private const val MODEL_YAW = 0f

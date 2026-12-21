@@ -97,6 +97,9 @@ class Vehicle private constructor(
     /** 見た目を [look] に変える。点いているランプは点いたままにする。 */
     fun restyle(look: VehicleModel.Look) = entities.restyle(look)
 
+    /** 点灯しているランプの明かりを、車のいまの位置に合わせる。明るさと、動かす間隔は [spec] のとおり。 */
+    fun glow(spec: LampGlowSpec) = entities.glow(spec)
+
     /** 全員を降ろしてから、車をワールドから消す。 */
     fun remove() = entities.remove()
 

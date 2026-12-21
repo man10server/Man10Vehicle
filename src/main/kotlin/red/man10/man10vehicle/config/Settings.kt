@@ -11,6 +11,8 @@ import red.man10.man10vehicle.payment.TicketSpec
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.upgrade.UpgradeSpec
+import red.man10.man10vehicle.vehicle.LampGlow
+import red.man10.man10vehicle.vehicle.LampGlowSpec
 import red.man10.man10vehicle.vehicle.Performance
 
 data class MysqlSettings(
@@ -40,6 +42,8 @@ data class Settings(
     val crashSpeed: Double,
     /** 着地で車がダメージを受ける、最小の落下距離（ブロック）。 */
     val fallHeight: Double,
+    /** 点灯したランプが周りを照らす明るさ。 */
+    val lampGlow: LampGlowSpec,
     /** ダメージを受けた車を修理する費用。ダメージの大きさによらず一定。 */
     val repairCost: Cost,
     val ticket: TicketSpec,
@@ -123,6 +127,17 @@ data class Settings(
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed は 0 より大きく 1 以下にしてください（現在の値: $crashSpeed）" }
             val fallHeight = config.getDouble("crash.fall_height")
             require(fallHeight > 0.0) { "crash.fall_height は 0 より大きくしてください（現在の値: $fallHeight）" }
+            val lampGlow = LampGlowSpec(
+                headlights = config.getInt("lamp_glow.headlights"),
+                brake = config.getInt("lamp_glow.brake"),
+                updateTicks = config.getInt("lamp_glow.update_ticks"),
+            )
+            for ((key, level) in listOf("headlights" to lampGlow.headlights, "brake" to lampGlow.brake)) {
+                require(level in 0..LampGlow.MAX_LEVEL) { "lamp_glow.$key は 0〜${LampGlow.MAX_LEVEL} にしてください（現在の値: $level）" }
+            }
+            require(lampGlow.updateTicks in 1..MAX_GLOW_UPDATE_TICKS) {
+                "lamp_glow.update_ticks は 1〜$MAX_GLOW_UPDATE_TICKS にしてください（現在の値: ${lampGlow.updateTicks}）"
+            }
             val ticketMaterial = config.getString("ticket.material").orEmpty()
             val ticket = TicketSpec(
                 material = requireNotNull(Material.matchMaterial(ticketMaterial)?.takeIf { it.isItem && !it.isAir }) {
@@ -151,6 +166,7 @@ data class Settings(
                 upgrades,
                 crashSpeed,
                 fallHeight,
+                lampGlow,
                 repairCost,
                 ticket,
                 paint,
@@ -171,5 +187,8 @@ data class Settings(
 
         // これより間隔を空けると、速く走るタイヤが 1 回の表示の間に半回転以上進み、逆向きに回っているように見える。
         private const val MAX_WHEEL_UPDATE_TICKS = 5
+
+        // 明かりを動かす間隔の上限（1 秒）。これより空けると、明かりが車から大きく遅れる。
+        private const val MAX_GLOW_UPDATE_TICKS = 20
     }
 }
