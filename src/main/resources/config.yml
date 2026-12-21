@@ -142,7 +142,7 @@ crash:
 # 光のブロックを置いたり消したりするたびに、見ている人のクライアントが周りの明るさを計算し直します。
 # 重く感じる場合は、明るさを下げるか、update_ticks を大きくしてください。
 lamp_glow:
-  headlights: 14
+  headlights: 10
   brake: 7
   update_ticks: 3
 
