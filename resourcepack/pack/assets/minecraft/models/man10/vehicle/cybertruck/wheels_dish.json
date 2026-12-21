@@ -1,0 +1,6 @@
+{
+  "parent": "man10/vehicle/cybertruck/wheels",
+  "textures": {
+    "rim": "man10/vehicle/common/rim/dish"
+  }
+}

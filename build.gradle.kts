@@ -55,7 +55,8 @@ tasks {
     register<Zip>("samplePack") {
         from("resourcepack/pack")
         from("resourcepack/sample") {
-            exclude("pack.mcmeta")
+            // 車種の番号の登録（items）は、どのパックでも同じファイルになる。見本の車の分も入っている pack のものを使う。
+            exclude("pack.mcmeta", "assets/minecraft/items/**", "assets/minecraft/atlases/**")
         }
         archiveFileName.set("Man10Vehicle-sample-pack.zip")
         destinationDirectory.set(layout.buildDirectory.dir("resourcepack"))

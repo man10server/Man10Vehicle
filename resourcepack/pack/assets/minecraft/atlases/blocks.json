@@ -1,0 +1,9 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:directory",
+      "source": "man10",
+      "prefix": "man10/"
+    }
+  ]
+}
