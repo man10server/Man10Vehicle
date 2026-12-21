@@ -33,6 +33,8 @@ data class Settings(
     val idleSeconds: Int,
     /** タイヤを車体と別に表示する車を、今の状態に合わせて表示し直す間隔（tick）。 */
     val wheelUpdateTicks: Int,
+    /** 車が曲がったとき、乗っている人の視線も同じだけ回すかどうか。 */
+    val turnView: Boolean,
     /** 販売する車種。config.yml での名前をキーにして、config.yml に書かれた順に並べる。 */
     val models: Map<String, VehicleModel>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
@@ -147,6 +149,8 @@ data class Settings(
                 mysql,
                 idleSeconds,
                 wheelUpdateTicks,
+                // 項目のない config.yml（この設定ができる前のもの）では、回す。
+                config.getBoolean("turn_view", true),
                 models,
                 upgrades,
                 crashSpeed,

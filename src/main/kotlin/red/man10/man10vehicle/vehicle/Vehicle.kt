@@ -102,9 +102,10 @@ class Vehicle private constructor(
 
     /**
      * 運転手（いなければ自動運転）の操作で、車を 1 tick 進める。どちらもなければ、惰性で止まるまで進む。
+     * [turnView] なら、車が曲がった分だけ、乗っている人の視線も回す。
      * 途中で何かにぶつかったらそれを返し、何もなければ null を返す。
      */
-    fun tick(): Impact? {
+    fun tick(turnView: Boolean): Impact? {
         if (!entities.isValid) return null
         val controls = driverControls() ?: autopilot
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
@@ -131,6 +132,7 @@ class Vehicle private constructor(
         val fall = settle(world)
 
         entities.moveTo(x, y, z, heading)
+        if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
         entities.light(braking, headlights)
         entities.animate(speed, steer, now = false)
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
