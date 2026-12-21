@@ -1,0 +1,6 @@
+{
+  "parent": "man10/vehicle/cybertruck/sticker",
+  "textures": {
+    "sticker": "man10/vehicle/common/sticker/star"
+  }
+}

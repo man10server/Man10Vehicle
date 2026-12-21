@@ -1,6 +1,0 @@
-{
-  "parent": "man10vehicle:cybertruck/wheel",
-  "textures": {
-    "rim": "man10vehicle:item/vehicle/rim/sport"
-  }
-}

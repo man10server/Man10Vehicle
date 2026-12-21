@@ -1,0 +1,6 @@
+{
+  "parent": "man10/vehicle/sample/wheel_five",
+  "textures": {
+    "rim": "man10/vehicle/sample/rim_mesh"
+  }
+}

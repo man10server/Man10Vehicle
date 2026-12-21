@@ -22,16 +22,24 @@ usage: convert.py <checkout of man10_resource_pack>
 
 あわせて、それらをまとめるアイテムモデル定義も書き出す。車が y = 0 に立ち、中心が x = 8, z = 8、
 前が北を向くように全体を移動する。プラグインはこの置き方を前提にしている。
+
+置き場所と、車種を番号で登録する方式は、Man10 のリソースパックに合わせている（registration.py）。
+番号の登録は 1 つのファイルにまとまるので、テストサーバーで一緒に配る見本の車（../sample）の登録も、
+ここで作るファイルに入れる。見本の登録を変えたら、これも実行し直す。
 """
 import json
 import math
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import png  # noqa: E402
+import registration  # noqa: E402
+import sample  # noqa: E402
 
-NAMESPACE = "man10vehicle"
+# 車種をまたいで使うテクスチャの置き場所と、モデルからそれを指すときの名前。
+TEXTURES = f"{registration.CATEGORY}/common"
 
 # 模様を塗装面からどれだけ浮かせるか。モデルの単位（拡大前で 1 ブロックの 1/16）。
 PATTERN_GAP = 0.04
@@ -51,6 +59,8 @@ REAR = (96, 32, 32, 32)
 CARS = {
     "chiron": {
         "source": "chiron",
+        # この車種を登録する番号。config.yml の custom_model_data と同じにする。
+        "number": 18,
         # 元のモデルでのタイヤの中心 (z, y)、作り直すタイヤの半径、元のタイヤが中心からどこまで広がっているか、
         # 左右のタイヤの外側の面の x。
         "wheels": {"centres": [(-5.8, 2.4), (22.5, 2.4)], "radius": 2.7, "reach": 2.95, "outer": (-2.39, 18.39), "width": 1.3},
@@ -76,6 +86,7 @@ CARS = {
     },
     "cybertruck": {
         "source": "cybertruck",
+        "number": 19,
         "wheels": {"centres": [(-1.0, 5.5), (22.0, 5.5)], "radius": 3.19, "reach": 2.9, "outer": (-1.0, 17.0), "width": 1.5},
         "colours": {"body": 0x888888, "pattern": 0x222222, "rim": 0xC0C0C0, "trim": 0x222222, "neon": 0x14B4AA},
         "paint": [
@@ -193,7 +204,7 @@ def body_part(model, elements, paint):
     リスト内での番号を使う。あわせて、このパーツが使うテクスチャ、どの要素をどの項目で塗装したか、
     そのまま残したテクスチャも返す。
     """
-    textures = {"paint": f"{NAMESPACE}:item/vehicle/paint", "particle": f"{NAMESPACE}:item/vehicle/paint"}
+    textures = {"paint": f"{TEXTURES}/paint", "particle": f"{TEXTURES}/paint"}
     keys = {}
     out = []
     painted = []
@@ -209,7 +220,7 @@ def body_part(model, elements, paint):
                 kept["tintindex"] = entry
             else:
                 key = keys.setdefault(source, os.path.basename(source))
-                textures[key] = f"{NAMESPACE}:item/vehicle/{key}"
+                textures[key] = f"{TEXTURES}/{key}"
                 kept["texture"] = "#" + key
             faces[name] = kept
         out.append(dict(element, faces=faces))
@@ -742,6 +753,7 @@ def constant(colour):
 
 
 def convert(name, spec, source_root, pack):
+    """[name] の車のモデルとテクスチャを書き出し、車体とタイヤ 1 本を描くアイテムモデルを返す。"""
     model = json.load(open(os.path.join(source_root, "models/man10/vehicle", spec["source"] + ".json")))
     # タイヤの上のフェンダーは、タイヤと同じくらい車軸に近く、1 つ目の塗装のテクスチャでできている。
     wheels = [e for e in model["elements"] if is_wheel(model, e, spec["wheels"], spec["paint"][0][1])]
@@ -753,10 +765,11 @@ def convert(name, spec, source_root, pack):
     rest = [moved(e, shift) for e in rest]
     axles = [z + shift[2] for z, _ in spec["wheels"]["centres"]]
 
-    models = os.path.join(pack, "assets", NAMESPACE, "models", name)
-    textures_dir = os.path.join(pack, "assets", NAMESPACE, "textures/item/vehicle")
-    ref = f"{NAMESPACE}:{name}"
-    texture = f"{NAMESPACE}:item/vehicle"
+    models = os.path.join(pack, "assets/minecraft/models", registration.CATEGORY, name)
+    textures_dir = os.path.join(pack, "assets/minecraft/textures", TEXTURES)
+    # モデルの中から、ほかのモデルやテクスチャを指すときの名前。
+    ref = f"{registration.CATEGORY}/{name}"
+    texture = TEXTURES
 
     def colour(slot):
         """[slot] という名前の色の枠の色を、アイテムから読む tint を返す。"""
@@ -765,12 +778,12 @@ def convert(name, spec, source_root, pack):
     def part(file, textures, elements):
         """車のパーツを 1 つ書き出し、アイテムモデルから参照するときの名前を返す。"""
         write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/base", "textures": textures, "elements": elements})
-        return f"{ref}/{file}"
+        return f"minecraft:{ref}/{file}"
 
     def variant(of, file, textures):
         """別のパーツのテクスチャだけを差し替えたパーツを書き出す。"""
         write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/{of}", "textures": textures})
-        return f"{ref}/{file}"
+        return f"minecraft:{ref}/{file}"
 
     def shown(model_name, *tints):
         return {"type": "minecraft:model", "model": model_name, "tints": list(tints)} if tints else {"type": "minecraft:model", "model": model_name}
@@ -827,7 +840,7 @@ def convert(name, spec, source_root, pack):
     parts.append(unflagged(WHEELS_APART, rimmed("wheels")))
     # タイヤ 1 本だけのモデル。車全体と同じ色と選択肢を受け取る。
     part("wheel", {"tire": f"{texture}/tire", "rim": f"{texture}/rim/{RIMS[0]}"}, lone_wheel(spec["wheels"]))
-    write_json(os.path.join(pack, "assets", NAMESPACE, "items", name + "_wheel.json"), {"model": rimmed("wheel")})
+    wheel = rimmed("wheel")
 
     parts += choice("wing", [
         (w, shown(part(f"wing_{w}", {"paint": f"{texture}/paint"}, wing_part(rest, w)), colour("sub"))) for w in WINGS
@@ -856,10 +869,6 @@ def convert(name, spec, source_root, pack):
     part("glass", {"glass": f"{texture}/glass/{WINDOWS[0]}"}, glass_part(windows))
     panes = [(w, shown(variant("glass", f"glass_{w}", {"glass": f"{texture}/glass/{w}"}))) for w in WINDOWS]
     parts += choice("window", panes[1:], panes[0][1]) or [panes[0][1]]
-    write_json(
-        os.path.join(pack, "assets", NAMESPACE, "items", name + ".json"),
-        {"model": {"type": "minecraft:composite", "models": parts}},
-    )
 
     blocks = [round(v / 16, 2) for v in size]
     print(f"{name}: {len(elements)} body elements, {len(patterned)} under a pattern, {len(windows)} of glass, {len(wheels)} wheel elements replaced")
@@ -868,14 +877,25 @@ def convert(name, spec, source_root, pack):
     print(f"  wheels of radius {round(spec['wheels']['radius'] / 16, 3)}, {round(track / 16, 3)} to either side")
     for z in axles:
         print(f"  axle {round((8 - z) / 16, 3)} blocks ahead of the middle")
+    return {registration.BODY: {"type": "minecraft:composite", "models": parts}, registration.WHEEL: wheel}
+
+
+def sample_car(here, item):
+    """見本パック（../sample）が [item] に登録している、見本の車のモデル。"""
+    with open(os.path.join(here, "..", "sample", "assets/minecraft/items", item + ".json")) as file:
+        entries = json.load(file)["model"]["entries"]
+    return next(entry["model"] for entry in entries if entry["threshold"] == sample.NUMBER)
 
 
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     source_root = os.path.join(sys.argv[1], "assets/minecraft")
-    pack = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pack"))
-    textures_dir = os.path.join(pack, "assets", NAMESPACE, "textures/item/vehicle")
+    here = os.path.dirname(os.path.abspath(__file__))
+    pack = os.path.normpath(os.path.join(here, "..", "pack"))
+    # 前に作ったファイルが残らないよう、作り直す。
+    shutil.rmtree(os.path.join(pack, "assets"), ignore_errors=True)
+    textures_dir = os.path.join(pack, "assets/minecraft/textures", TEXTURES)
     for sub in ("", "pattern", "rim", "glass", "sticker"):
         os.makedirs(os.path.join(textures_dir, sub), exist_ok=True)
 
@@ -883,6 +903,7 @@ def main():
         os.path.join(pack, "pack.mcmeta"),
         {"pack": {"pack_format": 64, "description": "Man10Vehicle sample vehicles"}},
     )
+    write_json(os.path.join(pack, "assets/minecraft/atlases/blocks.json"), registration.ATLAS)
     solid(os.path.join(textures_dir, "paint.png"), (255, 255, 255, 255))
     solid(os.path.join(textures_dir, "tire.png"), (24, 24, 24, 255))
     for pane, colour in zip(WINDOWS, ((30, 40, 52, 96), (18, 22, 28, 175), (8, 8, 10, 238))):
@@ -897,8 +918,12 @@ def main():
         pattern_texture(os.path.join(textures_dir, "pattern", name + ".png"), shade)
     for rim in RIMS:
         rim_texture(os.path.join(textures_dir, "rim", rim + ".png"), rim)
+    registered = {item: {sample.NUMBER: sample_car(here, item)} for item in (registration.BODY, registration.WHEEL)}
     for name, spec in CARS.items():
-        convert(name, spec, source_root, pack)
+        for item, model in convert(name, spec, source_root, pack).items():
+            registered[item][spec["number"]] = model
+    for item, models in registered.items():
+        write_json(os.path.join(pack, "assets/minecraft/items", item + ".json"), registration.definition(item, models))
 
 
 main()

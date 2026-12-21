@@ -1,0 +1,6 @@
+{
+  "parent": "man10/vehicle/cybertruck/pattern",
+  "textures": {
+    "pattern": "man10/vehicle/common/pattern/stripe"
+  }
+}

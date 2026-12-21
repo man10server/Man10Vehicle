@@ -1,0 +1,791 @@
+{
+  "model": {
+    "type": "minecraft:range_dispatch",
+    "property": "minecraft:custom_model_data",
+    "entries": [
+      {
+        "threshold": 17,
+        "model": {
+          "type": "minecraft:composite",
+          "models": [
+            {
+              "type": "minecraft:model",
+              "model": "minecraft:man10/vehicle/sample/body",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 13639722
+                }
+              ]
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 2,
+              "on_true": {
+                "type": "minecraft:empty"
+              },
+              "on_false": {
+                "type": "minecraft:select",
+                "property": "minecraft:custom_model_data",
+                "index": 0,
+                "cases": [
+                  {
+                    "when": "mesh",
+                    "model": {
+                      "type": "minecraft:model",
+                      "model": "minecraft:man10/vehicle/sample/wheels_mesh",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 1,
+                          "default": 12632256
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "when": "dish",
+                    "model": {
+                      "type": "minecraft:model",
+                      "model": "minecraft:man10/vehicle/sample/wheels_dish",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 1,
+                          "default": 12632256
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "fallback": {
+                  "type": "minecraft:model",
+                  "model": "minecraft:man10/vehicle/sample/wheels_five",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 1,
+                      "default": 12632256
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 1,
+              "cases": [
+                {
+                  "when": "street",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/sample/aero_street",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 0,
+                        "default": 13639722
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "sport",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/sample/aero_sport",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 0,
+                        "default": 13639722
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "race",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/sample/aero_race",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 0,
+                        "default": 13639722
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 0,
+              "on_true": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/sample/lamp_brake"
+              },
+              "on_false": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 1,
+              "on_true": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/sample/lamp_head"
+              },
+              "on_false": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:model",
+              "model": "minecraft:man10/vehicle/sample/glass"
+            }
+          ]
+        }
+      },
+      {
+        "threshold": 18,
+        "model": {
+          "type": "minecraft:composite",
+          "models": [
+            {
+              "type": "minecraft:model",
+              "model": "minecraft:man10/vehicle/chiron/body",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 6591981
+                },
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 1,
+                  "default": 2236962
+                },
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 4,
+                  "default": 16777215
+                }
+              ]
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 0,
+              "cases": [
+                {
+                  "when": "stripe",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/pattern_stripe",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 2,
+                        "default": 16777215
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "flame",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/pattern_flame",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 2,
+                        "default": 16777215
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "checker",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/pattern_checker",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 2,
+                        "default": 16777215
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 2,
+              "on_true": {
+                "type": "minecraft:empty"
+              },
+              "on_false": {
+                "type": "minecraft:select",
+                "property": "minecraft:custom_model_data",
+                "index": 1,
+                "cases": [
+                  {
+                    "when": "sport",
+                    "model": {
+                      "type": "minecraft:model",
+                      "model": "minecraft:man10/vehicle/chiron/wheels_sport",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 3,
+                          "default": 12632256
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "when": "dish",
+                    "model": {
+                      "type": "minecraft:model",
+                      "model": "minecraft:man10/vehicle/chiron/wheels_dish",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 3,
+                          "default": 12632256
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "fallback": {
+                  "type": "minecraft:model",
+                  "model": "minecraft:man10/vehicle/chiron/wheels_standard",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 3,
+                      "default": 12632256
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 2,
+              "cases": [
+                {
+                  "when": "sport",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/wing_sport",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 1,
+                        "default": 2236962
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "gt",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/wing_gt",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 1,
+                        "default": 2236962
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 4,
+              "cases": [
+                {
+                  "when": "on",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/neon",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 5,
+                        "default": 1356970
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 5,
+              "cases": [
+                {
+                  "when": "red",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/beacon",
+                    "tints": [
+                      {
+                        "type": "minecraft:constant",
+                        "value": 16722474
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "blue",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/beacon",
+                    "tints": [
+                      {
+                        "type": "minecraft:constant",
+                        "value": 2780159
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "amber",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/beacon",
+                    "tints": [
+                      {
+                        "type": "minecraft:constant",
+                        "value": 16756736
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 6,
+              "cases": [
+                {
+                  "when": "number",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/sticker_number"
+                  }
+                },
+                {
+                  "when": "star",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/sticker_star"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 0,
+              "on_true": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/chiron/lamp_brake"
+              },
+              "on_false": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 1,
+              "on_true": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/chiron/lamp_head"
+              },
+              "on_false": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 3,
+              "cases": [
+                {
+                  "when": "smoke",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/glass_smoke"
+                  }
+                },
+                {
+                  "when": "dark",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/chiron/glass_dark"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/chiron/glass_clear"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "threshold": 19,
+        "model": {
+          "type": "minecraft:composite",
+          "models": [
+            {
+              "type": "minecraft:model",
+              "model": "minecraft:man10/vehicle/cybertruck/body",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 8947848
+                },
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 3,
+                  "default": 2236962
+                }
+              ]
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 0,
+              "cases": [
+                {
+                  "when": "stripe",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/pattern_stripe",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 1,
+                        "default": 2236962
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "flame",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/pattern_flame",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 1,
+                        "default": 2236962
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "checker",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/pattern_checker",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 1,
+                        "default": 2236962
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 2,
+              "on_true": {
+                "type": "minecraft:empty"
+              },
+              "on_false": {
+                "type": "minecraft:select",
+                "property": "minecraft:custom_model_data",
+                "index": 1,
+                "cases": [
+                  {
+                    "when": "sport",
+                    "model": {
+                      "type": "minecraft:model",
+                      "model": "minecraft:man10/vehicle/cybertruck/wheels_sport",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 2,
+                          "default": 12632256
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "when": "dish",
+                    "model": {
+                      "type": "minecraft:model",
+                      "model": "minecraft:man10/vehicle/cybertruck/wheels_dish",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 2,
+                          "default": 12632256
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "fallback": {
+                  "type": "minecraft:model",
+                  "model": "minecraft:man10/vehicle/cybertruck/wheels_standard",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 2,
+                      "default": 12632256
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 6,
+              "cases": [
+                {
+                  "when": "guard",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/guard",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 3,
+                        "default": 2236962
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 3,
+              "cases": [
+                {
+                  "when": "on",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/neon",
+                    "tints": [
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 4,
+                        "default": 1356970
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 4,
+              "cases": [
+                {
+                  "when": "red",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/beacon",
+                    "tints": [
+                      {
+                        "type": "minecraft:constant",
+                        "value": 16722474
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "blue",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/beacon",
+                    "tints": [
+                      {
+                        "type": "minecraft:constant",
+                        "value": 2780159
+                      }
+                    ]
+                  }
+                },
+                {
+                  "when": "amber",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/beacon",
+                    "tints": [
+                      {
+                        "type": "minecraft:constant",
+                        "value": 16756736
+                      }
+                    ]
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 5,
+              "cases": [
+                {
+                  "when": "number",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/sticker_number"
+                  }
+                },
+                {
+                  "when": "star",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/sticker_star"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 0,
+              "on_true": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/cybertruck/lamp_brake"
+              },
+              "on_false": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:condition",
+              "property": "minecraft:custom_model_data",
+              "index": 1,
+              "on_true": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/cybertruck/lamp_head"
+              },
+              "on_false": {
+                "type": "minecraft:empty"
+              }
+            },
+            {
+              "type": "minecraft:select",
+              "property": "minecraft:custom_model_data",
+              "index": 2,
+              "cases": [
+                {
+                  "when": "smoke",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/glass_smoke"
+                  }
+                },
+                {
+                  "when": "dark",
+                  "model": {
+                    "type": "minecraft:model",
+                    "model": "minecraft:man10/vehicle/cybertruck/glass_dark"
+                  }
+                }
+              ],
+              "fallback": {
+                "type": "minecraft:model",
+                "model": "minecraft:man10/vehicle/cybertruck/glass_clear"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "threshold": 20,
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/golden_shovel"
+        }
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/golden_shovel"
+    }
+  }
+}

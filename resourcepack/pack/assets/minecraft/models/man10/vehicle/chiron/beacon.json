@@ -1,0 +1,11 @@
+{
+  "parent": "man10/vehicle/chiron/base",
+  "textures": {
+    "tire": "man10/vehicle/common/tire",
+    "beacon": "man10/vehicle/common/beacon"
+  },
+  "elements": [
+    {"from": [6.8, 12.793, 8.1138], "to": [9.2, 13.143, 10.5138], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "east": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "south": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "west": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "up": {"uv": [0, 0, 16, 16], "texture": "#tire"}, "down": {"uv": [0, 0, 16, 16], "texture": "#tire"}}},
+    {"from": [7.2, 13.143, 8.5138], "to": [8.8, 14.143, 10.1138], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#beacon", "tintindex": 0}, "east": {"uv": [0, 0, 16, 16], "texture": "#beacon", "tintindex": 0}, "south": {"uv": [0, 0, 16, 16], "texture": "#beacon", "tintindex": 0}, "west": {"uv": [0, 0, 16, 16], "texture": "#beacon", "tintindex": 0}, "up": {"uv": [0, 0, 16, 16], "texture": "#beacon", "tintindex": 0}, "down": {"uv": [0, 0, 16, 16], "texture": "#beacon", "tintindex": 0}}, "light_emission": 15}
+  ]
+}

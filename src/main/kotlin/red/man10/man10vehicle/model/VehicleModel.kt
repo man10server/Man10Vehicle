@@ -9,15 +9,18 @@ import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.vehicle.Performance
 
 /**
- * サーバーが販売する車種。config.yml の記述から作る。見た目はリソースパックが描く。[itemModel] はリソースパックの
- * アイテムモデルの名前で、そのモデルは、底面の中心で地面に立ち、前が北を向く形で作っておく。
+ * サーバーが販売する車種。config.yml の記述から作る。見た目はリソースパックが描く。リソースパックには、
+ * 車体を金のシャベルの、タイヤを minecraft:air のアイテムモデルに、[customModelData] の番号で登録しておく。
+ * どちらもゲームに元からあるアイテムモデルなので、リソースパックを入れていない人には、車体が金のシャベルに見え、
+ * タイヤは見えない。モデルは、底面の中心で地面に立ち、前が北を向く形で作っておく。
  * 長さはワールドでのブロック単位で、ワールドでの車の大きさは、そのモデルの [scale] 倍になる。
  */
 class VehicleModel(
     /** config.yml・コマンド・データベースで使う名前。 */
     val id: String,
     val displayName: String,
-    val itemModel: NamespacedKey,
+    /** リソースパックがこの車種を見分ける番号。custom_model_data の最初の数として渡す。 */
+    val customModelData: Int,
     val scale: Float,
     /** 車が占める空間。何かにぶつかる範囲であり、プレイヤーが乗るときにクリックする範囲でもある。 */
     val width: Double,
@@ -73,10 +76,10 @@ class VehicleModel(
     }
 
     /**
-     * 車体と別に表示するタイヤ。[itemModel] はタイヤ 1 本分のアイテムモデルで、タイヤの中心を基準に、車軸を左右に向けて描く。
+     * 車体と別に表示するタイヤ。タイヤ 1 本分のモデルは、タイヤの中心を基準に、車軸を左右に向けて描く。
      * [radius] はその中心の地面からの高さ（ブロック）、[places] は各タイヤの位置。
      */
-    class Wheels(val itemModel: NamespacedKey, val radius: Double, val places: List<Wheel>)
+    class Wheels(val radius: Double, val places: List<Wheel>)
 
     /** タイヤの位置（底面の中心からのブロック数）と、ハンドルに合わせて向きを変えるか。 */
     class Wheel(val right: Double, val forward: Double, val steers: Boolean)
@@ -85,19 +88,21 @@ class VehicleModel(
     class Look(val body: ItemStack, val wheel: ItemStack?)
 
     /** この車種で見た目が [appearance] の車を、タイヤまで含めてかたどったアイテム。画面のスロットに表示するためのもの。 */
-    fun item(appearance: Appearance): ItemStack = dressed(itemModel, appearance)
+    fun item(appearance: Appearance): ItemStack = dressed(appearance, itemModel = null)
 
     /** この車種で見た目が [appearance] の車を、ワールドでどう表示するか。 */
     fun look(appearance: Appearance): Look =
         // タイヤには車体と同じ情報をすべて渡し、タイヤのモデルがそこからタイヤに関わるものだけを使う。
-        Look(item(appearance), wheels?.let { dressed(it.itemModel, appearance) })
+        Look(item(appearance), wheels?.let { dressed(appearance, itemModel = WHEEL_ITEM_MODEL) })
 
-    private fun dressed(itemModel: NamespacedKey, appearance: Appearance): ItemStack {
+    /** 見た目が [appearance] のこの車種を描くアイテム。[itemModel] が null なら、アイテム自身のアイテムモデルが描く。 */
+    private fun dressed(appearance: Appearance, itemModel: NamespacedKey?): ItemStack {
         val item = ItemStack(ITEM)
         item.editMeta { meta ->
-            meta.itemModel = itemModel
-            // アイテムモデルは、これらの値をもとに自分の色を塗り分け、形を組み立てる。
+            if (itemModel != null) meta.itemModel = itemModel
+            // アイテムモデルは、番号で車種を選び、残りの値をもとに自分の色を塗り分け、形を組み立てる。
             val data = meta.customModelDataComponent
+            data.floats = listOf(customModelData.toFloat())
             data.colors = colors.indices.map { Color.fromRGB(colorOf(appearance, it)) }
             data.strings = options.indices.map { choiceOf(appearance, it).id }
             meta.setCustomModelDataComponent(data)
@@ -125,8 +130,10 @@ class VehicleModel(
 
             val name = section.getString("name", null)
             require(!name.isNullOrBlank()) { "$path.name を書いてください" }
-            val itemModel = section.getString("item_model", null)?.let(NamespacedKey::fromString)
-            requireNotNull(itemModel) { "$path.item_model には、リソースパックのアイテムモデルを書いてください（例: man10vehicle:chiron）" }
+            val customModelData = section.get("custom_model_data", null)
+            require(customModelData is Int && customModelData >= 1) {
+                "$path.custom_model_data には、リソースパックにこの車種を登録した番号（1 以上の整数）を書いてください"
+            }
 
             val seats = section.getMapList("seats").mapIndexed { index, seat ->
                 fun at(key: String): Double =
@@ -163,8 +170,6 @@ class VehicleModel(
 
             val wheels = (section.get("wheels", null) as? ConfigurationSection)?.let { wheels ->
                 val at = "$path.wheels"
-                val model = wheels.getString("item_model", null)?.let(NamespacedKey::fromString)
-                requireNotNull(model) { "$at.item_model には、タイヤのアイテムモデルを書いてください（例: man10vehicle:chiron_wheel）" }
                 val radius = (wheels.get("radius", null) as? Number)?.toDouble()
                 require(radius != null && radius > 0.0) { "$at.radius には 0 より大きい数を書いてください" }
                 val places = wheels.getMapList("places").mapIndexed { index, place ->
@@ -173,7 +178,7 @@ class VehicleModel(
                     Wheel(at("right"), at("forward"), place["steers"] == true)
                 }
                 require(places.isNotEmpty()) { "$at.places にタイヤの位置を書いてください" }
-                Wheels(model, radius, places)
+                Wheels(radius, places)
             }
 
             val durability = number("durability").toInt()
@@ -188,7 +193,7 @@ class VehicleModel(
             return VehicleModel(
                 id = id,
                 displayName = name,
-                itemModel = itemModel,
+                customModelData = customModelData,
                 scale = positive("scale").toFloat(),
                 width = positive("size.width"),
                 length = positive("size.length"),
@@ -221,8 +226,11 @@ class VehicleModel(
         private const val MAX_ID_LENGTH = 32
         private val ID = Regex("[a-z0-9_]{1,$MAX_ID_LENGTH}")
 
-        // アイテムの種類は見た目に出ない。見た目はアイテムモデルで置き換わる。
+        // 車体は、このアイテム自身のアイテムモデルが描く。Man10 のリソースパックでは、金のシャベルが乗り物の分類になっている。
         private val ITEM = Material.GOLDEN_SHOVEL
+
+        // タイヤを描くアイテムモデル。ゲームに元からある、何も描かないもの。
+        private val WHEEL_ITEM_MODEL = NamespacedKey.minecraft("air")
 
         private val DEFAULT_ICON = Material.ITEM_FRAME
 
