@@ -163,17 +163,20 @@ internal class VehicleEntities private constructor(
     }
 
     /**
-     * 点灯しているランプの明かりを、車のいまの位置に合わせる。明るさと、動かす間隔（tick）は [spec] のとおり。
-     * ヘッドライトは車の少し前を、ブレーキランプは車のすぐ後ろを照らす。
+     * 点灯しているランプの明かりを、車のいまの位置に合わせる。明るさと、合わせる間隔（tick）は [spec] のとおり。
+     * ヘッドライトは車の前の道を、ブレーキランプは車のすぐ後ろを照らす。
      */
     fun glow(spec: LampGlowSpec) {
         if (glowTicks++ % spec.updateTicks != 0) return
         val (braking, headlights) = flags
+        val front = model.length / 2
         glow.show(
             body.trackedBy,
-            if (headlights) point(0.0, GLOW_HEIGHT, model.length / 2 + HEAD_REACH) else null,
+            location,
+            heading,
+            if (headlights) LampGlow.Strip(front + HEAD_START, front + HEAD_START + HEAD_REACH, HEAD_TRAIL) else null,
             spec.headlights,
-            if (braking) point(0.0, GLOW_HEIGHT, -(model.length / 2 + BRAKE_REACH)) else null,
+            if (braking) LampGlow.Strip(-(front + BRAKE_START), -(front + BRAKE_START), BRAKE_TRAIL) else null,
             spec.brake,
         )
     }
@@ -300,12 +303,16 @@ internal class VehicleEntities private constructor(
         // 降りた人を、車の側面からどれだけ離して立たせるか（ブロック）。
         private const val EXIT_CLEARANCE = 0.6
 
-        // ランプの明かりを置く、地面からの高さ（ブロック）。地面のすぐ上のブロックに置く。
-        private const val GLOW_HEIGHT = 0.5
+        // ヘッドライトの明かりを並べる範囲。車の前端からこれだけ先に始まり、そこからこれだけ先まで続く（ブロック）。
+        private const val HEAD_START = 1.0
+        private const val HEAD_REACH = 10.0
 
-        // 明かりを、車の前端・後端からどれだけ離して置くか（ブロック）。ヘッドライトは少し先の路面を照らす。
-        private const val HEAD_REACH = 2.5
-        private const val BRAKE_REACH = 0.5
+        // ブレーキランプの明かりを、車の後端からどれだけ離して置くか（ブロック）。
+        private const val BRAKE_START = 0.5
+
+        // 置いた明かりを、車が進んでどれだけ後ろになるまで残すか（ブロック）。車のまわりの明るさを変えないために残す。
+        private const val HEAD_TRAIL = 8.0
+        private const val BRAKE_TRAIL = 6.0
 
         // モデルの前（北向きに作ってある）を車の向きに合わせるために、モデルを回す角度。
         private const val MODEL_YAW = 0f

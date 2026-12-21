@@ -7,9 +7,13 @@ import org.bukkit.block.BlockFace
 import org.bukkit.block.data.BlockData
 import org.bukkit.block.data.type.Light
 import org.bukkit.entity.Player
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
- * 点灯したランプが周りを照らす明るさ（0〜15。0 なら照らさない）と、走っている車の明かりを動かす間隔（tick）。
+ * 点灯したランプが周りを照らす明るさ（0〜15。0 なら照らさない）と、明かりを車の位置に合わせる間隔（tick）。
  */
 class LampGlowSpec(val headlights: Int, val brake: Int, val updateTicks: Int)
 
@@ -19,10 +23,21 @@ class LampGlowSpec(val headlights: Int, val brake: Int, val updateTicks: Int)
  * ゲームの中で周りを明るくできるのは、光を出すブロックだけ。そこで、車を見ているプレイヤーにだけ
  * 「見えない光のブロック（minecraft:light）がそこにある」と伝えて、その人の画面の中だけを明るくする。
  * ワールドのブロックは書き換えないので、明るさで決まるもの（モブの湧きなど）には影響しない。
+ *
+ * 光のブロックは、車に付けて動かすのではなく、道に置いていく。明るさはブロック単位でしか変えられないので、
+ * 明かりを車と一緒に動かすと、動かすたびに照らされた範囲が何ブロックかまとめて跳び、車から見ると明滅して見える。
+ * 置いた光のブロックを車が通り過ぎるまで動かさなければ、車のまわりの明るさは変わらない。変わるのは、
+ * 新しく置く帯の先と、取り除く帯の後ろだけになる。
  */
 internal class LampGlow {
-    /** プレイヤーに見せている光のブロック 1 つ。[block] の場所に、明るさ [level] で見せる。 */
-    private class FakeLight(val block: Block, val level: Int) {
+    /**
+     * 光のブロックを並べる帯。車の前後方向の線の上で、底面の中心から前へ [from]〜[to] ブロックの範囲（後ろはマイナス）。
+     * 置いた光のブロックは、車が進んで [from] より [trail] ブロック後ろになるまで残す。
+     */
+    class Strip(val from: Double, val to: Double, val trail: Double)
+
+    /** プレイヤーに見せている光のブロック 1 つ。置いた位置は ([x], [z])、明るさは [level]。 */
+    private class FakeLight(val block: Block, val level: Int, val x: Double, val z: Double) {
         // この光のブロックがあると伝えてあるプレイヤー。
         private val shownTo = HashSet<Player>()
 
@@ -47,41 +62,51 @@ internal class LampGlow {
     }
 
     /** ランプ 1 種類分の明かり。 */
-    private class Spot {
-        // いまの明かりと、動かす前の明かり。
-        private var now: FakeLight? = null
-        private var before: FakeLight? = null
+    private class Beam {
+        private val lights = ArrayList<FakeLight>()
 
         /**
-         * 明かりを [where] に、明るさ [level] で置き、[viewers] に見せる。[where] が null なら消す。
-         * [where] がブロックで埋まっているときは、そのすぐ上で空いている所に置く。
+         * 底面の中心が [ground] にあり、前が [heading] を向いている車の [strip] に、明るさ [level] の光のブロックを並べて、
+         * [viewers] に見せる。[strip] が null なら、すべて消す。
          */
-        fun show(viewers: Set<Player>, where: Location?, level: Int) {
-            // 前回動かしたときに残しておいた明かりを消す。新しい明かりは、もう届いている。
-            before?.hide()
-            before = null
-            val block = if (level > 0) where?.let(::roomAt) else null
-            val current = now
-            if (current?.block != block || current?.level != level) {
-                if (block == null) {
-                    current?.hide()
-                    now = null
-                    return
-                }
-                // 前の明かりは、次に呼ばれるまで残しておく。先に消すと、新しい明かりが届くまでの一瞬、
-                // 見ている人の画面が暗くなって、走っている間ちらついて見える。
-                before = current
-                now = FakeLight(block, level)
+        fun show(viewers: Set<Player>, ground: Location, heading: Float, strip: Strip?, level: Int) {
+            if (strip == null || level == 0) {
+                hide()
+                return
             }
-            now?.showTo(viewers)
+            val radians = Math.toRadians(heading.toDouble())
+            val forwardX = -sin(radians)
+            val forwardZ = cos(radians)
+            val height = ground.y + HEIGHT
+            // 帯から外れた光のブロックを消す。車が通り過ぎたもの、曲がって横に外れたもの、後退して先に取り残されたもの、
+            // 坂や落下で車と高さが離れたもの。
+            lights.removeAll { light ->
+                val x = light.x - ground.x
+                val z = light.z - ground.z
+                val ahead = x * forwardX + z * forwardZ
+                val aside = abs(x * forwardZ - z * forwardX)
+                val out = light.level != level || ahead < strip.from - strip.trail || ahead > strip.to + OVERRUN ||
+                    aside > HALF_WIDTH || abs(light.block.y + 0.5 - height) > MAX_RISE
+                if (out) light.hide()
+                out
+            }
+            // 帯の上で、近くに光のブロックがない所に置く。まっすぐ走っている間は、帯の先に 1 つずつ足すことになる。
+            var ahead = strip.to
+            while (ahead >= strip.from - EPSILON) {
+                val x = ground.x + forwardX * ahead
+                val z = ground.z + forwardZ * ahead
+                if (lights.none { hypot(it.x - x, it.z - z) < GAP }) {
+                    roomAt(Location(ground.world, x, height, z))?.let { lights.add(FakeLight(it, level, x, z)) }
+                }
+                ahead -= SPACING
+            }
+            lights.forEach { it.showTo(viewers) }
         }
 
         /** 見せていた光のブロックを、全員の画面から消す。 */
         fun hide() {
-            before?.hide()
-            before = null
-            now?.hide()
-            now = null
+            lights.forEach(FakeLight::hide)
+            lights.clear()
         }
 
         /** [where] か、そのすぐ上にある、何もないブロック。なければ null。 */
@@ -95,16 +120,17 @@ internal class LampGlow {
         }
     }
 
-    private val head = Spot()
-    private val brake = Spot()
+    private val head = Beam()
+    private val brake = Beam()
 
     /**
-     * 明かりを、車のいまの位置とランプの状態に合わせる。[viewers] は車が見えているプレイヤー。
-     * [headAt] と [brakeAt] は、ヘッドライトとブレーキランプが照らす場所で、消えているランプは null。
+     * 明かりを、車のいまの位置とランプの状態に合わせる。[viewers] は車が見えているプレイヤー、
+     * [ground] は車の底面の中心、[heading] は車の前が向いている方角。
+     * [headStrip] と [brakeStrip] は、ヘッドライトとブレーキランプが照らす帯で、消えているランプは null。
      */
-    fun show(viewers: Set<Player>, headAt: Location?, headLevel: Int, brakeAt: Location?, brakeLevel: Int) {
-        head.show(viewers, headAt, headLevel)
-        brake.show(viewers, brakeAt, brakeLevel)
+    fun show(viewers: Set<Player>, ground: Location, heading: Float, headStrip: Strip?, headLevel: Int, brakeStrip: Strip?, brakeLevel: Int) {
+        head.show(viewers, ground, heading, headStrip, headLevel)
+        brake.show(viewers, ground, heading, brakeStrip, brakeLevel)
     }
 
     /** すべての明かりを消す。 */
@@ -117,7 +143,25 @@ internal class LampGlow {
         /** 光のブロックの明るさの上限。 */
         const val MAX_LEVEL = 15
 
-        // 照らす場所が埋まっているときに、何ブロック上まで空きを探すか。
+        // 帯の上に光のブロックを並べる間隔（ブロック）と、これより近くにすでにあれば置かない距離。
+        // 距離のほうを小さくしておくと、点けたときには間隔どおりに並び、走っている間は帯の先にだけ足される。
+        // 間隔が広いと、光のブロックの間が暗くなり、道に明るい所と暗い所の縞ができる。
+        private const val SPACING = 2.0
+        private const val GAP = 1.5
+
+        // 光のブロックを置く、地面からの高さ（ブロック）。地面のすぐ上のブロックに置く。
+        private const val HEIGHT = 0.5
+
+        // 帯の先と横に、どれだけ外れた光のブロックまで残すか（ブロック）。
+        private const val OVERRUN = 1.0
+        private const val HALF_WIDTH = 3.0
+
+        // 車の高さからこれより離れた光のブロックは消す（ブロック）。置く場所が埋まっていて上にずらした分は残る。
+        private const val MAX_RISE = 3.0
+
+        private const val EPSILON = 1.0e-6
+
+        // 置く場所が埋まっているときに、何ブロック上まで空きを探すか。
         private const val CLIMB = 3
 
         // 明るさごとの、光のブロックの状態。

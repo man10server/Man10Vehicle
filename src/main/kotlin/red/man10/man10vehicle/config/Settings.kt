@@ -188,7 +188,7 @@ data class Settings(
         // これより間隔を空けると、速く走るタイヤが 1 回の表示の間に半回転以上進み、逆向きに回っているように見える。
         private const val MAX_WHEEL_UPDATE_TICKS = 5
 
-        // 明かりを動かす間隔の上限（1 秒）。これより空けると、明かりが車から大きく遅れる。
+        // 明かりを車の位置に合わせる間隔の上限（1 秒）。これより空けると、明かりが車から大きく遅れる。
         private const val MAX_GLOW_UPDATE_TICKS = 20
     }
 }
