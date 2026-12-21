@@ -1,0 +1,81 @@
+package red.man10.man10vehicle.storage
+
+import red.man10.man10vehicle.model.Appearance
+import red.man10.man10vehicle.upgrade.Tuning
+import red.man10.man10vehicle.upgrade.Upgrade
+import java.time.LocalDateTime
+import java.util.UUID
+
+/**
+ * データベースを使わず、サーバーのメモリーに車を置く保存先。サーバーを止めると、車はすべて消える。
+ * データベースを持たない人が、自分のサーバーで車モデルを試すためのもの。
+ */
+class MemoryVehicleRepository : VehicleRepository {
+
+    private class Entry(var record: VehicleRecord, var trunk: ByteArray? = null)
+
+    // 登録した順に並ぶ。バックグラウンドの処理とサーバースレッドの両方から触るので、どの操作も同期する。
+    private val entries = LinkedHashMap<UUID, Entry>()
+
+    @Synchronized
+    override fun insert(id: UUID, name: String, model: String, registeredBy: UUID, registeredAt: LocalDateTime): VehicleRecord {
+        val taken = entries.values.filter { it.record.registeredBy == registeredBy }.mapTo(HashSet()) { it.record.number }
+        val free = (0 until VehicleRepository.NUMBERS).filter { it !in taken }
+        check(free.isNotEmpty()) { "$registeredBy の車がすべてのナンバーを使い切っています" }
+        val record = VehicleRecord(
+            id, free.random(), name, model, VehicleRepository.FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0, Appearance.STOCK,
+        )
+        entries[id] = Entry(record)
+        return record
+    }
+
+    @Synchronized
+    override fun find(id: UUID): VehicleRecord? = entries[id]?.record
+
+    @Synchronized
+    override fun listByRegistrant(registrant: UUID): List<VehicleSummary> =
+        entries.values.map { it.record }.filter { it.registeredBy == registrant }
+            .map { VehicleSummary(it.number, it.name, it.model, it.keyVersion) }
+
+    @Synchronized
+    override fun reissueKey(registrant: UUID, number: Int): VehicleRecord? {
+        val entry = entries.values.find { it.record.registeredBy == registrant && it.record.number == number } ?: return null
+        entry.record = entry.record.with(keyVersion = entry.record.keyVersion + 1)
+        return entry.record
+    }
+
+    @Synchronized
+    override fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean {
+        val entry = entries[id] ?: return false
+        if (entry.record.tuning.level(upgrade) != from) return false
+        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, from + 1))
+        return true
+    }
+
+    @Synchronized
+    override fun setDamage(id: UUID, damage: Int) {
+        val entry = entries[id] ?: return
+        entry.record = entry.record.with(damage = damage)
+    }
+
+    @Synchronized
+    override fun setAppearance(id: UUID, appearance: Appearance) {
+        val entry = entries[id] ?: return
+        entry.record = entry.record.with(appearance = appearance)
+    }
+
+    @Synchronized
+    override fun trunk(id: UUID): ByteArray? = entries[id]?.trunk
+
+    @Synchronized
+    override fun setTrunk(id: UUID, packed: ByteArray) {
+        entries[id]?.trunk = packed
+    }
+
+    private fun VehicleRecord.with(
+        keyVersion: Int = this.keyVersion,
+        tuning: Tuning = this.tuning,
+        damage: Int = this.damage,
+        appearance: Appearance = this.appearance,
+    ) = VehicleRecord(id, number, name, model, keyVersion, registeredBy, tuning, damage, appearance)
+}

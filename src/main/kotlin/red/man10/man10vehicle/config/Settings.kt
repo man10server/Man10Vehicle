@@ -14,6 +14,8 @@ import red.man10.man10vehicle.upgrade.UpgradeSpec
 import red.man10.man10vehicle.vehicle.Performance
 
 data class MysqlSettings(
+    /** false なら、データベースを使わずに、車をサーバーのメモリーに置く。 */
+    val enabled: Boolean,
     val host: String,
     val port: Int,
     val database: String,
@@ -87,6 +89,8 @@ data class Settings(
                 VehicleModel.parse(id, section, "models.$id")
             }
             val mysql = MysqlSettings(
+                // 以前からある config.yml にはこの項目がない。その場合は、これまでどおりデータベースを使う。
+                enabled = config.getBoolean("mysql.enabled", true),
                 host = config.getString("mysql.host") ?: "localhost",
                 port = config.getInt("mysql.port", 3306),
                 database = config.getString("mysql.database") ?: "man10_vehicle",
