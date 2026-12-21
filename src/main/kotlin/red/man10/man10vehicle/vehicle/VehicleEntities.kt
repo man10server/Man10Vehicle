@@ -107,6 +107,10 @@ internal class VehicleEntities private constructor(
     // 最後に車体へ渡したフラグ。アイテムモデルが知っている順に並べてある。
     private var flags = flagsOf(braking = false, headlights = false)
 
+    // 点灯したランプの明かりと、それを動かし始めてからの tick 数。
+    private val glow = LampGlow()
+    private var glowTicks = 0
+
     val isValid: Boolean get() = body.isValid
 
     val world: World get() = body.world
@@ -164,6 +168,25 @@ internal class VehicleEntities private constructor(
         if (now == flags) return
         flags = now
         body.setItemStack(flagged(look, now))
+    }
+
+    /**
+     * 点灯しているランプの明かりを、車のいまの位置に合わせる。明るさと、合わせる間隔（tick）は [spec] のとおり。
+     * ヘッドライトは車の前の道を、ブレーキランプは車のすぐ後ろを照らす。
+     */
+    fun glow(spec: LampGlowSpec) {
+        if (glowTicks++ % spec.updateTicks != 0) return
+        val (braking, headlights) = flags
+        val front = model.length / 2
+        glow.show(
+            body.trackedBy,
+            location,
+            heading,
+            if (headlights) LampGlow.Strip(front + HEAD_START, front + HEAD_START + HEAD_REACH, HEAD_TRAIL) else null,
+            spec.headlights,
+            if (braking) LampGlow.Strip(-(front + BRAKE_START), -(front + BRAKE_START), BRAKE_TRAIL) else null,
+            spec.brake,
+        )
     }
 
     /**
@@ -247,6 +270,7 @@ internal class VehicleEntities private constructor(
 
     /** 全員を降ろしてから、すべてのエンティティをワールドから消す。 */
     fun remove() {
+        glow.clear()
         seats.forEach(::unseat)
         seats.forEach { it.carrier.remove() }
         wheels.forEach { it.display.remove() }
@@ -286,6 +310,17 @@ internal class VehicleEntities private constructor(
 
         // 降りた人を、車の側面からどれだけ離して立たせるか（ブロック）。
         private const val EXIT_CLEARANCE = 0.6
+
+        // ヘッドライトの明かりを並べる範囲。車の前端からこれだけ先に始まり、そこからこれだけ先まで続く（ブロック）。
+        private const val HEAD_START = 1.0
+        private const val HEAD_REACH = 10.0
+
+        // ブレーキランプの明かりを、車の後端からどれだけ離して置くか（ブロック）。
+        private const val BRAKE_START = 0.5
+
+        // 置いた明かりを、車が進んでどれだけ後ろになるまで残すか（ブロック）。車のまわりの明るさを変えないために残す。
+        private const val HEAD_TRAIL = 8.0
+        private const val BRAKE_TRAIL = 6.0
 
         // モデルの前（北向きに作ってある）を車の向きに合わせるために、モデルを回す角度。
         private const val MODEL_YAW = 0f
