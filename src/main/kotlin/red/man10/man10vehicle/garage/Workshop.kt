@@ -27,6 +27,7 @@ class Workshop(
     private val keys: VehicleKeys,
     private val vehicles: VehicleManager,
     private val payments: Payments,
+    private val logbook: Logbook,
     private val store: SettingsStore,
 ) {
 
@@ -35,13 +36,16 @@ class Workshop(
     // 購入の処理が進行中の車。1 回分の代金で 2 回買えてしまわないように、同じ車の購入は 1 つずつ通す。
     private val buying = HashSet<UUID>()
 
-    /** [key] の車の状態（耐久力と強化のレベル）と、修理・強化の費用を [player] に表示する。 */
+    /** [key] の車の状態（車歴、耐久力、強化のレベル）と、修理・強化の費用を [player] に表示する。 */
     fun status(player: Player, key: KeyData) {
         lookup.lookUp(player, key) { record ->
             val model = record?.let { lookup.modelOf(player, it) } ?: return@lookUp
             player.sendMessage(
                 Messages.header("「${record.name}」").append(Messages.note(" (${model.displayName} / ${record.plate})")),
             )
+            for ((label, value) in logbook.describe(record)) {
+                player.sendMessage(Messages.info(label).append(Messages.note("  $value")))
+            }
             val durability = model.durability
             val health = Messages.info("耐久力 ${(durability - record.damage).coerceAtLeast(0)}/$durability")
             player.sendMessage(

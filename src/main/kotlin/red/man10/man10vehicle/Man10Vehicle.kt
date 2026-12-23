@@ -9,6 +9,7 @@ import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.AppearanceMenus
 import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
+import red.man10.man10vehicle.garage.Logbook
 import red.man10.man10vehicle.garage.MenuClicks
 import red.man10.man10vehicle.garage.Trunks
 import red.man10.man10vehicle.garage.TuningMenus
@@ -32,6 +33,7 @@ class Man10Vehicle : JavaPlugin() {
     // 有効化のときに作る。作るとタスクを開始するが、プラグインは有効になる前にタスクを開始できない。
     private var vehicles: VehicleManager? = null
     private var trunks: Trunks? = null
+    private var logbook: Logbook? = null
 
     override fun onEnable() {
         saveDefaultConfig()
@@ -54,9 +56,10 @@ class Man10Vehicle : JavaPlugin() {
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val dealer = Dealer(this, repository, background, keys, payments, settings)
         val garage = Garage(this, repository, keys, background, lookup, vehicles, settings)
-        val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, settings)
+        val logbook = Logbook(this, repository, background, vehicles).also { logbook = it }
+        val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, logbook, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
-        val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance)
+        val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, logbook)
         val trunks = Trunks(this, repository, background, keys, vehicles).also { trunks = it }
         for (listener in listOf(garage, menus, trunks, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
@@ -85,6 +88,8 @@ class Man10Vehicle : JavaPlugin() {
         // トランクの中身は、データベースを閉じる前に保存する。
         trunks?.close()
         vehicles?.removeAll()
+        // 車をしまうときに、最後に走った分が伝わってくる。
+        logbook?.close()
         database.close()
     }
 }

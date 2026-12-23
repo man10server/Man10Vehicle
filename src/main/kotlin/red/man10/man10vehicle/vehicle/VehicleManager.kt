@@ -39,6 +39,9 @@ internal class ActiveVehicle(
     // だれも乗っていない状態が続いている秒数。
     var idleSeconds = 0
 
+    // [Vehicle.travelled] のうち、走った記録として伝え終えた分。
+    var logged = 0.0
+
     // 出してから、衝突でダメージが入ることを乗っている人に伝えたかどうか。
     var warned = false
 
@@ -67,6 +70,9 @@ class VehicleManager(
 
     /** 衝突で車にダメージが入るたびに、車の ID と新しいダメージの数を伝える先。 */
     var onDamaged: (UUID, Int) -> Unit = { _, _ -> }
+
+    /** 登録された車が走ったときに、車の ID、前回伝えてからの距離（ブロック）、いま運転している人（いなければ null）を伝える先。 */
+    var onDriven: (UUID, Double, UUID?) -> Unit = { _, _, _ -> }
 
     /** トランクを開けようとしたプレイヤー、車の ID、その車の車種を伝える先。 */
     var onTrunk: (Player, UUID, VehicleModel) -> Unit = { _, _, _ -> }
@@ -237,13 +243,14 @@ class VehicleManager(
     }
 
     /**
-     * 1 秒ごとの見回り。ワールドから消えた車を管理から外し、だれも乗らないまま時間が経った車と、
+     * 1 秒ごとの見回り。走った距離を伝え、ワールドから消えた車を管理から外し、だれも乗らないまま時間が経った車と、
      * 車を使えなくなったワールドにいる車をしまう。
      */
     private fun sweep() {
         // 見回りの途中で一覧を書き換えないように、しまう車は集めておいて、最後にまとめてしまう。
         val leaving = ArrayList<ActiveVehicle>()
         for (active in entries) {
+            logDrive(active)
             if (!active.vehicle.isValid) {
                 leaving += active
                 continue
@@ -261,6 +268,14 @@ class VehicleManager(
         leaving.forEach(::remove)
     }
 
+    /** [active] が前回から走った分を [onDriven] に伝える。負荷測定用の車は登録がないので、伝えない。 */
+    private fun logDrive(active: ActiveVehicle) {
+        val distance = active.vehicle.travelled - active.logged
+        if (distance == 0.0 || active.bringer == STRESS) return
+        active.logged = active.vehicle.travelled
+        onDriven(active.key.vehicleId, distance, active.vehicle.seats.first().rider?.uniqueId)
+    }
+
     private fun register(active: ActiveVehicle) {
         entries += active
         byEntity[active.vehicle.hitbox.uniqueId] = active
@@ -271,6 +286,7 @@ class VehicleManager(
 
     /** [active] を管理から外して、ワールドから消す。どの索引も、登録したときのキーで直接外す。 */
     private fun remove(active: ActiveVehicle) {
+        logDrive(active)
         entries.remove(active)
         byEntity.remove(active.vehicle.hitbox.uniqueId)
         active.vehicle.seats.forEach { byEntity.remove(it.carrier.uniqueId) }

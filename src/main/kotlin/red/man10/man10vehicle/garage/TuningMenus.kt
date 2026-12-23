@@ -42,6 +42,7 @@ class TuningMenus(
     private val payments: Payments,
     private val store: SettingsStore,
     private val appearance: AppearanceMenus,
+    private val logbook: Logbook,
 ) : Listener {
 
     private val settings: Settings get() = store.current
@@ -100,7 +101,7 @@ class TuningMenus(
                     labelled("ナンバー", record.plate),
                     labelled("耐久力", health(left, model.durability)),
                     labelled("トランク", "${model.trunk} スロット").takeIf { model.trunk > 0 },
-                ),
+                ) + Component.empty() + logbook.describe(record).map { (label, value) -> labelled(label, value) },
             ),
         )
 
