@@ -42,7 +42,7 @@ class Parking(
     private val keys: VehicleKeys,
     private val lookup: VehicleLookup,
     private val vehicles: VehicleManager,
-    private val whereabouts: Whereabouts,
+    private val locks: VehicleLocks,
     private val logbook: Logbook,
     private val store: SettingsStore,
 ) : Listener {
@@ -111,7 +111,7 @@ class Parking(
         if (!busy.add(player.uniqueId)) return
         val limit = settings.parking.limit
         val spot = ParkingSpot(
-            whereabouts.server, at.world.name, at.x, at.y, at.z, vehicle.heading, player.uniqueId,
+            locks.server, at.world.name, at.x, at.y, at.z, vehicle.heading, player.uniqueId,
             // データベースには秒までしか入らない。
             LocalDateTime.now().withNano(0),
         )
@@ -249,7 +249,7 @@ class Parking(
     /** 展示の一覧を読み直す。ほかのサーバーで展示をやめた車や見た目を変えた車も、これで反映される。 */
     private fun refresh() {
         val before = changes
-        background.run({ repository.listParked(whereabouts.server) }) { result ->
+        background.run({ repository.listParked(locks.server) }) { result ->
             val records = result.getOrElse { e ->
                 if (!unreachable) plugin.logger.log(Level.WARNING, "展示中の車の一覧を読めませんでした。読めるまで続けます", e)
                 unreachable = true

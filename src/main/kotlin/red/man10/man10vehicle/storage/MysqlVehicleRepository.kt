@@ -127,18 +127,18 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun takeOut(id: UUID, server: UUID): VehicleRecord? = db.withConnection { connection ->
-        val taken = connection.prepareStatement(TAKE_OUT).use { statement ->
+    override fun lock(id: UUID, server: UUID): VehicleRecord? = db.withConnection { connection ->
+        val locked = connection.prepareStatement(LOCK).use { statement ->
             statement.setString(1, server.toString())
             statement.setString(2, id.toString())
             statement.setString(3, server.toString())
             statement.executeUpdate()
         }
-        if (taken == 0) null else find(connection, id)
+        if (locked == 0) null else find(connection, id)
     }
 
-    override fun renew(ids: Set<UUID>, server: UUID): Set<UUID> = db.withConnection { connection ->
-        connection.prepareStatement("UPDATE vehicle SET out_until = $OUT_UNTIL WHERE id = ? AND out_on = ?").use { statement ->
+    override fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID> = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET out_until = $LOCK_EXPIRES_AT WHERE id = ? AND out_on = ?").use { statement ->
             ids.filterTo(HashSet()) { id ->
                 statement.setString(1, id.toString())
                 statement.setString(2, server.toString())
@@ -147,7 +147,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun release(id: UUID, server: UUID): Unit = db.withConnection { connection ->
+    override fun unlock(id: UUID, server: UUID): Unit = db.withConnection { connection ->
         connection.prepareStatement("UPDATE vehicle SET out_on = NULL, out_until = NULL WHERE id = ? AND out_on = ?").use { statement ->
             statement.setString(1, id.toString())
             statement.setString(2, server.toString())
@@ -267,13 +267,13 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
                 " FROM vehicle LEFT JOIN parked_vehicle ON parked_vehicle.vehicle_id = vehicle.id"
 
         // 期限はデータベースの時計で決める。サーバーどうしの時計がずれていても影響しない。
-        const val OUT_UNTIL = "NOW() + INTERVAL ${VehicleRepository.OUT_MINUTES} MINUTE"
-        const val TAKE_OUT =
-            "UPDATE vehicle SET out_on = ?, out_until = $OUT_UNTIL " +
+        const val LOCK_EXPIRES_AT = "NOW() + INTERVAL ${VehicleRepository.LOCK_MINUTES} MINUTE"
+        const val LOCK =
+            "UPDATE vehicle SET out_on = ?, out_until = $LOCK_EXPIRES_AT " +
                 "WHERE id = ? AND (out_on IS NULL OR out_on = ? OR out_until < NOW()) " +
                 "AND NOT EXISTS (SELECT 1 FROM parked_vehicle WHERE vehicle_id = vehicle.id)"
 
-        // vehicle の行を読みながら入れるので、同じ車を出す処理（TAKE_OUT）とは、どちらかが終わるまで重ならない。
+        // vehicle の行を読みながら入れるので、同じ車をロックする処理（LOCK）とは、どちらかが終わるまで重ならない。
         const val PARK = """
             INSERT INTO parked_vehicle (vehicle_id, server, world, x, y, z, yaw, parked_by, parked_at)
             SELECT id, ?, ?, ?, ?, ?, ?, ?, ? FROM vehicle WHERE id = ? AND out_on = ?

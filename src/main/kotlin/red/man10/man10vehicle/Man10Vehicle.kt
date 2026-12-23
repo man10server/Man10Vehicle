@@ -16,7 +16,7 @@ import red.man10.man10vehicle.garage.Trunks
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
-import red.man10.man10vehicle.garage.Whereabouts
+import red.man10.man10vehicle.garage.VehicleLocks
 import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.Database
@@ -36,7 +36,7 @@ class Man10Vehicle : JavaPlugin() {
     private var vehicles: VehicleManager? = null
     private var trunks: Trunks? = null
     private var logbook: Logbook? = null
-    private var whereabouts: Whereabouts? = null
+    private var locks: VehicleLocks? = null
     private var parking: Parking? = null
 
     override fun onEnable() {
@@ -60,10 +60,10 @@ class Man10Vehicle : JavaPlugin() {
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val dealer = Dealer(this, repository, background, keys, payments, settings)
         val trunks = Trunks(this, repository, background, keys, vehicles).also { trunks = it }
-        val whereabouts = Whereabouts(this, repository, background, vehicles, trunks).also { whereabouts = it }
+        val locks = VehicleLocks(this, repository, background, vehicles, trunks).also { locks = it }
         val logbook = Logbook(this, repository, background, vehicles).also { logbook = it }
-        val parking = Parking(this, repository, background, keys, lookup, vehicles, whereabouts, logbook, settings).also { parking = it }
-        val garage = Garage(this, repository, keys, background, lookup, vehicles, whereabouts, parking, settings)
+        val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, logbook, settings).also { parking = it }
+        val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, settings)
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, logbook, parking, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, logbook)
@@ -97,8 +97,8 @@ class Man10Vehicle : JavaPlugin() {
         parking?.close()
         // 車をしまうときに、最後に走った分が伝わってくる。
         logbook?.close()
-        // ほかのサーバーで出せるようにするのは、すべて保存し終えてから。
-        whereabouts?.close()
+        // ロックを外すのは、すべて保存し終えてから。
+        locks?.close()
         database.close()
     }
 }

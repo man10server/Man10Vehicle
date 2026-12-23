@@ -103,17 +103,16 @@ interface VehicleRepository {
     fun logDrive(id: UUID, distance: Double, drivers: Set<UUID>)
 
     /**
-     * 車 [id] が [server] に出ていると書き込み、その時点の車を返す。ほかのサーバーに出ているか、
-     * 展示中なら、何もせずに null を返す。
-     * 書き込みは [OUT_MINUTES] 分で期限が切れる。
+     * 車 [id] を [server] でロックし、その時点の車を返す。ほかのサーバーがロックしているか、展示中なら、
+     * 何もせずに null を返す。ロックは [LOCK_MINUTES] 分で期限が切れる。
      */
-    fun takeOut(id: UUID, server: UUID): VehicleRecord?
+    fun lock(id: UUID, server: UUID): VehicleRecord?
 
-    /** [server] に出ている車 [ids] の期限を延ばし、いまも [server] に出ているものを返す。 */
-    fun renew(ids: Set<UUID>, server: UUID): Set<UUID>
+    /** [server] がロックしている車 [ids] の期限を延ばし、いまも [server] がロックしているものを返す。 */
+    fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID>
 
-    /** 車 [id] が [server] から出なくなったと書き込む。ほかのサーバーに出ていれば何もしない。 */
-    fun release(id: UUID, server: UUID)
+    /** [server] による車 [id] のロックを外す。ほかのサーバーがロックしていれば何もしない。 */
+    fun unlock(id: UUID, server: UUID)
 
     /** 車 [id] を [spot] に展示する。[spot] のサーバーに出ている車だけを展示でき、1 人が展示できるのは [limit] 台まで。 */
     fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkOutcome
@@ -136,7 +135,7 @@ interface VehicleRepository {
         /** 登録したばかりの車の、鍵のバージョン。 */
         const val FIRST_KEY_VERSION = 1
 
-        /** 車が出ているという書き込みの期限（分）。サーバーが落ちたとき、ほかのサーバーで出せるようになるまでの時間になる。 */
-        const val OUT_MINUTES = 5
+        /** 車のロックの期限（分）。サーバーが落ちたとき、ほかのサーバーで出せるようになるまでの時間になる。 */
+        const val LOCK_MINUTES = 5
     }
 }

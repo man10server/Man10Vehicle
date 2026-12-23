@@ -39,7 +39,7 @@ class Garage(
     private val background: Background,
     private val lookup: VehicleLookup,
     private val vehicles: VehicleManager,
-    private val whereabouts: Whereabouts,
+    private val locks: VehicleLocks,
     private val parking: Parking,
     private val store: SettingsStore,
 ) : Listener {
@@ -169,19 +169,19 @@ class Garage(
                 player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
                 return@lookUp
             }
-            whereabouts.take(key.vehicleId) { result ->
+            locks.lock(key.vehicleId) { result ->
                 loading.remove(key.vehicleId)
                 val record = result.getOrElse { e ->
-                    plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} を出すことを保存できませんでした", e)
+                    plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} をロックできませんでした", e)
                     player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
-                    return@take
+                    return@lock
                 }
                 when {
                     record == null -> {
                         player.sendMessage(Messages.error("この車は、ほかのサーバーに出ています。"))
                         player.sendMessage(Messages.detail("そちらでしまうか、しばらく待ってから使ってください。"))
                     }
-                    !player.isOnline -> whereabouts.leave(record.id)
+                    !player.isOnline -> locks.unlock(record.id)
                     else -> place(player, key, record, model, ground, heading)
                 }
             }
