@@ -22,10 +22,14 @@ class VehicleRecord(
     /** 最後に修理してから、車体がダメージを受けた衝突の回数。 */
     val damage: Int,
     val appearance: Appearance,
+    val history: History,
 ) {
     /** プレイヤーに見せる形の [number]。常に 4 桁。 */
     val plate: String get() = formatPlate(number)
 }
+
+/** 車がこれまでどう使われてきたか。[distance] は走った距離（ブロック）、[drivers] は運転したことのある人の数。 */
+class History(val registeredAt: LocalDateTime, val distance: Double, val drivers: Int)
 
 /** 登録された車の一覧で、1 台ごとに表示する内容。 */
 class VehicleSummary(val number: Int, val name: String, val model: String, val keyVersion: Int) {
@@ -66,6 +70,9 @@ interface VehicleRepository {
     fun setDamage(id: UUID, damage: Int)
 
     fun setAppearance(id: UUID, appearance: Appearance)
+
+    /** 車 [id] の走った距離に [distance] ブロックを足し、[drivers] を運転したことのある人に加える。 */
+    fun logDrive(id: UUID, distance: Double, drivers: Set<UUID>)
 
     /** 車 [id] のトランクの中身。[setTrunk] に渡されたままの形で返す。一度も何も入れていなければ null。 */
     fun trunk(id: UUID): ByteArray?

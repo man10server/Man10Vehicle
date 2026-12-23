@@ -21,6 +21,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
                 if (free.isEmpty()) throw SQLException("$registeredBy の車がすべてのナンバーを使い切っています")
                 val record = VehicleRecord(
                     id, free.random(), name, model, VehicleRepository.FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0, Appearance.STOCK,
+                    History(registeredAt, distance = 0.0, drivers = 0),
                 )
                 try {
                     connection.prepareStatement(INSERT).use { statement ->
@@ -109,6 +110,22 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
+    // 距離と運転した人は、両方とも残すか、どちらも残さない。片方だけ残ると、失敗した分を保存し直したときに距離が二重に足される。
+    override fun logDrive(id: UUID, distance: Double, drivers: Set<UUID>): Unit = db.inTransaction { connection ->
+        connection.prepareStatement("UPDATE vehicle SET distance = distance + ? WHERE id = ?").use { statement ->
+            statement.setDouble(1, distance)
+            statement.setString(2, id.toString())
+            statement.executeUpdate()
+        }
+        connection.prepareStatement("INSERT IGNORE INTO vehicle_driver (vehicle_id, driver) VALUES (?, ?)").use { statement ->
+            for (driver in drivers) {
+                statement.setString(1, id.toString())
+                statement.setString(2, driver.toString())
+                statement.executeUpdate()
+            }
+        }
+    }
+
     override fun trunk(id: UUID): ByteArray? = db.withConnection { connection ->
         connection.prepareStatement("SELECT trunk FROM vehicle WHERE id = ?").use { statement ->
             statement.setString(1, id.toString())
@@ -144,6 +161,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         tuning = Tuning(Upgrade.entries.associateWith { getInt(levelColumn(it)) }),
         damage = getInt("damage"),
         appearance = Appearance.decode(getString("colors"), getString("choices")),
+        history = History(getObject("registered_at", LocalDateTime::class.java), getDouble("distance"), getInt("drivers")),
     )
 
     private fun levelColumn(upgrade: Upgrade): String = "${upgrade.key}_level"
@@ -158,7 +176,8 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
 
         // トランク以外のすべての列。トランクは大きく、開けるときにしか要らないので外す。
         val SELECT_RECORD =
-            "SELECT id, number, name, model, key_version, registered_by, damage, colors, choices, " +
+            "SELECT id, number, name, model, key_version, registered_by, registered_at, damage, colors, choices, distance, " +
+                "(SELECT COUNT(*) FROM vehicle_driver WHERE vehicle_id = vehicle.id) AS drivers, " +
                 Upgrade.entries.joinToString { "${it.key}_level" } + " FROM vehicle"
 
         const val BUMP_KEY_VERSION = "UPDATE vehicle SET key_version = key_version + 1 WHERE registered_by = ? AND number = ?"

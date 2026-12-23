@@ -29,7 +29,9 @@ class Database(private val logger: Logger) {
         }
         try {
             opened.connection.use { connection ->
-                connection.createStatement().use { it.executeUpdate(CREATE_VEHICLE_TABLE) }
+                connection.createStatement().use { statement ->
+                    for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE)) statement.executeUpdate(table)
+                }
             }
         } catch (e: SQLException) {
             logger.log(Level.SEVERE, "テーブルを作成できませんでした", e)
@@ -53,6 +55,18 @@ class Database(private val logger: Logger) {
         return source.connection.use(block)
     }
 
+    /** [block] で行う変更を、すべて残すか、例外が出たときはすべて取り消す。 */
+    fun <T> inTransaction(block: (Connection) -> T): T = withConnection { connection ->
+        connection.autoCommit = false
+        try {
+            block(connection).also { connection.commit() }
+        } catch (e: Exception) {
+            connection.rollback()
+            throw e
+        }
+        // 接続をプールに返すと、autoCommit はプールが元に戻す。
+    }
+
     private fun hikariConfig(target: MysqlSettings) = HikariConfig().apply {
         jdbcUrl = target.jdbcUrl
         username = target.user
@@ -74,6 +88,7 @@ class Database(private val logger: Logger) {
          * _level の列名は Upgrade.key から付ける。damage は、最後に修理してから車体が受けた衝突の回数。
          * colors と choices は車の見た目で、Appearance が変換した形で入れる。trunk はトランクの中身で、
          * サーバーがアイテムのリストをバイト列にまとめた形で入れる。何か入れるまでは null。
+         * distance は、これまでに走った距離（ブロック）。
          */
         const val CREATE_VEHICLE_TABLE = """
             CREATE TABLE IF NOT EXISTS vehicle (
@@ -92,9 +107,19 @@ class Database(private val logger: Logger) {
                 colors      VARCHAR(255) NOT NULL DEFAULT '',
                 choices     VARCHAR(255) NOT NULL DEFAULT '',
                 trunk       MEDIUMBLOB  NULL,
+                distance    DOUBLE      NOT NULL DEFAULT 0,
                 registered_by CHAR(36)  NOT NULL,
                 registered_at DATETIME  NOT NULL,
                 UNIQUE KEY uq_registrant_number (registered_by, number)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """
+
+        /** 車ごとの、運転したことのある人。同じ人は何度運転しても 1 行。 */
+        const val CREATE_DRIVER_TABLE = """
+            CREATE TABLE IF NOT EXISTS vehicle_driver (
+                vehicle_id CHAR(36) NOT NULL,
+                driver     CHAR(36) NOT NULL,
+                PRIMARY KEY (vehicle_id, driver)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """
     }

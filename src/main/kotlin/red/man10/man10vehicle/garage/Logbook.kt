@@ -1,0 +1,84 @@
+package red.man10.man10vehicle.garage
+
+import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.storage.Background
+import red.man10.man10vehicle.storage.VehicleRecord
+import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.VehicleManager
+import java.sql.SQLException
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+import java.util.logging.Level
+
+/**
+ * 車歴をつける。走った距離と運転した人を車ごとにためておき、[SAVE_TICKS] ごとにまとめて保存する。
+ * プレイヤーに見せるときの書き方も、ここで決める。
+ */
+class Logbook(
+    private val plugin: Plugin,
+    private val repository: VehicleRepository,
+    private val background: Background,
+    vehicles: VehicleManager,
+) {
+    /** 1 台の車の、まだ保存していない走り。 */
+    private class Drive(var distance: Double = 0.0, val drivers: MutableSet<UUID> = HashSet())
+
+    private val unsaved = HashMap<UUID, Drive>()
+
+    init {
+        vehicles.onDriven = { id, distance, driver -> add(id, distance, setOfNotNull(driver)) }
+        plugin.server.scheduler.runTaskTimer(plugin, Runnable { save() }, SAVE_TICKS, SAVE_TICKS)
+    }
+
+    /** [record] の車歴。項目の名前と内容の組を、見せる順に並べる。まだ保存していない距離も含める。 */
+    fun describe(record: VehicleRecord): List<Pair<String, String>> {
+        val history = record.history
+        val distance = history.distance + (unsaved[record.id]?.distance ?: 0.0)
+        return listOf(
+            "走行距離" to if (distance < 1000) "${distance.toInt()} m" else String.format(Locale.ROOT, "%,.1f km", distance / 1000),
+            "運転した人" to "${history.drivers} 人",
+            "登録者" to (plugin.server.getOfflinePlayer(record.registeredBy).name ?: "不明"),
+            "登録日" to DATE.format(history.registeredAt),
+        )
+    }
+
+    /** プラグインの無効化時に使う。無効化のあとはバックグラウンドで処理を動かせないので、保存し終えてから戻る。 */
+    fun close() {
+        for ((id, drive) in unsaved) {
+            try {
+                repository.logDrive(id, drive.distance, drive.drivers)
+            } catch (e: SQLException) {
+                plugin.logger.log(Level.SEVERE, "車 $id の走行距離を保存できませんでした", e)
+            }
+        }
+        unsaved.clear()
+    }
+
+    private fun add(id: UUID, distance: Double, drivers: Set<UUID>) {
+        val drive = unsaved.getOrPut(id) { Drive() }
+        drive.distance += distance
+        drive.drivers += drivers
+    }
+
+    private fun save() {
+        if (unsaved.isEmpty()) return
+        val drives = HashMap(unsaved)
+        unsaved.clear()
+        background.run({ drives.mapValues { (id, drive) -> runCatching { repository.logDrive(id, drive.distance, drive.drivers) } } }) { result ->
+            val failed = result.getOrThrow().filterValues { it.isFailure }
+            // 保存できなかった分は戻しておき、次の機会に保存する。
+            for (id in failed.keys) drives.getValue(id).let { add(id, it.distance, it.drivers) }
+            failed.values.firstOrNull()?.exceptionOrNull()?.let { e ->
+                plugin.logger.log(Level.WARNING, "${failed.size} 台の走行距離を保存できませんでした。あとでもう一度保存します", e)
+            }
+        }
+    }
+
+    private companion object {
+        // 走った分を保存する間隔（tick）。サーバーが落ちると、最後に保存してからの分は残らない。
+        const val SAVE_TICKS = 20L * 30
+
+        val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy/MM/dd")
+    }
+}

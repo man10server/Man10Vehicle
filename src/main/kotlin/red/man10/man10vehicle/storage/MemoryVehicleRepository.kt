@@ -12,7 +12,9 @@ import java.util.UUID
  */
 class MemoryVehicleRepository : VehicleRepository {
 
-    private class Entry(var record: VehicleRecord, var trunk: ByteArray? = null)
+    private class Entry(var record: VehicleRecord, var trunk: ByteArray? = null) {
+        val drivers = HashSet<UUID>()
+    }
 
     // 登録した順に並ぶ。バックグラウンドの処理とサーバースレッドの両方から触るので、どの操作も同期する。
     private val entries = LinkedHashMap<UUID, Entry>()
@@ -24,6 +26,7 @@ class MemoryVehicleRepository : VehicleRepository {
         check(free.isNotEmpty()) { "$registeredBy の車がすべてのナンバーを使い切っています" }
         val record = VehicleRecord(
             id, free.random(), name, model, VehicleRepository.FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0, Appearance.STOCK,
+            History(registeredAt, distance = 0.0, drivers = 0),
         )
         entries[id] = Entry(record)
         return record
@@ -65,6 +68,14 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     @Synchronized
+    override fun logDrive(id: UUID, distance: Double, drivers: Set<UUID>) {
+        val entry = entries[id] ?: return
+        entry.drivers += drivers
+        val before = entry.record.history
+        entry.record = entry.record.with(history = History(before.registeredAt, before.distance + distance, entry.drivers.size))
+    }
+
+    @Synchronized
     override fun trunk(id: UUID): ByteArray? = entries[id]?.trunk
 
     @Synchronized
@@ -77,5 +88,6 @@ class MemoryVehicleRepository : VehicleRepository {
         tuning: Tuning = this.tuning,
         damage: Int = this.damage,
         appearance: Appearance = this.appearance,
-    ) = VehicleRecord(id, number, name, model, keyVersion, registeredBy, tuning, damage, appearance)
+        history: History = this.history,
+    ) = VehicleRecord(id, number, name, model, keyVersion, registeredBy, tuning, damage, appearance, history)
 }

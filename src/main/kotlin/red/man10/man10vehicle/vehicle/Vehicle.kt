@@ -9,6 +9,7 @@ import red.man10.man10vehicle.model.VehicleModel
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -49,6 +50,10 @@ class Vehicle private constructor(
     private var fellFrom = Double.NaN
 
     private var braking = false
+
+    /** 出してから走った水平方向の距離（ブロック）。後退も数える。 */
+    var travelled = 0.0
+        private set
 
     /** 動けない車は、アクセルに反応しない。ハンドルとブレーキは効き、惰性で止まるまでは進む。 */
     var immobile = false
@@ -131,7 +136,10 @@ class Vehicle private constructor(
         val world = entities.world
         val previousHeading = heading
         turn(steer)
+        val fromX = x
+        val fromZ = z
         val hit = advance(world, carried, previousHeading)
+        travelled += hypot(x - fromX, z - fromZ)
         val fall = settle(world)
 
         entities.moveTo(x, y, z, heading)
