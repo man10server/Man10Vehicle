@@ -29,7 +29,7 @@ class Trunks(
     private val repository: VehicleRepository,
     private val background: Background,
     private val keys: VehicleKeys,
-    vehicles: VehicleManager,
+    private val vehicles: VehicleManager,
 ) : Listener {
 
     /** 車 [vehicle] のトランク。開いている間と、閉じてから中身を保存し終えるまでの間だけ使う。 */
@@ -41,6 +41,9 @@ class Trunks(
 
         // 中身のデータベースへの保存が、いま何件進行中か。
         var saving = 0
+
+        // 保存がすべて済んだら、最後の保存ができたかどうかを伝える先。
+        var settled: ((Boolean) -> Unit)? = null
 
         init {
             stored.take(size).forEachIndexed { slot, item -> chest.setItem(slot, item) }
@@ -76,7 +79,8 @@ class Trunks(
                 player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }
-            if (!player.isOnline) return@run
+            // 読み込んでいる間に、車がしまわれているかもしれない。
+            if (!player.isOnline || vehicles.keyOf(id) == null) return@run
             // 読み込んでいる間に、ほかの人が開いているかもしれない。
             val trunk = trunks[id] ?: try {
                 val stored = packed?.let { ItemStack.deserializeItemsFromBytes(it).toList() }.orEmpty()
@@ -121,6 +125,19 @@ class Trunks(
         trunks.clear()
     }
 
+    /**
+     * しまわれた車 [id] のトランクを閉じ、中身を保存し終えたら [then] を呼ぶ。保存できなかったときは false を渡す。
+     * 保存できなかった中身はここに残り、このサーバーで次に開いたときに出てくる。
+     */
+    fun settle(id: UUID, then: (Boolean) -> Unit) {
+        val trunk = trunks[id] ?: return then(true)
+        trunk.settled = then
+        // 閉じると onClose が保存を始める。
+        trunk.inventory.viewers.toList().forEach { it.closeInventory() }
+        // 見ている人がいなかったのに残っているのは、前に保存できなかった中身。
+        if (trunk.saving == 0) save(trunk, null)
+    }
+
     private fun show(player: Player, trunk: Trunk) {
         player.openInventory(trunk.inventory)
         player.playSound(player.location, Sound.BLOCK_CHEST_OPEN, OPEN_VOLUME, OPEN_PITCH)
@@ -143,8 +160,8 @@ class Trunks(
         if (returned) player.sendMessage(Messages.warn("この車の鍵はトランクにしまえないので、お返ししました。"))
     }
 
-    /** [trunk] の中身を保存する。[player] は最後にトランクを閉じた人。 */
-    private fun save(trunk: Trunk, player: Player) {
+    /** [trunk] の中身を保存する。[player] は最後にトランクを閉じた人で、いなければ null。 */
+    private fun save(trunk: Trunk, player: Player?) {
         val packed = trunk.packed()
         trunk.saving++
         background.run({ repository.setTrunk(trunk.vehicle, packed) }) { result ->
@@ -153,9 +170,14 @@ class Trunks(
             if (failure != null) {
                 // 中身はここに欠けずに残っているので、そのまま持っておき、次に閉じたときかサーバーの停止時に保存する。
                 plugin.logger.log(Level.SEVERE, "車 ${trunk.vehicle} のトランクを保存できませんでした", failure)
-                player.sendMessage(Messages.error("トランクの中身を保存できませんでした。管理者に連絡してください。"))
+                player?.sendMessage(Messages.error("トランクの中身を保存できませんでした。管理者に連絡してください。"))
             } else if (trunk.saving == 0 && trunk.inventory.viewers.isEmpty()) {
                 trunks.remove(trunk.vehicle, trunk)
+            }
+            if (trunk.saving == 0) {
+                val settled = trunk.settled
+                trunk.settled = null
+                settled?.invoke(failure == null)
             }
         }
     }

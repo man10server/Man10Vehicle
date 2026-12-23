@@ -18,7 +18,9 @@ import red.man10.man10vehicle.giveOrDrop
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
+import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.storage.Background
+import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.Condition
 import red.man10.man10vehicle.vehicle.Vehicle
@@ -37,6 +39,7 @@ class Garage(
     private val background: Background,
     private val lookup: VehicleLookup,
     private val vehicles: VehicleManager,
+    private val whereabouts: Whereabouts,
     private val store: SettingsStore,
 ) : Listener {
 
@@ -149,33 +152,54 @@ class Garage(
     /** [key] の車を [clicked] の位置に出す。地面をクリックしていなければ、[player] の立っている場所に出す。 */
     private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
         if (!loading.add(key.vehicleId)) return
-        lookup.lookUp(player, key) { record ->
-            loading.remove(key.vehicleId)
-            val model = record?.let { lookup.modelOf(player, it) } ?: return@lookUp
+        lookup.lookUp(player, key) { found ->
+            val model = found?.let { lookup.modelOf(player, it) }
             val ground = clicked ?: player.location
             val heading = player.location.yaw
-            if (!Vehicle.fits(model, ground, heading)) {
+            if (model == null || !Vehicle.fits(model, ground, heading)) {
+                loading.remove(key.vehicleId)
+                if (model == null) return@lookUp
                 player.sendMessage(Messages.error("ここには車を出す空きがありません。"))
                 player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
                 return@lookUp
             }
-            val replaced = vehicles.bringOut(
-                player.uniqueId,
-                key,
-                model,
-                model.look(record.appearance),
-                model.hornOf(record.appearance),
-                settings.performance(model, record.tuning),
-                Condition(model.durability, record.damage, settings.toughness(record.tuning)),
-                ground,
-                heading,
-                settings.idleSeconds,
-            )
-            player.sendMessage(Messages.success("「${record.name}」を出しました。"))
-            player.sendMessage(Messages.detail("右クリックで乗れます。もう一度鍵を使うとしまえます。"))
-            if (model.trunk > 0) player.sendMessage(Messages.detail("スニークしながら右クリックすると、トランクを開けます。"))
-            if (replaced) player.sendMessage(Messages.detail("先に出していた車はしまいました。"))
+            whereabouts.take(key.vehicleId) { result ->
+                loading.remove(key.vehicleId)
+                val record = result.getOrElse { e ->
+                    plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} を出すことを保存できませんでした", e)
+                    player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
+                    return@take
+                }
+                when {
+                    record == null -> {
+                        player.sendMessage(Messages.error("この車は、ほかのサーバーに出ています。"))
+                        player.sendMessage(Messages.detail("そちらでしまうか、しばらく待ってから使ってください。"))
+                    }
+                    !player.isOnline -> whereabouts.leave(record.id)
+                    else -> place(player, key, record, model, ground, heading)
+                }
+            }
         }
+    }
+
+    /** このサーバーに出すと決まった [record] の車を、[ground] に [heading] の向きで出し、[player] に伝える。 */
+    private fun place(player: Player, key: KeyData, record: VehicleRecord, model: VehicleModel, ground: Location, heading: Float) {
+        val replaced = vehicles.bringOut(
+            player.uniqueId,
+            key,
+            model,
+            model.look(record.appearance),
+            model.hornOf(record.appearance),
+            settings.performance(model, record.tuning),
+            Condition(model.durability, record.damage, settings.toughness(record.tuning)),
+            ground,
+            heading,
+            settings.idleSeconds,
+        )
+        player.sendMessage(Messages.success("「${record.name}」を出しました。"))
+        player.sendMessage(Messages.detail("右クリックで乗れます。もう一度鍵を使うとしまえます。"))
+        if (model.trunk > 0) player.sendMessage(Messages.detail("スニークしながら右クリックすると、トランクを開けます。"))
+        if (replaced) player.sendMessage(Messages.detail("先に出していた車はしまいました。"))
     }
 
     /** [player] の名前。このサーバーが名前を知らないプレイヤーなら ID を返す。 */

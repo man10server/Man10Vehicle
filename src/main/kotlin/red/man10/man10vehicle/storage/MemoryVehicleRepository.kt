@@ -75,6 +75,13 @@ class MemoryVehicleRepository : VehicleRepository {
         entry.record = entry.record.with(history = History(before.registeredAt, before.distance + distance, entry.drivers.size))
     }
 
+    // メモリーの車はほかのサーバーから見えないので、二重に出ることがない。
+    override fun takeOut(id: UUID, server: UUID): VehicleRecord? = find(id)
+
+    override fun renew(ids: Set<UUID>, server: UUID): Set<UUID> = ids
+
+    override fun release(id: UUID, server: UUID) = Unit
+
     @Synchronized
     override fun trunk(id: UUID): ByteArray? = entries[id]?.trunk
 

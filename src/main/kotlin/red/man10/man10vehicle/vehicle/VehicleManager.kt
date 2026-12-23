@@ -74,6 +74,9 @@ class VehicleManager(
     /** 登録された車が走ったときに、車の ID、前回伝えてからの距離（ブロック）、いま運転している人（いなければ null）を伝える先。 */
     var onDriven: (UUID, Double, UUID?) -> Unit = { _, _, _ -> }
 
+    /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
+    var onPutAway: (UUID) -> Unit = {}
+
     /** トランクを開けようとしたプレイヤー、車の ID、その車の車種を伝える先。 */
     var onTrunk: (Player, UUID, VehicleModel) -> Unit = { _, _, _ -> }
 
@@ -293,6 +296,7 @@ class VehicleManager(
         byId.remove(active.key.vehicleId, active)
         byBringer.remove(active.bringer, active)
         active.vehicle.remove()
+        if (active.bringer != STRESS) onPutAway(active.key.vehicleId)
     }
 
     companion object {

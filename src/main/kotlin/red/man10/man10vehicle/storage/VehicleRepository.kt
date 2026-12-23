@@ -74,6 +74,18 @@ interface VehicleRepository {
     /** 車 [id] の走った距離に [distance] ブロックを足し、[drivers] を運転したことのある人に加える。 */
     fun logDrive(id: UUID, distance: Double, drivers: Set<UUID>)
 
+    /**
+     * 車 [id] が [server] に出ていると書き込み、その時点の車を返す。ほかのサーバーに出ていれば、何もせずに null を返す。
+     * 書き込みは [OUT_MINUTES] 分で期限が切れる。
+     */
+    fun takeOut(id: UUID, server: UUID): VehicleRecord?
+
+    /** [server] に出ている車 [ids] の期限を延ばし、いまも [server] に出ているものを返す。 */
+    fun renew(ids: Set<UUID>, server: UUID): Set<UUID>
+
+    /** 車 [id] が [server] から出なくなったと書き込む。ほかのサーバーに出ていれば何もしない。 */
+    fun release(id: UUID, server: UUID)
+
     /** 車 [id] のトランクの中身。[setTrunk] に渡されたままの形で返す。一度も何も入れていなければ null。 */
     fun trunk(id: UUID): ByteArray?
 
@@ -85,5 +97,8 @@ interface VehicleRepository {
 
         /** 登録したばかりの車の、鍵のバージョン。 */
         const val FIRST_KEY_VERSION = 1
+
+        /** 車が出ているという書き込みの期限（分）。サーバーが落ちたとき、ほかのサーバーで出せるようになるまでの時間になる。 */
+        const val OUT_MINUTES = 5
     }
 }
