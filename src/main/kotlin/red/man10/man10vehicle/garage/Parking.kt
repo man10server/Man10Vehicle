@@ -43,7 +43,7 @@ class Parking(
     private val lookup: VehicleLookup,
     private val vehicles: VehicleManager,
     private val locks: VehicleLocks,
-    private val logbook: Logbook,
+    private val history: HistoryRecorder,
     private val store: SettingsStore,
 ) : Listener {
 
@@ -96,7 +96,7 @@ class Parking(
             !settings.parking.allows(at.world) -> "このワールドには車を展示できません。"
             player.world != at.world || player.location.distance(at) > REACH -> "展示する車の近くで実行してください。"
             vehicle.hasRiders -> "全員が車から降りてから実行してください。"
-            !vehicle.isResting -> "車が止まってから実行してください。"
+            !vehicle.isStopped -> "車が止まってから実行してください。"
             else -> null
         }
         if (refusal != null) {
@@ -196,7 +196,7 @@ class Parking(
             Messages.header("「${record.name}」").append(Messages.note(" (${lookup.modelName(record)} / ${record.plate})")),
         )
         val parker = plugin.server.getOfflinePlayer(spot.parkedBy).name ?: "不明"
-        val lines = logbook.describe(record) + ("展示" to "$parker (${Logbook.DATE.format(spot.parkedAt)} から)")
+        val lines = history.describe(record) + ("展示" to "$parker (${HistoryRecorder.DATE.format(spot.parkedAt)} から)")
         for ((label, value) in lines) player.sendMessage(Messages.info(label).append(Messages.note("  $value")))
         val remove = clicked { clicker -> takeAway(clicker, record.id) }
         player.sendMessage(Messages.line(Messages.button("撤去", "鍵を持っている人と、この場所に建築できる人が撤去できます", remove)))

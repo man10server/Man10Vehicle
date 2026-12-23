@@ -12,19 +12,19 @@ import java.util.UUID
 import java.util.logging.Level
 
 /**
- * 車歴をつける。走った距離と運転した人を車ごとにためておき、[SAVE_TICKS] ごとにまとめて保存する。
+ * 車歴（走行距離や運転した人数）を記録する。走った分を車ごとにためておき、[SAVE_TICKS] ごとにまとめて保存する。
  * プレイヤーに見せるときの書き方も、ここで決める。
  */
-class Logbook(
+class HistoryRecorder(
     private val plugin: Plugin,
     private val repository: VehicleRepository,
     private val background: Background,
     vehicles: VehicleManager,
 ) {
     /** 1 台の車の、まだ保存していない走り。 */
-    private class Drive(var distance: Double = 0.0, val drivers: MutableSet<UUID> = HashSet())
+    private class Unsaved(var distance: Double = 0.0, val drivers: MutableSet<UUID> = HashSet())
 
-    private val unsaved = HashMap<UUID, Drive>()
+    private val unsaved = HashMap<UUID, Unsaved>()
 
     init {
         vehicles.onDriven = { id, distance, driver -> add(id, distance, setOfNotNull(driver)) }
@@ -45,9 +45,9 @@ class Logbook(
 
     /** プラグインの無効化時に使う。無効化のあとはバックグラウンドで処理を動かせないので、保存し終えてから戻る。 */
     fun close() {
-        for ((id, drive) in unsaved) {
+        for ((id, entry) in unsaved) {
             try {
-                repository.logDrive(id, drive.distance, drive.drivers)
+                repository.logDrive(id, entry.distance, entry.drivers)
             } catch (e: SQLException) {
                 plugin.logger.log(Level.SEVERE, "車 $id の走行距離を保存できませんでした", e)
             }
@@ -56,19 +56,19 @@ class Logbook(
     }
 
     private fun add(id: UUID, distance: Double, drivers: Set<UUID>) {
-        val drive = unsaved.getOrPut(id) { Drive() }
-        drive.distance += distance
-        drive.drivers += drivers
+        val entry = unsaved.getOrPut(id) { Unsaved() }
+        entry.distance += distance
+        entry.drivers += drivers
     }
 
     private fun save() {
         if (unsaved.isEmpty()) return
-        val drives = HashMap(unsaved)
+        val saving = HashMap(unsaved)
         unsaved.clear()
-        background.run({ drives.mapValues { (id, drive) -> runCatching { repository.logDrive(id, drive.distance, drive.drivers) } } }) { result ->
+        background.run({ saving.mapValues { (id, entry) -> runCatching { repository.logDrive(id, entry.distance, entry.drivers) } } }) { result ->
             val failed = result.getOrThrow().filterValues { it.isFailure }
             // 保存できなかった分は戻しておき、次の機会に保存する。
-            for (id in failed.keys) drives.getValue(id).let { add(id, it.distance, it.drivers) }
+            for (id in failed.keys) saving.getValue(id).let { add(id, it.distance, it.drivers) }
             failed.values.firstOrNull()?.exceptionOrNull()?.let { e ->
                 plugin.logger.log(Level.WARNING, "${failed.size} 台の走行距離を保存できませんでした。あとでもう一度保存します", e)
             }

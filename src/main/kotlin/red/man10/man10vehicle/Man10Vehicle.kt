@@ -9,7 +9,7 @@ import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.AppearanceMenus
 import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
-import red.man10.man10vehicle.garage.Logbook
+import red.man10.man10vehicle.garage.HistoryRecorder
 import red.man10.man10vehicle.garage.MenuClicks
 import red.man10.man10vehicle.garage.Parking
 import red.man10.man10vehicle.garage.Trunks
@@ -35,7 +35,7 @@ class Man10Vehicle : JavaPlugin() {
     // 有効化のときに作る。作るとタスクを開始するが、プラグインは有効になる前にタスクを開始できない。
     private var vehicles: VehicleManager? = null
     private var trunks: Trunks? = null
-    private var logbook: Logbook? = null
+    private var history: HistoryRecorder? = null
     private var locks: VehicleLocks? = null
     private var parking: Parking? = null
 
@@ -61,12 +61,12 @@ class Man10Vehicle : JavaPlugin() {
         val dealer = Dealer(this, repository, background, keys, payments, settings)
         val trunks = Trunks(this, repository, background, keys, vehicles).also { trunks = it }
         val locks = VehicleLocks(this, repository, background, vehicles, trunks).also { locks = it }
-        val logbook = Logbook(this, repository, background, vehicles).also { logbook = it }
-        val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, logbook, settings).also { parking = it }
+        val history = HistoryRecorder(this, repository, background, vehicles).also { history = it }
+        val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, history, settings).also { parking = it }
         val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, settings)
-        val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, logbook, parking, settings)
+        val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, history, parking, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
-        val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, logbook)
+        val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, history)
         for (listener in listOf(garage, menus, trunks, parking, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }
@@ -96,7 +96,7 @@ class Man10Vehicle : JavaPlugin() {
         vehicles?.removeAll()
         parking?.close()
         // 車をしまうときに、最後に走った分が伝わってくる。
-        logbook?.close()
+        history?.close()
         // ロックを外すのは、すべて保存し終えてから。
         locks?.close()
         database.close()

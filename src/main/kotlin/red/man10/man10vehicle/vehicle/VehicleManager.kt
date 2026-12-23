@@ -39,8 +39,8 @@ internal class ActiveVehicle(
     // だれも乗っていない状態が続いている秒数。
     var idleSeconds = 0
 
-    // [Vehicle.travelled] のうち、走った記録として伝え終えた分。
-    var logged = 0.0
+    // [Vehicle.drivenDistance] のうち、走った記録として伝え終えた分。
+    var reportedDistance = 0.0
 
     // 出してから、衝突でダメージが入ることを乗っている人に伝えたかどうか。
     var warned = false
@@ -276,9 +276,9 @@ class VehicleManager(
 
     /** [active] が前回から走った分を [onDriven] に伝える。負荷測定用の車は登録がないので、伝えない。 */
     private fun logDrive(active: ActiveVehicle) {
-        val distance = active.vehicle.travelled - active.logged
+        val distance = active.vehicle.drivenDistance - active.reportedDistance
         if (distance == 0.0 || active.bringer == STRESS) return
-        active.logged = active.vehicle.travelled
+        active.reportedDistance = active.vehicle.drivenDistance
         onDriven(active.key.vehicleId, distance, active.vehicle.seats.first().rider?.uniqueId)
     }
 
