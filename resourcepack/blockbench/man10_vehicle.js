@@ -1,9 +1,10 @@
 /*
  * Man10Vehicle の車を作るための、Blockbench のプラグイン。
  *
- * テンプレート（car_template.bbmodel）から作った車を、次のように助ける。
+ * テンプレート（chassis_template.bbmodel と car_template.bbmodel）から作った車を、次のように助ける。
  *
  *   - 画面に、1 ブロックごとの方眼、等身大のプレイヤー、自動で作られる左側を表示する。
+ *   - 土台のホイールベースや車幅を、画面で見ながら調整する。
  *   - パネルに、車の大きさ（ブロック）、タイヤの接地、面の数を表示する。素材のボタンで、選んだ箱の素材を変える。
  *   - 車 1 台分のファイルを、リソースパックへ書き出す。config.yml の設定も作る。
  *
@@ -25,6 +26,20 @@
 	const MIRRORED = '左は自動';
 	// 座席の人形のうち、底の中心が座席の位置になる箱。
 	const DUMMY_BODY = '体';
+
+	// 土台の床のグループと、前から順に並ぶ箱。タイヤの間の 2 つは、タイヤをよけて細くする。
+	const CHASSIS = 'シャーシ';
+	const FLOORS = ['床 前端', '床 前輪の間', '床 中央', '床 後輪の間', '床 後端'];
+	// 床の厚み、タイヤのまわりの空き、車幅の端からタイヤまでの距離（モデルの単位）。
+	const FLOOR_THICKNESS = 0.6, WHEEL_GAP = 0.4, WHEEL_INSET = 0.2;
+	// 土台の寸法の例（ブロック）。
+	const BASES = {
+		kei: { name: '軽自動車', wheelbase: 2.3, width: 1.4, front: 0.5, rear: 0.4, floor: 0.15, diameter: 0.54, tyre: 0.18 },
+		sedan: { name: 'セダン', wheelbase: 2.6, width: 1.85, front: 0.85, rear: 0.95, floor: 0.14, diameter: 0.6, tyre: 0.22 },
+		sport: { name: 'スポーツカー', wheelbase: 2.5, width: 1.95, front: 0.9, rear: 0.8, floor: 0.1, diameter: 0.64, tyre: 0.26 },
+		van: { name: 'バン', wheelbase: 2.6, width: 1.7, front: 0.75, rear: 1, floor: 0.17, diameter: 0.62, tyre: 0.2 },
+		kei_truck: { name: '軽トラック', wheelbase: 1.9, width: 1.4, front: 0.6, rear: 0.7, floor: 0.25, diameter: 0.52, tyre: 0.16 },
+	};
 
 	// テクスチャの名前と、書き出すときの扱い。リムは「リム <id> <表示名>」という名前で、いくつでも足せる。
 	const MATERIALS = {
@@ -776,7 +791,7 @@
 
 	/** 点 [centre] を中心に、[cube] を軸ごとに [by] 倍して、[move] だけ動かす。 */
 	function resize(cube, centre, by, move = [0, 0, 0]) {
-		const place = point => point.map((value, axis) => centre[axis] + (value - centre[axis]) * by[axis] + move[axis]);
+		const place = point => point.map((value, axis) => round(centre[axis] + (value - centre[axis]) * by[axis] + move[axis]));
 		const [from, to, origin] = [cube.from, cube.to, cube.origin].map(place);
 		cube.from.V3_set(from);
 		cube.to.V3_set(to);
@@ -800,6 +815,148 @@
 		updateSelection();
 	}
 
+	// --- 土台 -----------------------------------------------------------------------------------
+
+	const chassisGroup = () => Group.all.find(group => group.name === CHASSIS);
+
+	/** 土台のいまの寸法（ブロック）。土台のない車なら null。 */
+	function measureBase() {
+		const group = chassisGroup(), wheels = wheelsOf();
+		const front = wheels.find(wheel => wheel.steers), rear = wheels.find(wheel => !wheel.steers);
+		const cubes = group ? cubesOf(group) : [];
+		if (!front || !rear || !FLOORS.every(name => cubes.some(cube => cube.name === name))) return null;
+		const floor = boundsOf(cubes.filter(cube => FLOORS.includes(cube.name)).map(cube => boxOf(cube, { errors: [] })));
+		const unit = unitOf(settingsOf(Project)), blocks = value => round(value * unit, 2);
+		return {
+			wheelbase: blocks(rear.centre[2] - front.centre[2]),
+			width: blocks(floor.to[0] - floor.from[0]),
+			front: blocks(front.centre[2] - floor.from[2]),
+			rear: blocks(floor.to[2] - rear.centre[2]),
+			floor: blocks(floor.from[1]),
+			diameter: blocks(front.radius * 2),
+			tyre: blocks(front.width),
+		};
+	}
+
+	/** 土台を [base]（ブロック）の寸法にできない理由。できるなら null。 */
+	function badBase(base) {
+		const unit = unitOf(settingsOf(Project)), arch = base.diameter / 2 + WHEEL_GAP * unit;
+		const length = base.front + base.wheelbase + base.rear;
+		if (length > 48 * unit + 1e-6) return `長さが ${round(length, 2)} ブロックになります。${round(48 * unit, 2)} ブロックより長い車は、先に「車の設定」の「大きさの倍率」を ${Math.ceil(length / 48 * 160) / 10} 以上にしてください`;
+		if (base.wheelbase < arch * 2 + 0.1) return 'ホイールベースが短すぎて、前後のタイヤが重なります';
+		if (Math.min(base.front, base.rear) < arch) return `前後のはみ出しは、タイヤが収まる ${Math.ceil(arch * 100) / 100} ブロック以上にしてください`;
+		if (base.width < (base.tyre + (WHEEL_INSET + WHEEL_GAP) * unit) * 2 + 0.1) return '車幅が狭すぎて、左右のタイヤが重なります';
+		return null;
+	}
+
+	/** 床・タイヤ・座席の人形を、[base]（ブロック）の寸法に合わせる。[before] は、いまの寸法。 */
+	function layBase(base, before) {
+		const unit = unitOf(settingsOf(Project)), units = value => value / unit;
+		const half = units(base.width) / 2, from = 8 - units(base.front + base.wheelbase + base.rear) / 2;
+		const axles = [from + units(base.front), from + units(base.front + base.wheelbase)];
+		const centre = half - WHEEL_INSET - units(base.tyre) / 2;
+		const inner = centre - units(base.tyre) / 2 - WHEEL_GAP, gap = units(base.diameter) / 2 + WHEEL_GAP;
+		const ends = [from, axles[0] - gap, axles[0] + gap, axles[1] - gap, axles[1] + gap, axles[1] + units(base.rear)];
+		const bottom = units(base.floor);
+		for (const cube of cubesOf(chassisGroup())) {
+			const index = FLOORS.indexOf(cube.name);
+			if (index < 0) continue;
+			const wide = index % 2 ? inner : half;
+			cube.from.V3_set([8 - wide, bottom, ends[index]].map(value => round(value)));
+			cube.to.V3_set([8 + wide, bottom + FLOOR_THICKNESS, ends[index + 1]].map(value => round(value)));
+			cube.origin.V3_set([8, bottom, (ends[index] + ends[index + 1]) / 2].map(value => round(value)));
+		}
+		const old = wheelsOf(), oldRear = old.find(wheel => !wheel.steers);
+		const middle = (old.find(wheel => wheel.steers).centre[2] + oldRear.centre[2]) / 2;
+		fitWheels(units(base.diameter) / 2, units(base.tyre));
+		for (const wheel of wheelsOf()) {
+			// 後輪を増やした車では、後輪どうしの間隔を保つ。
+			const extra = wheel.steers ? 0 : wheel.centre[2] - oldRear.centre[2];
+			const by = [8 + centre - wheel.centre[0], 0, axles[wheel.steers ? 0 : 1] + extra - wheel.centre[2]];
+			for (const cube of cubesOf(wheel.group)) resize(cube, wheel.centre, [1, 1, 1], by);
+		}
+		for (const seat of seatsOf()) {
+			const by = [(seat.at[0] - 8) * (base.width / before.width - 1), units(base.floor - before.floor), (axles[0] + axles[1]) / 2 - middle];
+			for (const cube of seat.cubes) resize(cube, seat.at, [1, 1, 1], by);
+		}
+	}
+
+	/** 土台の寸法を、画面で見ながら決める。 */
+	function editBase() {
+		const before = measureBase();
+		if (!before) return;
+		const cubes = [chassisGroup(), ...wheelsOf().map(wheel => wheel.group)].flatMap(cubesOf).concat(seatsOf().flatMap(seat => seat.cubes));
+		const saved = cubes.map(cube => [cube, cube.from.slice(), cube.to.slice(), cube.origin.slice()]);
+		const draw = () => Canvas.updateView({ elements: cubes, element_aspects: { transform: true, geometry: true } });
+		const restore = () => {
+			for (const [cube, from, to, origin] of saved) {
+				cube.from.V3_set(from);
+				cube.to.V3_set(to);
+				cube.origin.V3_set(origin);
+			}
+		};
+		// 動かすたびに元の形から計算し直して、誤差がたまらないようにする。
+		const show = base => {
+			restore();
+			layBase(base, before);
+			draw();
+			refresh();
+		};
+		const pick = form => Object.fromEntries(Object.keys(before).map(key => [key, form[key]]));
+		const slider = (key, label, min, max, step, description) => ({ [key]: { type: 'range', label, value: before[key], min, max, step, editable_range_label: true, description } });
+		let kind = 'none', changed = false;
+		new Dialog({
+			id: ID + '_base',
+			title: '土台を調整',
+			width: 620,
+			darken: false,
+			buttons: ['決定', 'やめる'],
+			form: {
+				kind: { type: 'select', label: '車の種類', value: 'none', options: { none: '選ぶと、目安の寸法が入ります', ...Object.fromEntries(Object.entries(BASES).map(([key, { name }]) => [key, name])) } },
+				...slider('wheelbase', 'ホイールベース', 0.8, 8, 0.05, '前輪の中心から、後輪の中心まで'),
+				...slider('width', '車幅', 0.8, 4, 0.05),
+				...slider('front', '前のはみ出し', 0.2, 3, 0.05, '前輪の中心から、車の前の端まで'),
+				...slider('rear', '後ろのはみ出し', 0.2, 4, 0.05, '後輪の中心から、車の後ろの端まで'),
+				...slider('floor', '床の高さ', 0.05, 1.5, 0.01, '地面から床の下まで。トラックは高く、スポーツカーは低くします'),
+				...slider('diameter', 'タイヤの直径', 0.2, 2, 0.02),
+				...slider('tyre', 'タイヤの幅', 0.06, 1, 0.02),
+				note: { type: 'info', text: '単位はブロックです。作り終えたボディと内装は動かないので、先に土台を決めるのがおすすめです。' },
+			},
+			onOpen() {
+				// 車が見えるよう、左に寄せる。
+				this.object.style.left = '12px';
+			},
+			onFormChange(form) {
+				let base = pick(form);
+				if (form.kind !== kind) {
+					kind = form.kind;
+					if (BASES[kind]) {
+						const { name, ...values } = BASES[kind];
+						base = values;
+						this.setFormValues(values, false);
+					}
+				}
+				changed = true;
+				if (!badBase(base)) show(base);
+			},
+			onConfirm(form) {
+				const base = pick(form), bad = badBase(base);
+				if (bad) {
+					Blockbench.showQuickMessage(bad, 5000);
+					return false;
+				}
+				restore();
+				if (changed) editCubes('土台を調整する', cubes, () => layBase(base, before));
+				refresh();
+			},
+			onCancel() {
+				restore();
+				draw();
+				refresh();
+			},
+		}).show();
+	}
+
 	function groundWheels() {
 		const cubes = wheelsOf().flatMap(wheel => cubesOf(wheel.group));
 		if (cubes.length) editCubes('タイヤを地面に付ける', cubes, () => fitWheels());
@@ -809,6 +966,8 @@
 		const before = settingsOf(Project), unit = unitOf(before), wheel = wheelsOf()[0];
 		const body = paint(), sub = Texture.all.find(texture => materialOf(texture).slot === SLOT.sub);
 		const decimals = value => round(value, 2);
+		// 土台のある車では、タイヤの大きさは「土台を調整」で変える。
+		const ownTyre = wheel && !measureBase();
 		const diameter = wheel && decimals(wheel.radius * 2 * unit), width = wheel && decimals(wheel.width * unit);
 		new Dialog({
 			id: ID + '_settings',
@@ -823,7 +982,7 @@
 				...(sub ? { sub: { type: 'color', label: '最初のサブ塗装の色', value: hex(mainColor(sub)) } } : {}),
 				_size: '_',
 				scale: { type: 'number', label: '大きさの倍率', value: before.scale, min: 0.1, max: 10, step: 0.1, description: '車全体の大きさ。1.6 なら、Blockbench の 10 が 1 ブロックになります' },
-				...(wheel ? {
+				...(ownTyre ? {
 					diameter: { type: 'number', label: 'タイヤの直径（ブロック）', value: diameter, min: 0.1, max: 4, step: 0.05 },
 					width: { type: 'number', label: 'タイヤの幅（ブロック）', value: width, min: 0.02, max: 2, step: 0.02 },
 				} : {}),
@@ -845,10 +1004,12 @@
 				const wheels = wheelsOf(), seats = seatsOf();
 				// 乗る人は、車の大きさとは別に決まるので、倍率を変えたら人形の大きさを合わせ直す。
 				const rider = (after.rider_scale / unitOf(after)) / (before.rider_scale / unit);
-				const resized = wheel && (form.diameter !== diameter || form.width !== width || after.scale !== before.scale);
+				const resized = ownTyre && (form.diameter !== diameter || form.width !== width);
+				// 倍率を変えると、タイヤも車と一緒に大きくなる。変えていない欄は、その大きさのままにする。
+				const size = (value, old) => (value === old ? value / unit : value / unitOf(after));
 				const cubes = [...(resized ? wheels.flatMap(each => cubesOf(each.group)) : []), ...(Math.abs(rider - 1) > 1e-6 ? seats.flatMap(seat => seat.cubes) : [])];
 				if (cubes.length) editCubes('車の設定を変える', cubes, () => {
-					if (resized) fitWheels(form.diameter / 2 / unitOf(after), form.width / unitOf(after));
+					if (resized) fitWheels(size(form.diameter, diameter) / 2, size(form.width, width));
 					if (Math.abs(rider - 1) > 1e-6) for (const seat of seats) for (const cube of seat.cubes) resize(cube, seat.at, [rider, rider, rider]);
 				});
 				for (const [texture, color] of [[body, form.body], [sub, form.sub]]) {
@@ -888,6 +1049,7 @@
 		shown: true,
 		root: null,
 		scenery: null,
+		outline: null,
 		left: null,
 		ghosts: new Map(),
 		made: '',
@@ -917,6 +1079,12 @@
 			}
 			person.position.set(8 + 1.8 * block, 0, 8);
 			this.scenery.add(person);
+			// 土台の外周。暗い床が背景に溶け込まないよう、白い線で囲む。大きさは、描くたびに土台に合わせる。
+			this.outline = new THREE.LineLoop(
+				new THREE.BufferGeometry().setFromPoints([[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, z]) => new THREE.Vector3(x, 0, z))),
+				new THREE.LineBasicMaterial({ color: 0xffffff }),
+			);
+			this.scenery.add(this.outline);
 			this.scenery.add(this.label('プレイヤー（1.8 ブロック）', [8 + 1.8 * block, 2.1 * block, 8], block));
 			this.scenery.add(this.label('前', [8, 0.15 * block, 8 - 3 * block], block));
 			this.scenery.add(this.label('1 マス = 1 ブロック', [8, 0.15 * block, 8 + 3 * block], block));
@@ -968,6 +1136,13 @@
 			if (this.root.parent !== Project.model_3d) Project.model_3d.add(this.root);
 			this.root.visible = true;
 			this.scenery.visible = this.shown;
+			const floor = chassisGroup()?.children.filter(cube => FLOORS.includes(cube.name)) ?? [];
+			this.outline.visible = floor.length > 0;
+			if (floor.length) {
+				const low = axis => Math.min(...floor.map(cube => cube.from[axis])), high = axis => Math.max(...floor.map(cube => cube.to[axis]));
+				this.outline.position.set(low(0), high(1) + 0.05, low(2));
+				this.outline.scale.set(high(0) - low(0), 1, high(2) - low(2));
+			}
 			const seen = new Set();
 			const toModel = new THREE.Matrix4().copy(Project.model_3d.matrixWorld).invert();
 			// x = 8 を中心に、左右を入れ替える。
@@ -1005,7 +1180,7 @@
 	let panel;
 
 	function status() {
-		if (!isCar()) return { size: null, wheel: '', grounded: true, faces: 0, materials: [], ready: false };
+		if (!isCar()) return { size: null, wheel: '', grounded: true, faces: 0, materials: [], ready: false, chassis: false };
 		const settings = settingsOf(Project), unit = unitOf(settings), ignored = { errors: [] };
 		const body = bodyNodes().flatMap(node => boxesIn(node, ignored)), size = sizeOf(body), wheels = wheelsOf();
 		removeHidden(body);
@@ -1013,6 +1188,7 @@
 		const length = value => round(value * unit, 2).toFixed(2);
 		return {
 			ready: !!settings.id && !!settings.name,
+			chassis: !!measureBase(),
 			name: settings.name || '（名前がまだありません）',
 			size: size && { width: length(size.width), length: length(size.length), height: length(size.height) },
 			grounded: off === undefined,
@@ -1048,9 +1224,10 @@
 	`;
 
 	const component = {
-		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, faces: 0, materials: [] }, guide: true }),
+		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, faces: 0, materials: [], chassis: false }, guide: true }),
 		methods: {
 			settings: () => editSettings(),
+			base: () => editBase(),
 			send: () => exportCar(),
 			ground: () => groundWheels(),
 			apply: material => applyMaterial(Texture.all.find(texture => texture.uuid === material.uuid)),
@@ -1074,6 +1251,7 @@
 				</div>
 				<div class="main">
 					<button v-if="!car.grounded" @click="ground">タイヤを地面に付ける</button>
+					<button v-if="car.chassis" @click="base">土台を調整</button>
 					<button @click="toggle">{{ guide ? '目安を隠す' : '目安を表示する' }}</button>
 					<button @click="settings">車の設定</button>
 					<button @click="send">書き出し</button>
@@ -1095,17 +1273,29 @@
 	const disposables = [];
 	const REFRESH_ON = ['finish_edit', 'finished_edit', 'undo', 'redo', 'select_project', 'load_project', 'update_selection', 'close_project'];
 	const onFrame = () => guides.sync();
-	/** 足したばかりの箱には、塗装を付けておく。 */
+	/** 足したばかりの箱には塗装を付け、土台があれば床の上に置く。Blockbench は、車の外の隅に置いてしまう。 */
 	const onAddCube = ({ object }) => {
 		const texture = paint();
 		if (!isCar() || !texture) return;
 		for (const side of SIDES) if (object.faces[side].texture === false) object.faces[side].texture = texture.uuid;
-		Canvas.updateView({ elements: [object], element_aspects: { faces: true, uv: true } });
+		const base = measureBase();
+		if (base) {
+			const unit = unitOf(settingsOf(Project)), size = object.to.map((value, axis) => value - object.from[axis]);
+			let mirror = false;
+			for (let group = object.parent; group instanceof Group; group = group.parent) mirror ||= isMirrored(group);
+			// 左右に付ける箱は、車幅の右端に合わせる。
+			const from = [mirror ? 8 + base.width / unit / 2 - size[0] : 8 - size[0] / 2, base.floor / unit + FLOOR_THICKNESS, 8 - size[2] / 2].map(value => round(value));
+			object.from.V3_set(from);
+			object.to.V3_set(from.map((value, axis) => round(value + size[axis])));
+			object.origin.V3_set(from.map((value, axis) => round(value + size[axis] / 2)));
+		}
+		Canvas.updateView({ elements: [object], element_aspects: { transform: true, geometry: true, faces: true, uv: true } });
+		updateSelection();
 	};
 
 	/** テンプレートを開いたら、名前のない新しい車として扱う。そのまま保存しても、テンプレートを上書きしない。 */
 	const onLoadProject = ({ path }) => {
-		if (!/(^|[\\/])car_template\.bbmodel$/.test(path || '')) return;
+		if (!/(^|[\\/])(car|chassis)_template\.bbmodel$/.test(path || '')) return;
 		const project = Project;
 		setTimeout(() => {
 			project.save_path = '';
@@ -1128,6 +1318,7 @@
 			disposables.push(Blockbench.addCSS(STYLE));
 			const actions = [
 				new Action(ID + '_settings', { name: '車の設定', icon: 'tune', condition: isCar, click: editSettings }),
+				new Action(ID + '_base', { name: '土台を調整', icon: 'straighten', condition: () => isCar() && !!measureBase(), click: editBase }),
 				new Action(ID + '_export', { name: '車を書き出す', icon: 'directions_car', condition: isCar, click: exportCar }),
 			];
 			for (const action of actions) MenuBar.addAction(action, 'tools');
