@@ -28,7 +28,7 @@ class VehicleLocks(
     private val trunks: Trunks,
 ) {
     /** このサーバーを見分ける ID。最初のワールドに固有の ID を借りるので、設定しなくてもサーバーごとに違い、再起動しても変わらない。 */
-    val server: UUID = plugin.server.worlds.first().uid
+    val serverId: UUID = plugin.server.worlds.first().uid
 
     // このサーバーがロックしている車。
     private val locked = HashSet<UUID>()
@@ -51,7 +51,7 @@ class VehicleLocks(
             unlocking[id] = { lock(id, then) }
             return
         }
-        background.run({ repository.lock(id, server) }) { result ->
+        background.run({ repository.lock(id, serverId) }) { result ->
             if (result.getOrNull() != null) locked += id
             then(result)
         }
@@ -66,7 +66,7 @@ class VehicleLocks(
             // 保存できなかったときは、ロックしたままにする。
             if (!saved) return@closeAndSave finishUnlock(id)
             locked -= id
-            background.run({ repository.unlock(id, server) }) { result ->
+            background.run({ repository.unlock(id, serverId) }) { result ->
                 result.exceptionOrNull()?.let { e ->
                     plugin.logger.log(Level.WARNING, "車 $id のロックを外せませんでした。期限が切れるまで、ほかのサーバーでは出せません", e)
                 }
@@ -79,7 +79,7 @@ class VehicleLocks(
     fun close() {
         for (id in locked) {
             try {
-                repository.unlock(id, server)
+                repository.unlock(id, serverId)
             } catch (e: SQLException) {
                 plugin.logger.log(Level.WARNING, "車 $id のロックを外せませんでした", e)
             }
@@ -95,7 +95,7 @@ class VehicleLocks(
     private fun extend() {
         if (locked.isEmpty()) return
         val targets = locked.toSet()
-        background.run({ repository.extendLocks(targets, server) }) { result ->
+        background.run({ repository.extendLocks(targets, serverId) }) { result ->
             val kept = result.getOrElse { e ->
                 plugin.logger.log(Level.WARNING, "車のロックの期限を延ばせませんでした", e)
                 return@run

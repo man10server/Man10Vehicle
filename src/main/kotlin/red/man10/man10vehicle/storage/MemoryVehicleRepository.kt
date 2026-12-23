@@ -76,29 +76,29 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     // メモリーの車はほかのサーバーから見えないので、ロックは要らない。
-    override fun lock(id: UUID, server: UUID): VehicleRecord? = find(id)?.takeIf { it.parked == null }
+    override fun lock(id: UUID, server: UUID): VehicleRecord? = find(id)?.takeIf { it.parkingSpot == null }
 
     override fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID> = ids
 
     override fun unlock(id: UUID, server: UUID) = Unit
 
     @Synchronized
-    override fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkOutcome {
-        if (entries.values.count { it.record.parked?.parkedBy == spot.parkedBy } >= limit) return ParkOutcome.LIMIT
-        val entry = entries[id] ?: return ParkOutcome.NOT_OUT
-        entry.record = entry.record.with(parked = spot)
-        return ParkOutcome.PARKED
+    override fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkResult {
+        if (entries.values.count { it.record.parkingSpot?.parkedBy == spot.parkedBy } >= limit) return ParkResult.LIMIT
+        val entry = entries[id] ?: return ParkResult.NOT_ACTIVE
+        entry.record = entry.record.with(parkingSpot = spot)
+        return ParkResult.PARKED
     }
 
     @Synchronized
     override fun unpark(id: UUID): Boolean {
-        val entry = entries[id]?.takeIf { it.record.parked != null } ?: return false
-        entry.record = entry.record.with(parked = null)
+        val entry = entries[id]?.takeIf { it.record.parkingSpot != null } ?: return false
+        entry.record = entry.record.with(parkingSpot = null)
         return true
     }
 
     @Synchronized
-    override fun listParked(server: UUID): List<VehicleRecord> = entries.values.map { it.record }.filter { it.parked?.server == server }
+    override fun listParked(server: UUID): List<VehicleRecord> = entries.values.map { it.record }.filter { it.parkingSpot?.serverId == server }
 
     @Synchronized
     override fun trunk(id: UUID): ByteArray? = entries[id]?.trunk
@@ -114,6 +114,6 @@ class MemoryVehicleRepository : VehicleRepository {
         damage: Int = this.damage,
         appearance: Appearance = this.appearance,
         history: History = this.history,
-        parked: ParkingSpot? = this.parked,
-    ) = VehicleRecord(id, number, name, model, keyVersion, registeredBy, tuning, damage, appearance, history, parked)
+        parkingSpot: ParkingSpot? = this.parkingSpot,
+    ) = VehicleRecord(id, number, name, model, keyVersion, registeredBy, tuning, damage, appearance, history, parkingSpot)
 }

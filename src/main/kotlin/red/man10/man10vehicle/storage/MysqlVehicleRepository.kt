@@ -155,7 +155,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkOutcome = db.inTransaction { connection ->
+    override fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkResult = db.inTransaction { connection ->
         val count = connection.prepareStatement("SELECT COUNT(*) FROM parked_vehicle WHERE parked_by = ?").use { statement ->
             statement.setString(1, spot.parkedBy.toString())
             statement.executeQuery().use { rows ->
@@ -163,9 +163,9 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
                 rows.getInt(1)
             }
         }
-        if (count >= limit) return@inTransaction ParkOutcome.LIMIT
+        if (count >= limit) return@inTransaction ParkResult.LIMIT
         val parked = connection.prepareStatement(PARK).use { statement ->
-            statement.setString(1, spot.server.toString())
+            statement.setString(1, spot.serverId.toString())
             statement.setString(2, spot.world)
             statement.setDouble(3, spot.x)
             statement.setDouble(4, spot.y)
@@ -174,10 +174,10 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
             statement.setString(7, spot.parkedBy.toString())
             statement.setObject(8, spot.parkedAt)
             statement.setString(9, id.toString())
-            statement.setString(10, spot.server.toString())
+            statement.setString(10, spot.serverId.toString())
             statement.executeUpdate()
         }
-        if (parked == 0) ParkOutcome.NOT_OUT else ParkOutcome.PARKED
+        if (parked == 0) ParkResult.NOT_ACTIVE else ParkResult.PARKED
     }
 
     override fun unpark(id: UUID): Boolean = db.withConnection { connection ->
@@ -234,7 +234,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         damage = getInt("damage"),
         appearance = Appearance.decode(getString("colors"), getString("choices")),
         history = History(getObject("registered_at", LocalDateTime::class.java), getDouble("distance"), getInt("drivers")),
-        parked = getString("server")?.let { server ->
+        parkingSpot = getString("server")?.let { server ->
             ParkingSpot(
                 UUID.fromString(server),
                 getString("world"),

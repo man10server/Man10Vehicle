@@ -154,9 +154,9 @@ class Garage(
     private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
         if (!loading.add(key.vehicleId)) return
         lookup.lookUp(player, key) { found ->
-            if (found?.parked != null) {
+            if (found?.parkingSpot != null) {
                 loading.remove(key.vehicleId)
-                parking.tellParked(player, key, found)
+                parking.showParkedNotice(player, key, found)
                 return@lookUp
             }
             val model = found?.let { lookup.modelOf(player, it) }

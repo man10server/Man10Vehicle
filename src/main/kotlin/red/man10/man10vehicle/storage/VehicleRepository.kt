@@ -24,7 +24,7 @@ class VehicleRecord(
     val appearance: Appearance,
     val history: History,
     /** 展示している場所。展示していなければ null。 */
-    val parked: ParkingSpot? = null,
+    val parkingSpot: ParkingSpot? = null,
 ) {
     /** プレイヤーに見せる形の [number]。常に 4 桁。 */
     val plate: String get() = formatPlate(number)
@@ -34,11 +34,11 @@ class VehicleRecord(
 class History(val registeredAt: LocalDateTime, val distance: Double, val drivers: Int)
 
 /**
- * 車を展示している場所。[server] はそのサーバーの ID、[x]・[y]・[z] は車の底面の中心、[yaw] は車の前が向いている方角。
+ * 車を展示している場所。[serverId] はそのサーバーの ID、[x]・[y]・[z] は車の底面の中心、[yaw] は車の前が向いている方角。
  * [parkedBy] は展示した人で、1 人が展示できる台数はこの人で数える。
  */
 data class ParkingSpot(
-    val server: UUID,
+    val serverId: UUID,
     val world: String,
     val x: Double,
     val y: Double,
@@ -49,14 +49,14 @@ data class ParkingSpot(
 )
 
 /** 車を展示しようとした結果。 */
-enum class ParkOutcome {
+enum class ParkResult {
     PARKED,
 
     /** 展示しようとした人が、もう上限まで展示している。 */
     LIMIT,
 
     /** 車が、展示しようとしたサーバーに出ていない。 */
-    NOT_OUT,
+    NOT_ACTIVE,
 }
 
 /** 登録された車の一覧で、1 台ごとに表示する内容。 */
@@ -115,7 +115,7 @@ interface VehicleRepository {
     fun unlock(id: UUID, server: UUID)
 
     /** 車 [id] を [spot] に展示する。[spot] のサーバーに出ている車だけを展示でき、1 人が展示できるのは [limit] 台まで。 */
-    fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkOutcome
+    fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkResult
 
     /** 車 [id] の展示をやめる。展示していなければ false を返す。 */
     fun unpark(id: UUID): Boolean
