@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""車を作り始めるための、Blockbench のテンプレート（../blockbench/car_template.bbmodel）を作る。
+"""車を作り始めるための、Blockbench のテンプレート（../blockbench/*.bbmodel）を作る。
 
 usage: template.py
 
-形は見本の車（sample.py）と同じ。作る人が形を変えやすいよう、次のように並べ直している。
+  chassis_template.bbmodel  土台（床・タイヤ・座席の人形）だけ。寸法を決めてから、車体と内装を作っていく。
+  car_template.bbmodel      完成した車。形は見本の車（sample.py）と同じ。
+
+作る人が形を変えやすいよう、どちらも次のように並べている。
 
   - 部品を場所ごとのグループに分け、日本語の名前を付ける。
   - 左右対称の部品は、右側だけを「右側（左は自動）」のグループに入れる。左側は、
@@ -135,6 +138,12 @@ DUMMY = [
     ("腕 左", (-0.47, -0.235), (0.1, 0.8), (-0.117, 0.117)),
 ]
 
+# 土台の寸法（ブロック）。プラグインの「土台を調整」で変えられる。
+WHEELBASE, WIDTH, FRONT, REAR = 2.6, 1.85, 0.85, 0.95
+FLOOR = 0.14
+# 床の厚み、タイヤのまわりの空き、車幅の端からタイヤまでの距離（モデルの単位）。プラグインと揃える。
+FLOOR_THICKNESS, WHEEL_GAP, WHEEL_INSET = 0.6, 0.4, 0.2
+
 
 class Template:
     def __init__(self):
@@ -197,8 +206,9 @@ def right_only(elements):
         yield (name[:-2] if paired else name), paired, element
 
 
-def build():
-    template = Template()
+def add_textures(template):
+    """素材のテクスチャを登録し、.bbmodel に書く形で返す。"""
+    textures = []
     with tempfile.TemporaryDirectory() as folder:
         images = []
         for name, key, colour in MATERIALS:
@@ -209,14 +219,25 @@ def build():
             path = os.path.join(folder, f"rim_{rim}.png")
             sample.rim_texture(path, rim)
             images.append((f"リム {rim} {RIM_NAMES[rim]}", f"rim_{rim}", path, sample.RIM_SIZE))
-        textures = []
         for index, (name, key, path, size) in enumerate(images):
             template.textures[key] = index
             with open(path, "rb") as image:
                 source = "data:image/png;base64," + base64.b64encode(image.read()).decode()
             textures.append({"name": name, "id": str(index), "width": size, "height": size, "uv_width": 16, "uv_height": 16, "particle": key == "paint", "visible": True, "internal": True, "saved": True, "uuid": template.id("texture", key), "source": source})
+    return textures
 
-    same = lambda key: key  # noqa: E731
+
+def same(key):
+    return key
+
+
+def plain(low, high, texture):
+    """1 つの素材だけを貼った箱。"""
+    return {"from": list(low), "to": list(high), "faces": {side: {"uv": [0, 0, 16, 16], "texture": "#" + texture} for side in sample.SIDES}}
+
+
+def add_car(template):
+    """見本の車の車体と、付け替えられるパーツの例。"""
     body = template.group(None, "車体", isOpen=True)
     for area in AREAS:
         template.group(body, area)
@@ -235,9 +256,47 @@ def build():
         group = template.group(body, area)
         template.cube(template.group(group, RIGHT) if paired else group, name, element, same)
 
-    # タイヤは右の前後だけ。どちらも同じ形にする。
+
+def add_wings(template):
+    # 重なって見えないよう、最初は隠しておく。
+    options = template.group(None, "オプション")
+    wing = template.group(options, "リアウイング")
+    for style, name in (("sport", "sport スポーツ"), ("race", "gt GT")):
+        choice = template.group(wing, name, visibility=False)
+        for key, paired, element in right_only(sample.aero_part(style).elements):
+            if key in WING_PARTS:
+                group = template.group(choice, RIGHT, visibility=False) if paired else choice
+                template.cube(group, WING_PARTS[key], element, same, visible=False)
+
+
+def add_chassis(template):
+    """床と、車体・内装を入れる空のグループ。タイヤの (右, 前後) の移動量を、前輪・後輪の順に返す。"""
+    unit = 16 / SCALE
+    body = template.group(None, "車体", isOpen=True)
+    chassis = template.group(body, "シャーシ")
+    for name in ("ボディ", "内装"):
+        template.group(template.group(body, name, isOpen=True), RIGHT, isOpen=True)
+    half = WIDTH * unit / 2
+    front = 8 - (FRONT + WHEELBASE + REAR) * unit / 2
+    rear = 8 + (FRONT + WHEELBASE + REAR) * unit / 2
+    axles = (front + FRONT * unit, rear - REAR * unit)
+    centre = half - WHEEL_INSET - sample.WHEEL_WIDTH / 2
+    tub = centre - sample.WHEEL_WIDTH / 2 - WHEEL_GAP
+    gap = sample.WHEEL_RADIUS + WHEEL_GAP
+    ends = (front, axles[0] - gap, axles[0] + gap, axles[1] - gap, axles[1] + gap, rear)
+    names = ("床 前端", "床 前輪の間", "床 中央", "床 後輪の間", "床 後端")
+    for index, name in enumerate(names):
+        wide = tub if index % 2 else half
+        low, high = FLOOR * unit, FLOOR * unit + FLOOR_THICKNESS
+        template.cube(chassis, name, plain((8 - wide, low, ends[index]), (8 + wide, high, ends[index + 1]), "dark"), same)
+    right = centre - (sample.WHEEL_OUTER - sample.WHEEL_WIDTH / 2)
+    return [(right, axle - 8 - before) for axle, before in zip(axles, sample.AXLES)]
+
+
+def add_wheels(template, moves=((0, 0), (0, 0))):
+    """タイヤは右の前後だけ。どちらも同じ形にする。[moves] は、見本の車の位置からの (右, 前後) の移動量。"""
     wheels = sample.wheels_part().elements
-    for axle, name in (("front", "前輪（左は自動）"), ("rear", "後輪（左は自動）")):
+    for (axle, name), (right, along) in zip((("front", "前輪（左は自動）"), ("rear", "後輪（左は自動）")), moves):
         group = template.group(None, name)
         prefix = f"{axle}_right_"
         treads = 0
@@ -246,9 +305,15 @@ def build():
                 continue
             rim = "_rim_" in element["name"]
             treads += not rim
+            points = [element["from"], element["to"]] + ([element["rotation"]["origin"]] if "rotation" in element else [])
+            for point in points:
+                point[0] += right
+                point[2] += along
             template.cube(group, "リム" if rim else f"ゴム {treads}", element, lambda key: "rim_five" if key == "rim" else key, colour=1)
 
-    # 座席の人形。乗っている人は小さく表示されるので、人形もその大きさにする。
+
+def add_seats(template):
+    """座席の人形。乗っている人は小さく表示されるので、人形もその大きさにする。"""
     seats = template.group(None, "座席", isOpen=True)
     unit = 16 / SCALE
     right, up, forward = SEAT
@@ -258,18 +323,20 @@ def build():
         size = RIDER_SCALE * unit
         for part, *ranges in DUMMY:
             low, high = ([base[axis] + ranges[axis][end] * size for axis in range(3)] for end in (0, 1))
-            faces = {side: {"uv": [0, 0, 16, 16], "texture": "#dummy"} for side in sample.SIDES}
-            template.cube(group, part, {"from": low, "to": high, "faces": faces}, same, colour=2)
+            template.cube(group, part, plain(low, high, "dummy"), same, colour=2)
 
-    # 付け替えられるパーツの例。重なって見えないよう、最初は隠しておく。
-    options = template.group(None, "オプション")
-    wing = template.group(options, "リアウイング")
-    for style, name in (("sport", "sport スポーツ"), ("race", "gt GT")):
-        choice = template.group(wing, name, visibility=False)
-        for key, paired, element in right_only(sample.aero_part(style).elements):
-            if key in WING_PARTS:
-                group = template.group(choice, RIGHT, visibility=False) if paired else choice
-                template.cube(group, WING_PARTS[key], element, same, visible=False)
+
+def build(chassis_only):
+    template = Template()
+    textures = add_textures(template)
+    if chassis_only:
+        add_wheels(template, add_chassis(template))
+        add_seats(template)
+    else:
+        add_car(template)
+        add_wheels(template)
+        add_seats(template)
+        add_wings(template)
 
     def strip(group):
         del group["path"]
@@ -291,9 +358,8 @@ def build():
     }
 
 
-def main():
-    path = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "blockbench", "car_template.bbmodel"))
-    model = build()
+def write(name, model):
+    path = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "blockbench", name))
     # 要素を 1 つずつ 1 行に書き、差分を読めるようにする。
     lists = {key: model.pop(key) for key in ("elements", "textures")}
     text = json.dumps(model, indent=2, ensure_ascii=False)
@@ -304,6 +370,11 @@ def main():
     with open(path, "w") as out:
         out.write(text + "\n")
     print(f"{len(lists['elements'])} cubes -> {path}")
+
+
+def main():
+    write("chassis_template.bbmodel", build(chassis_only=True))
+    write("car_template.bbmodel", build(chassis_only=False))
 
 
 if __name__ == "__main__":
