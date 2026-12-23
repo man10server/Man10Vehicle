@@ -28,6 +28,7 @@ class Workshop(
     private val vehicles: VehicleManager,
     private val payments: Payments,
     private val logbook: Logbook,
+    private val parking: Parking,
     private val store: SettingsStore,
 ) {
 
@@ -169,6 +170,7 @@ class Workshop(
                 val save = { repository.setAppearance(record.id, wanted.appearance); true }
                 payAndSave(player, wanted.cost, "車 ${record.id} の見た目", "変更", finish, save) {
                     vehicles.restyle(record.id, model.look(wanted.appearance), model.hornOf(wanted.appearance))
+                    parking.restyle(record.id, model.item(wanted.appearance))
                     player.sendMessage(Messages.success(wanted.news))
                 }
             }

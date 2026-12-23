@@ -40,6 +40,7 @@ class Garage(
     private val lookup: VehicleLookup,
     private val vehicles: VehicleManager,
     private val whereabouts: Whereabouts,
+    private val parking: Parking,
     private val store: SettingsStore,
 ) : Listener {
 
@@ -153,6 +154,11 @@ class Garage(
     private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
         if (!loading.add(key.vehicleId)) return
         lookup.lookUp(player, key) { found ->
+            if (found?.parked != null) {
+                loading.remove(key.vehicleId)
+                parking.tellParked(player, key, found)
+                return@lookUp
+            }
             val model = found?.let { lookup.modelOf(player, it) }
             val ground = clicked ?: player.location
             val heading = player.location.yaw
