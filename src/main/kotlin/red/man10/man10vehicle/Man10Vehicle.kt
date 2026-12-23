@@ -15,6 +15,7 @@ import red.man10.man10vehicle.garage.Trunks
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
+import red.man10.man10vehicle.garage.Whereabouts
 import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.Database
@@ -34,6 +35,7 @@ class Man10Vehicle : JavaPlugin() {
     private var vehicles: VehicleManager? = null
     private var trunks: Trunks? = null
     private var logbook: Logbook? = null
+    private var whereabouts: Whereabouts? = null
 
     override fun onEnable() {
         saveDefaultConfig()
@@ -55,12 +57,13 @@ class Man10Vehicle : JavaPlugin() {
         val background = Background(this)
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val dealer = Dealer(this, repository, background, keys, payments, settings)
-        val garage = Garage(this, repository, keys, background, lookup, vehicles, settings)
+        val trunks = Trunks(this, repository, background, keys, vehicles).also { trunks = it }
+        val whereabouts = Whereabouts(this, repository, background, vehicles, trunks).also { whereabouts = it }
+        val garage = Garage(this, repository, keys, background, lookup, vehicles, whereabouts, settings)
         val logbook = Logbook(this, repository, background, vehicles).also { logbook = it }
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, logbook, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, logbook)
-        val trunks = Trunks(this, repository, background, keys, vehicles).also { trunks = it }
         for (listener in listOf(garage, menus, trunks, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }
@@ -90,6 +93,8 @@ class Man10Vehicle : JavaPlugin() {
         vehicles?.removeAll()
         // 車をしまうときに、最後に走った分が伝わってくる。
         logbook?.close()
+        // ほかのサーバーで出せるようにするのは、すべて保存し終えてから。
+        whereabouts?.close()
         database.close()
     }
 }

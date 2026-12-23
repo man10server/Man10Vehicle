@@ -42,12 +42,13 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
             throw SQLException("$registeredBy の車に空きナンバーを割り当てられませんでした")
         }
 
-    override fun find(id: UUID): VehicleRecord? = db.withConnection { connection ->
+    override fun find(id: UUID): VehicleRecord? = db.withConnection { find(it, id) }
+
+    private fun find(connection: Connection, id: UUID): VehicleRecord? =
         connection.prepareStatement("$SELECT_RECORD WHERE id = ?").use { statement ->
             statement.setString(1, id.toString())
             statement.executeQuery().use { rows -> if (rows.next()) rows.toRecord() else null }
         }
-    }
 
     override fun listByRegistrant(registrant: UUID): List<VehicleSummary> = db.withConnection { connection ->
         connection.prepareStatement(SELECT_BY_REGISTRANT).use { statement ->
@@ -126,6 +127,34 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
+    override fun takeOut(id: UUID, server: UUID): VehicleRecord? = db.withConnection { connection ->
+        val taken = connection.prepareStatement(TAKE_OUT).use { statement ->
+            statement.setString(1, server.toString())
+            statement.setString(2, id.toString())
+            statement.setString(3, server.toString())
+            statement.executeUpdate()
+        }
+        if (taken == 0) null else find(connection, id)
+    }
+
+    override fun renew(ids: Set<UUID>, server: UUID): Set<UUID> = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET out_until = $OUT_UNTIL WHERE id = ? AND out_on = ?").use { statement ->
+            ids.filterTo(HashSet()) { id ->
+                statement.setString(1, id.toString())
+                statement.setString(2, server.toString())
+                statement.executeUpdate() == 1
+            }
+        }
+    }
+
+    override fun release(id: UUID, server: UUID): Unit = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET out_on = NULL, out_until = NULL WHERE id = ? AND out_on = ?").use { statement ->
+            statement.setString(1, id.toString())
+            statement.setString(2, server.toString())
+            statement.executeUpdate()
+        }
+    }
+
     override fun trunk(id: UUID): ByteArray? = db.withConnection { connection ->
         connection.prepareStatement("SELECT trunk FROM vehicle WHERE id = ?").use { statement ->
             statement.setString(1, id.toString())
@@ -179,6 +208,12 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
             "SELECT id, number, name, model, key_version, registered_by, registered_at, damage, colors, choices, distance, " +
                 "(SELECT COUNT(*) FROM vehicle_driver WHERE vehicle_id = vehicle.id) AS drivers, " +
                 Upgrade.entries.joinToString { "${it.key}_level" } + " FROM vehicle"
+
+        // 期限はデータベースの時計で決める。サーバーどうしの時計がずれていても影響しない。
+        const val OUT_UNTIL = "NOW() + INTERVAL ${VehicleRepository.OUT_MINUTES} MINUTE"
+        const val TAKE_OUT =
+            "UPDATE vehicle SET out_on = ?, out_until = $OUT_UNTIL " +
+                "WHERE id = ? AND (out_on IS NULL OR out_on = ? OR out_until < NOW())"
 
         const val BUMP_KEY_VERSION = "UPDATE vehicle SET key_version = key_version + 1 WHERE registered_by = ? AND number = ?"
 

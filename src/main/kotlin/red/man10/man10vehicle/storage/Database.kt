@@ -88,7 +88,8 @@ class Database(private val logger: Logger) {
          * _level の列名は Upgrade.key から付ける。damage は、最後に修理してから車体が受けた衝突の回数。
          * colors と choices は車の見た目で、Appearance が変換した形で入れる。trunk はトランクの中身で、
          * サーバーがアイテムのリストをバイト列にまとめた形で入れる。何か入れるまでは null。
-         * distance は、これまでに走った距離（ブロック）。
+         * distance は、これまでに走った距離（ブロック）。out_on は車が出ているサーバーの ID で、出ていなければ null。
+         * out_until を過ぎたら、out_on が残っていても、出ていないものとして扱う。
          */
         const val CREATE_VEHICLE_TABLE = """
             CREATE TABLE IF NOT EXISTS vehicle (
@@ -108,6 +109,8 @@ class Database(private val logger: Logger) {
                 choices     VARCHAR(255) NOT NULL DEFAULT '',
                 trunk       MEDIUMBLOB  NULL,
                 distance    DOUBLE      NOT NULL DEFAULT 0,
+                out_on      CHAR(36)    NULL,
+                out_until   DATETIME    NULL,
                 registered_by CHAR(36)  NOT NULL,
                 registered_at DATETIME  NOT NULL,
                 UNIQUE KEY uq_registrant_number (registered_by, number)
