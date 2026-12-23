@@ -51,9 +51,12 @@ object Messages {
     fun price(cost: Component): Component = cost.color(NamedTextColor.YELLOW)
 
     /** 角かっこで囲んだ文字列。クリックすると [command] を実行し、ポインタを重ねると [hover] を表示する。 */
-    fun button(label: String, command: String, hover: String, color: NamedTextColor = NamedTextColor.AQUA): Component =
-        Component.text("[$label]", color, TextDecoration.BOLD)
-            .clickEvent(ClickEvent.runCommand(command))
+    fun button(label: String, command: String, hover: String): Component = button(label, hover, ClickEvent.runCommand(command))
+
+    /** 角かっこで囲んだ文字列。クリックすると [action] が起き、ポインタを重ねると [hover] を表示する。 */
+    fun button(label: String, hover: String, action: ClickEvent): Component =
+        Component.text("[$label]", NamedTextColor.AQUA, TextDecoration.BOLD)
+            .clickEvent(action)
             .hoverEvent(HoverEvent.showText(Component.text(hover, NamedTextColor.GRAY)))
 
     private fun line(text: String, color: NamedTextColor): Component =

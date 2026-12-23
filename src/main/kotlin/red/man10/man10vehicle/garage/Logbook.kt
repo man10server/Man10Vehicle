@@ -75,10 +75,11 @@ class Logbook(
         }
     }
 
-    private companion object {
+    companion object {
         // 走った分を保存する間隔（tick）。サーバーが落ちると、最後に保存してからの分は残らない。
-        const val SAVE_TICKS = 20L * 30
+        private const val SAVE_TICKS = 20L * 30
 
-        val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy/MM/dd")
+        /** 車歴に出てくる日付の書き方。 */
+        internal val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy/MM/dd")
     }
 }

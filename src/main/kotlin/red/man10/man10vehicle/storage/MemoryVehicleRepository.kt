@@ -76,11 +76,29 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     // メモリーの車はほかのサーバーから見えないので、二重に出ることがない。
-    override fun takeOut(id: UUID, server: UUID): VehicleRecord? = find(id)
+    override fun takeOut(id: UUID, server: UUID): VehicleRecord? = find(id)?.takeIf { it.parked == null }
 
     override fun renew(ids: Set<UUID>, server: UUID): Set<UUID> = ids
 
     override fun release(id: UUID, server: UUID) = Unit
+
+    @Synchronized
+    override fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkOutcome {
+        if (entries.values.count { it.record.parked?.parkedBy == spot.parkedBy } >= limit) return ParkOutcome.LIMIT
+        val entry = entries[id] ?: return ParkOutcome.NOT_OUT
+        entry.record = entry.record.with(parked = spot)
+        return ParkOutcome.PARKED
+    }
+
+    @Synchronized
+    override fun unpark(id: UUID): Boolean {
+        val entry = entries[id]?.takeIf { it.record.parked != null } ?: return false
+        entry.record = entry.record.with(parked = null)
+        return true
+    }
+
+    @Synchronized
+    override fun listParked(server: UUID): List<VehicleRecord> = entries.values.map { it.record }.filter { it.parked?.server == server }
 
     @Synchronized
     override fun trunk(id: UUID): ByteArray? = entries[id]?.trunk
@@ -96,5 +114,6 @@ class MemoryVehicleRepository : VehicleRepository {
         damage: Int = this.damage,
         appearance: Appearance = this.appearance,
         history: History = this.history,
-    ) = VehicleRecord(id, number, name, model, keyVersion, registeredBy, tuning, damage, appearance, history)
+        parked: ParkingSpot? = this.parked,
+    ) = VehicleRecord(id, number, name, model, keyVersion, registeredBy, tuning, damage, appearance, history, parked)
 }

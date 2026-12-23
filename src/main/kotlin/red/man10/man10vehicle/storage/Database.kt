@@ -30,7 +30,7 @@ class Database(private val logger: Logger) {
         try {
             opened.connection.use { connection ->
                 connection.createStatement().use { statement ->
-                    for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE)) statement.executeUpdate(table)
+                    for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKED_TABLE)) statement.executeUpdate(table)
                 }
             }
         } catch (e: SQLException) {
@@ -123,6 +123,26 @@ class Database(private val logger: Logger) {
                 vehicle_id CHAR(36) NOT NULL,
                 driver     CHAR(36) NOT NULL,
                 PRIMARY KEY (vehicle_id, driver)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """
+
+        /**
+         * 展示している車と、その場所。展示をやめると行を消す。vehicle_id が主キーなので、1 台を 2 か所には置けない。
+         * 車種や見た目は vehicle から引く。server は vehicle.out_on と同じ、サーバーの ID。
+         */
+        const val CREATE_PARKED_TABLE = """
+            CREATE TABLE IF NOT EXISTS parked_vehicle (
+                vehicle_id CHAR(36)     PRIMARY KEY,
+                server     CHAR(36)     NOT NULL,
+                world      VARCHAR(255) NOT NULL,
+                x          DOUBLE       NOT NULL,
+                y          DOUBLE       NOT NULL,
+                z          DOUBLE       NOT NULL,
+                yaw        FLOAT        NOT NULL,
+                parked_by  CHAR(36)     NOT NULL,
+                parked_at  DATETIME     NOT NULL,
+                KEY idx_server (server),
+                KEY idx_parked_by (parked_by)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """
     }

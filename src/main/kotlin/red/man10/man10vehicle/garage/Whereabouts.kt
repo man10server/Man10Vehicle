@@ -24,8 +24,8 @@ class Whereabouts(
     private val vehicles: VehicleManager,
     private val trunks: Trunks,
 ) {
-    // サーバーを見分ける ID。最初のワールドに固有の ID を借りるので、設定しなくてもサーバーごとに違い、再起動しても変わらない。
-    private val server: UUID = plugin.server.worlds.first().uid
+    /** このサーバーを見分ける ID。最初のワールドに固有の ID を借りるので、設定しなくてもサーバーごとに違い、再起動しても変わらない。 */
+    val server: UUID = plugin.server.worlds.first().uid
 
     // このサーバーに出ていると書き込んだ車。
     private val held = HashSet<UUID>()

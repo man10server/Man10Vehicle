@@ -16,6 +16,7 @@ import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
+import red.man10.man10vehicle.garage.Parking
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.Workshop
@@ -35,6 +36,7 @@ class VehicleCommand(
     private val lookup: VehicleLookup,
     private val workshop: Workshop,
     private val menus: TuningMenus,
+    private val parking: Parking,
     private val tickets: Tickets,
     private val vehicles: VehicleManager,
     private val store: SettingsStore,
@@ -51,6 +53,7 @@ class VehicleCommand(
             .then(buyCommand())
             .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
             .then(Commands.literal("status").executes(withKey { player, key -> workshop.status(player, key) }))
+            .then(Commands.literal("park").executes(withKey { player, key -> parking.park(player, key) }))
             .then(adminCommand())
             .build()
 

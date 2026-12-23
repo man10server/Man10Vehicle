@@ -29,6 +29,12 @@ data class MysqlSettings(
         get() = "jdbc:mysql://$host:$port/$database?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8"
 }
 
+/** 車の展示の設定。[worlds] は展示できるワールドの名前、[limit] は 1 人が同時に展示できる台数。 */
+data class ParkingSpec(val worlds: List<String>, val limit: Int) {
+    /** [world] に展示できるか。ワールド名の大文字と小文字は区別しない。 */
+    fun allows(world: World): Boolean = worlds.any { it.equals(world.name, ignoreCase = true) }
+}
+
 data class Settings(
     val mysql: MysqlSettings,
     /** だれも乗っていない車を出したままにしておく時間（秒）。 */
@@ -52,6 +58,7 @@ data class Settings(
     val paint: PaintSpec,
     /** 車を使えるワールドの名前（config.yml に書かれたとおり）。ほかのワールドでは車を出せない。 */
     val allowedWorlds: List<String>,
+    val parking: ParkingSpec,
 ) {
 
     /** [world] で車を使えるか。ワールド名の大文字と小文字は区別しない。 */
@@ -160,6 +167,8 @@ data class Settings(
             require(paintColors.size in 1..PaintSpec.MAX_COLORS) { "paint.colors の色は 1〜${PaintSpec.MAX_COLORS} 個にしてください（現在 ${paintColors.size} 個）" }
             val paint = PaintSpec(costAt(config, "paint.cost"), paintColors)
             val repairCost = costAt(config, "repair.cost")
+            val parking = ParkingSpec(config.getStringList("parking.worlds"), config.getInt("parking.limit"))
+            require(parking.limit >= 0) { "parking.limit は 0 以上にしてください（現在の値: ${parking.limit}）" }
             return Settings(
                 mysql,
                 idleSeconds,
@@ -175,6 +184,7 @@ data class Settings(
                 ticket,
                 paint,
                 config.getStringList("allowed_worlds"),
+                parking,
             )
         }
 

@@ -322,6 +322,9 @@ internal class VehicleEntities private constructor(
         private const val HEAD_TRAIL = 8.0
         private const val BRAKE_TRAIL = 6.0
 
+        // 四隅を地面からわずかに持ち上げる高さ（ブロック）。ちょうどブロックの境目だと、下のブロックに入ることがある。
+        private const val CORNER_LIFT = 0.01
+
         // モデルの前（北向きに作ってある）を車の向きに合わせるために、モデルを回す角度。
         private const val MODEL_YAW = 0f
 
@@ -336,24 +339,11 @@ internal class VehicleEntities private constructor(
             }
             val world = base.world
             val stanceTicks = if (model.wheels == null) HEADING_TICKS else wheelTicks
-            val body = world.spawn(base, ItemDisplay::class.java) { body ->
-                // 出した直後は、ランプは点いていない。伝えるのは、タイヤを別表示にしているかどうかだけ。
-                body.setItemStack(flagged(look.body, listOf(false, false, model.wheels != null)))
-                body.transformation = bodyTransformation(model, heading)
-                body.interpolationDuration = stanceTicks
-                body.teleportDuration = GLIDE_TICKS
-                // 描画範囲を指定しないと、クライアントは表示エンティティを、視界の外にあっても描画する。
-                body.displayWidth = (hypot(model.width, model.length) + CULLING_MARGIN * 2).toFloat()
-                body.displayHeight = (model.height + CULLING_MARGIN).toFloat()
-                body.isPersistent = false
-            }
-            // 当たり判定は車と一緒に回転できないので、幅を車の長さに合わせる。
-            val hitbox = world.spawn(base, Interaction::class.java) { hitbox ->
-                hitbox.interactionWidth = max(model.width, model.length).toFloat()
-                hitbox.interactionHeight = model.height.toFloat()
-                hitbox.isPersistent = false
-            }
-            body.addPassenger(hitbox)
+            // 出した直後は、ランプは点いていない。伝えるのは、タイヤを別表示にしているかどうかだけ。
+            val body = spawnBody(model, flagged(look.body, listOf(false, false, model.wheels != null)), base, heading)
+            body.interpolationDuration = stanceTicks
+            body.teleportDuration = GLIDE_TICKS
+            val hitbox = spawnHitbox(model, body)
             val seats = model.seats.map { seat ->
                 val carrier = world.spawn(seatLocation(base, seat, heading), BlockDisplay::class.java) { carrier ->
                     carrier.teleportDuration = GLIDE_TICKS
@@ -378,6 +368,36 @@ internal class VehicleEntities private constructor(
             }
             return VehicleEntities(model, body, hitbox, seats, wheels, stanceTicks, look.body, heading)
         }
+
+        /** [model] の車体を、アイテム [item] で [ground] に出す。前は [heading] を向く。 */
+        fun spawnBody(model: VehicleModel, item: ItemStack, ground: Location, heading: Float): ItemDisplay {
+            val base = Location(ground.world, ground.x, ground.y, ground.z)
+            return base.world.spawn(base, ItemDisplay::class.java) { body ->
+                body.setItemStack(item)
+                body.transformation = bodyTransformation(model, heading)
+                // 描画範囲を指定しないと、クライアントは表示エンティティを、視界の外にあっても描画する。
+                body.displayWidth = (hypot(model.width, model.length) + CULLING_MARGIN * 2).toFloat()
+                body.displayHeight = (model.height + CULLING_MARGIN).toFloat()
+                body.isPersistent = false
+            }
+        }
+
+        /** [model] の車の当たり判定を出して、車体 [body] に乗せる。車と一緒に回転できないので、幅を車の長さに合わせる。 */
+        fun spawnHitbox(model: VehicleModel, body: ItemDisplay): Interaction {
+            val hitbox = body.world.spawn(body.location, Interaction::class.java) { hitbox ->
+                hitbox.interactionWidth = max(model.width, model.length).toFloat()
+                hitbox.interactionHeight = model.height.toFloat()
+                hitbox.isPersistent = false
+            }
+            body.addPassenger(hitbox)
+            return hitbox
+        }
+
+        /** 底面の中心が [ground]、前が [heading] を向いている [model] の車の、四隅の位置。地面のすぐ上の高さで返す。 */
+        fun corners(model: VehicleModel, ground: Location, heading: Float): List<Location> =
+            listOf(-1, 1).flatMap { side ->
+                listOf(-1, 1).map { end -> place(ground, side * model.width / 2, CORNER_LIFT, end * model.length / 2, heading) }
+            }
 
         /**
          * 車体のアイテム [look] に、[flags] を付けたものを返す。

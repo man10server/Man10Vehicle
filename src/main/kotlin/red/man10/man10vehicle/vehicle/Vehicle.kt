@@ -41,7 +41,8 @@ class Vehicle private constructor(
     private var x = entities.location.x
     private var y = entities.location.y
     private var z = entities.location.z
-    private var heading = heading
+    var heading = heading
+        private set
 
     private var speed = 0.0
     private var fallSpeed = 0.0
@@ -79,6 +80,9 @@ class Vehicle private constructor(
 
     /** 底面の中心の位置。車が乗っている地面の高さにある。 */
     val location: Location get() = entities.location
+
+    /** 地面の上で止まっているかどうか。 */
+    val isResting: Boolean get() = speed == 0.0 && fallSpeed == 0.0
 
     val hasRiders: Boolean get() = entities.hasRiders
 

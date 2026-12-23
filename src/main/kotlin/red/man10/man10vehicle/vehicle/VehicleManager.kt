@@ -102,6 +102,9 @@ class VehicleManager(
     /** 車 [id] を出すのに使われた鍵。その車が出ていなければ null。 */
     fun keyOf(id: UUID): KeyData? = byId[id]?.key
 
+    /** 出ている車 [id]。その車が出ていなければ null。 */
+    fun vehicleOf(id: UUID): Vehicle? = byId[id]?.vehicle
+
     /** [entity] が当たり判定か座席になっている車。どの車のものでもなければ null。 */
     internal fun activeOf(entity: Entity): ActiveVehicle? = byEntity[entity.uniqueId]
 
