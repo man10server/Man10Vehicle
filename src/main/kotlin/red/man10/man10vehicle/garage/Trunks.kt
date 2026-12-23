@@ -43,7 +43,7 @@ class Trunks(
         var saving = 0
 
         // 保存がすべて済んだら、最後の保存ができたかどうかを伝える先。
-        var settled: ((Boolean) -> Unit)? = null
+        var onSaved: ((Boolean) -> Unit)? = null
 
         init {
             stored.take(size).forEachIndexed { slot, item -> chest.setItem(slot, item) }
@@ -129,9 +129,9 @@ class Trunks(
      * しまわれた車 [id] のトランクを閉じ、中身を保存し終えたら [then] を呼ぶ。保存できなかったときは false を渡す。
      * 保存できなかった中身はここに残り、このサーバーで次に開いたときに出てくる。
      */
-    fun settle(id: UUID, then: (Boolean) -> Unit) {
+    fun closeAndSave(id: UUID, then: (Boolean) -> Unit) {
         val trunk = trunks[id] ?: return then(true)
-        trunk.settled = then
+        trunk.onSaved = then
         // 閉じると onClose が保存を始める。
         trunk.inventory.viewers.toList().forEach { it.closeInventory() }
         // 見ている人がいなかったのに残っているのは、前に保存できなかった中身。
@@ -175,9 +175,9 @@ class Trunks(
                 trunks.remove(trunk.vehicle, trunk)
             }
             if (trunk.saving == 0) {
-                val settled = trunk.settled
-                trunk.settled = null
-                settled?.invoke(failure == null)
+                val onSaved = trunk.onSaved
+                trunk.onSaved = null
+                onSaved?.invoke(failure == null)
             }
         }
     }

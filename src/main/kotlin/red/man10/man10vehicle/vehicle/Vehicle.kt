@@ -53,7 +53,7 @@ class Vehicle private constructor(
     private var braking = false
 
     /** 出してから走った水平方向の距離（ブロック）。後退も数える。 */
-    var travelled = 0.0
+    var drivenDistance = 0.0
         private set
 
     /** 動けない車は、アクセルに反応しない。ハンドルとブレーキは効き、惰性で止まるまでは進む。 */
@@ -82,7 +82,7 @@ class Vehicle private constructor(
     val location: Location get() = entities.location
 
     /** 地面の上で止まっているかどうか。 */
-    val isResting: Boolean get() = speed == 0.0 && fallSpeed == 0.0
+    val isStopped: Boolean get() = speed == 0.0 && fallSpeed == 0.0
 
     val hasRiders: Boolean get() = entities.hasRiders
 
@@ -143,7 +143,7 @@ class Vehicle private constructor(
         val fromX = x
         val fromZ = z
         val hit = advance(world, carried, previousHeading)
-        travelled += hypot(x - fromX, z - fromZ)
+        drivenDistance += hypot(x - fromX, z - fromZ)
         val fall = settle(world)
 
         entities.moveTo(x, y, z, heading)

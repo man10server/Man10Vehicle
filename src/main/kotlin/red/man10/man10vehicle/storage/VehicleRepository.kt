@@ -24,7 +24,7 @@ class VehicleRecord(
     val appearance: Appearance,
     val history: History,
     /** 展示している場所。展示していなければ null。 */
-    val parked: ParkingSpot? = null,
+    val parkingSpot: ParkingSpot? = null,
 ) {
     /** プレイヤーに見せる形の [number]。常に 4 桁。 */
     val plate: String get() = formatPlate(number)
@@ -34,11 +34,11 @@ class VehicleRecord(
 class History(val registeredAt: LocalDateTime, val distance: Double, val drivers: Int)
 
 /**
- * 車を展示している場所。[server] はそのサーバーの ID、[x]・[y]・[z] は車の底面の中心、[yaw] は車の前が向いている方角。
+ * 車を展示している場所。[serverId] はそのサーバーの ID、[x]・[y]・[z] は車の底面の中心、[yaw] は車の前が向いている方角。
  * [parkedBy] は展示した人で、1 人が展示できる台数はこの人で数える。
  */
 data class ParkingSpot(
-    val server: UUID,
+    val serverId: UUID,
     val world: String,
     val x: Double,
     val y: Double,
@@ -49,14 +49,14 @@ data class ParkingSpot(
 )
 
 /** 車を展示しようとした結果。 */
-enum class ParkOutcome {
+enum class ParkResult {
     PARKED,
 
     /** 展示しようとした人が、もう上限まで展示している。 */
     LIMIT,
 
     /** 車が、展示しようとしたサーバーに出ていない。 */
-    NOT_OUT,
+    NOT_ACTIVE,
 }
 
 /** 登録された車の一覧で、1 台ごとに表示する内容。 */
@@ -103,20 +103,19 @@ interface VehicleRepository {
     fun logDrive(id: UUID, distance: Double, drivers: Set<UUID>)
 
     /**
-     * 車 [id] が [server] に出ていると書き込み、その時点の車を返す。ほかのサーバーに出ているか、
-     * 展示中なら、何もせずに null を返す。
-     * 書き込みは [OUT_MINUTES] 分で期限が切れる。
+     * 車 [id] を [server] でロックし、その時点の車を返す。ほかのサーバーがロックしているか、展示中なら、
+     * 何もせずに null を返す。ロックは [LOCK_MINUTES] 分で期限が切れる。
      */
-    fun takeOut(id: UUID, server: UUID): VehicleRecord?
+    fun lock(id: UUID, server: UUID): VehicleRecord?
 
-    /** [server] に出ている車 [ids] の期限を延ばし、いまも [server] に出ているものを返す。 */
-    fun renew(ids: Set<UUID>, server: UUID): Set<UUID>
+    /** [server] がロックしている車 [ids] の期限を延ばし、いまも [server] がロックしているものを返す。 */
+    fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID>
 
-    /** 車 [id] が [server] から出なくなったと書き込む。ほかのサーバーに出ていれば何もしない。 */
-    fun release(id: UUID, server: UUID)
+    /** [server] による車 [id] のロックを外す。ほかのサーバーがロックしていれば何もしない。 */
+    fun unlock(id: UUID, server: UUID)
 
     /** 車 [id] を [spot] に展示する。[spot] のサーバーに出ている車だけを展示でき、1 人が展示できるのは [limit] 台まで。 */
-    fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkOutcome
+    fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkResult
 
     /** 車 [id] の展示をやめる。展示していなければ false を返す。 */
     fun unpark(id: UUID): Boolean
@@ -136,7 +135,7 @@ interface VehicleRepository {
         /** 登録したばかりの車の、鍵のバージョン。 */
         const val FIRST_KEY_VERSION = 1
 
-        /** 車が出ているという書き込みの期限（分）。サーバーが落ちたとき、ほかのサーバーで出せるようになるまでの時間になる。 */
-        const val OUT_MINUTES = 5
+        /** 車のロックの期限（分）。サーバーが落ちたとき、ほかのサーバーで出せるようになるまでの時間になる。 */
+        const val LOCK_MINUTES = 5
     }
 }

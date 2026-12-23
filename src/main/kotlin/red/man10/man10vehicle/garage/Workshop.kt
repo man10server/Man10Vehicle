@@ -27,7 +27,7 @@ class Workshop(
     private val keys: VehicleKeys,
     private val vehicles: VehicleManager,
     private val payments: Payments,
-    private val logbook: Logbook,
+    private val history: HistoryRecorder,
     private val parking: Parking,
     private val store: SettingsStore,
 ) {
@@ -44,7 +44,7 @@ class Workshop(
             player.sendMessage(
                 Messages.header("「${record.name}」").append(Messages.note(" (${model.displayName} / ${record.plate})")),
             )
-            for ((label, value) in logbook.describe(record)) {
+            for ((label, value) in history.describe(record)) {
                 player.sendMessage(Messages.info(label).append(Messages.note("  $value")))
             }
             val durability = model.durability
