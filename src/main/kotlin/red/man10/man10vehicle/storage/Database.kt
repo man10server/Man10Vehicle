@@ -30,7 +30,7 @@ class Database(private val logger: Logger) {
         try {
             opened.connection.use { connection ->
                 connection.createStatement().use { statement ->
-                    for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKED_TABLE)) statement.executeUpdate(table)
+                    for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKING_TABLE)) statement.executeUpdate(table)
                 }
             }
         } catch (e: SQLException) {
@@ -82,68 +82,68 @@ class Database(private val logger: Logger) {
         const val POOL_SIZE = 4
         const val CONNECTION_TIMEOUT_MILLIS = 5_000L
 
-        /**
-         * number は 0〜9999 のナンバーで、1 人のプレイヤーが登録した車どうしを、プレイヤーが見分けるのに使う。
-         * model は車の車種で、config.yml での名前。鍵が使えるのは、鍵のバージョンが key_version と一致する間だけ。
-         * _level の列名は Upgrade.key から付ける。damage は、最後に修理してから車体が受けた衝突の回数。
-         * colors と choices は車の見た目で、Appearance が変換した形で入れる。trunk はトランクの中身で、
-         * サーバーがアイテムのリストをバイト列にまとめた形で入れる。何か入れるまでは null。
-         * distance は、これまでに走った距離（ブロック）。out_on は車が出ているサーバーの ID で、出ていなければ null。
-         * out_until を過ぎたら、out_on が残っていても、出ていないものとして扱う。
-         */
+        // 列の説明は COMMENT に書く。データベースを直接見る人も、SHOW FULL COLUMNS FROM vehicle; で読める。
+        // 「_by」で終わる列と driver_id はプレイヤーの UUID、server_id で終わる列はサーバーの ID（VehicleLocks.serverId）。
+
+        /** 登録された車。1 行が 1 台。_level の列名は Upgrade.key から付ける。 */
         const val CREATE_VEHICLE_TABLE = """
             CREATE TABLE IF NOT EXISTS vehicle (
-                id          CHAR(36)    PRIMARY KEY,
-                number      SMALLINT    NOT NULL,
-                name        VARCHAR(64) NOT NULL,
-                model       VARCHAR(32) NOT NULL,
-                key_version INT         NOT NULL DEFAULT 1,
-                speed_level        TINYINT NOT NULL DEFAULT 0,
-                acceleration_level TINYINT NOT NULL DEFAULT 0,
-                handling_level     TINYINT NOT NULL DEFAULT 0,
-                braking_level      TINYINT NOT NULL DEFAULT 0,
-                toughness_level    TINYINT NOT NULL DEFAULT 0,
-                key_glint_level    TINYINT NOT NULL DEFAULT 0,
-                damage      INT         NOT NULL DEFAULT 0,
-                colors      VARCHAR(255) NOT NULL DEFAULT '',
-                choices     VARCHAR(255) NOT NULL DEFAULT '',
-                trunk       MEDIUMBLOB  NULL,
-                distance    DOUBLE      NOT NULL DEFAULT 0,
-                out_on      CHAR(36)    NULL,
-                out_until   DATETIME    NULL,
-                registered_by CHAR(36)  NOT NULL,
-                registered_at DATETIME  NOT NULL,
+                id                 CHAR(36)     NOT NULL COMMENT '車の ID（UUID）。鍵のアイテムにも書かれている',
+                number             SMALLINT     NOT NULL COMMENT 'ナンバー（0〜9999）。同じ登録者の車どうしでは重ならない',
+                name               VARCHAR(64)  NOT NULL COMMENT '車の名前',
+                model              VARCHAR(32)  NOT NULL COMMENT '車種。config.yml の models に書いた名前',
+                registered_by      CHAR(36)     NOT NULL COMMENT '登録者。買った人か、管理者から渡された人',
+                registered_at      DATETIME     NOT NULL COMMENT '登録日時',
+                key_version        INT          NOT NULL DEFAULT 1 COMMENT '有効な鍵の番号。鍵を再発行すると 1 増え、前の鍵は使えなくなる',
+
+                speed_level        TINYINT      NOT NULL DEFAULT 0 COMMENT '強化レベル: 最高速度',
+                acceleration_level TINYINT      NOT NULL DEFAULT 0 COMMENT '強化レベル: 加速性能',
+                handling_level     TINYINT      NOT NULL DEFAULT 0 COMMENT '強化レベル: まがりやすさ',
+                braking_level      TINYINT      NOT NULL DEFAULT 0 COMMENT '強化レベル: 止まりやすさ',
+                toughness_level    TINYINT      NOT NULL DEFAULT 0 COMMENT '強化レベル: 壊れにくさ',
+                key_glint_level    TINYINT      NOT NULL DEFAULT 0 COMMENT '強化レベル: 鍵のエフェクト',
+
+                colors             VARCHAR(255) NOT NULL DEFAULT '' COMMENT '塗装。RGB の 16 進数を、車種の colors の順にカンマで区切る。空は初期の色',
+                choices            VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'パーツ。選んだ選択肢の id を、車種の options の順にカンマで区切る。空は初期のパーツ',
+                damage             INT          NOT NULL DEFAULT 0 COMMENT '最後に修理してから受けたダメージの回数。車種の durability に達すると走れない',
+                distance           DOUBLE       NOT NULL DEFAULT 0 COMMENT '走行距離（ブロック = m）',
+                trunk              MEDIUMBLOB   NULL COMMENT 'トランクの中身。Bukkit の形式でまとめたアイテムの一覧。一度も使っていなければ NULL',
+
+                lock_server_id     CHAR(36)     NULL COMMENT '車をいま出しているサーバーの ID。出ていなければ NULL',
+                lock_expires_at    DATETIME     NULL COMMENT 'ロックの期限。過ぎていれば、lock_server_id が残っていても出ていないものとして扱う',
+
+                PRIMARY KEY (id),
                 UNIQUE KEY uq_registrant_number (registered_by, number)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='登録された車'
         """
 
-        /** 車ごとの、運転したことのある人。同じ人は何度運転しても 1 行。 */
+        /** 車を運転したことのある人。同じ人は何度運転しても 1 行なので、行数が「運転した人数」になる。 */
         const val CREATE_DRIVER_TABLE = """
             CREATE TABLE IF NOT EXISTS vehicle_driver (
-                vehicle_id CHAR(36) NOT NULL,
-                driver     CHAR(36) NOT NULL,
-                PRIMARY KEY (vehicle_id, driver)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                vehicle_id CHAR(36) NOT NULL COMMENT '車の ID',
+                driver_id  CHAR(36) NOT NULL COMMENT '運転した人',
+                PRIMARY KEY (vehicle_id, driver_id),
+                CONSTRAINT fk_driver_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle (id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='車を運転したことのある人'
         """
 
-        /**
-         * 展示している車と、その場所。展示をやめると行を消す。vehicle_id が主キーなので、1 台を 2 か所には置けない。
-         * 車種や見た目は vehicle から引く。server は vehicle.out_on と同じ、サーバーの ID。
-         */
-        const val CREATE_PARKED_TABLE = """
-            CREATE TABLE IF NOT EXISTS parked_vehicle (
-                vehicle_id CHAR(36)     PRIMARY KEY,
-                server     CHAR(36)     NOT NULL,
-                world      VARCHAR(255) NOT NULL,
-                x          DOUBLE       NOT NULL,
-                y          DOUBLE       NOT NULL,
-                z          DOUBLE       NOT NULL,
-                yaw        FLOAT        NOT NULL,
-                parked_by  CHAR(36)     NOT NULL,
-                parked_at  DATETIME     NOT NULL,
-                KEY idx_server (server),
-                KEY idx_parked_by (parked_by)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        /** 展示中の車と、その場所。展示をやめると行を消す。vehicle_id が主キーなので、1 台を 2 か所には展示できない。 */
+        const val CREATE_PARKING_TABLE = """
+            CREATE TABLE IF NOT EXISTS vehicle_parking (
+                vehicle_id CHAR(36)     NOT NULL COMMENT '車の ID',
+                server_id  CHAR(36)     NOT NULL COMMENT '展示しているサーバーの ID',
+                world      VARCHAR(255) NOT NULL COMMENT 'ワールドの名前',
+                x          DOUBLE       NOT NULL COMMENT '車の底面の中心の X 座標',
+                y          DOUBLE       NOT NULL COMMENT '車の底面の中心の Y 座標',
+                z          DOUBLE       NOT NULL COMMENT '車の底面の中心の Z 座標',
+                yaw        FLOAT        NOT NULL COMMENT '車の前が向いている方角',
+                parked_by  CHAR(36)     NOT NULL COMMENT '展示した人。1 人が展示できる台数は、この列で数える',
+                parked_at  DATETIME     NOT NULL COMMENT '展示した日時',
+                PRIMARY KEY (vehicle_id),
+                KEY idx_server_id (server_id),
+                KEY idx_parked_by (parked_by),
+                CONSTRAINT fk_parking_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle (id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='展示中の車'
         """
     }
 }

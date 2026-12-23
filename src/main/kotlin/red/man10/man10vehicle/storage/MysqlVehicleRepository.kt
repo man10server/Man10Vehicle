@@ -118,7 +118,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
             statement.setString(2, id.toString())
             statement.executeUpdate()
         }
-        connection.prepareStatement("INSERT IGNORE INTO vehicle_driver (vehicle_id, driver) VALUES (?, ?)").use { statement ->
+        connection.prepareStatement("INSERT IGNORE INTO vehicle_driver (vehicle_id, driver_id) VALUES (?, ?)").use { statement ->
             for (driver in drivers) {
                 statement.setString(1, id.toString())
                 statement.setString(2, driver.toString())
@@ -138,7 +138,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
     }
 
     override fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID> = db.withConnection { connection ->
-        connection.prepareStatement("UPDATE vehicle SET out_until = $LOCK_EXPIRES_AT WHERE id = ? AND out_on = ?").use { statement ->
+        connection.prepareStatement("UPDATE vehicle SET lock_expires_at = $LOCK_EXPIRES_AT WHERE id = ? AND lock_server_id = ?").use { statement ->
             ids.filterTo(HashSet()) { id ->
                 statement.setString(1, id.toString())
                 statement.setString(2, server.toString())
@@ -148,7 +148,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
     }
 
     override fun unlock(id: UUID, server: UUID): Unit = db.withConnection { connection ->
-        connection.prepareStatement("UPDATE vehicle SET out_on = NULL, out_until = NULL WHERE id = ? AND out_on = ?").use { statement ->
+        connection.prepareStatement("UPDATE vehicle SET lock_server_id = NULL, lock_expires_at = NULL WHERE id = ? AND lock_server_id = ?").use { statement ->
             statement.setString(1, id.toString())
             statement.setString(2, server.toString())
             statement.executeUpdate()
@@ -156,7 +156,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
     }
 
     override fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkResult = db.inTransaction { connection ->
-        val count = connection.prepareStatement("SELECT COUNT(*) FROM parked_vehicle WHERE parked_by = ?").use { statement ->
+        val count = connection.prepareStatement("SELECT COUNT(*) FROM vehicle_parking WHERE parked_by = ?").use { statement ->
             statement.setString(1, spot.parkedBy.toString())
             statement.executeQuery().use { rows ->
                 rows.next()
@@ -181,14 +181,14 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
     }
 
     override fun unpark(id: UUID): Boolean = db.withConnection { connection ->
-        connection.prepareStatement("DELETE FROM parked_vehicle WHERE vehicle_id = ?").use { statement ->
+        connection.prepareStatement("DELETE FROM vehicle_parking WHERE vehicle_id = ?").use { statement ->
             statement.setString(1, id.toString())
             statement.executeUpdate() == 1
         }
     }
 
     override fun listParked(server: UUID): List<VehicleRecord> = db.withConnection { connection ->
-        connection.prepareStatement("$SELECT_RECORD WHERE server = ?").use { statement ->
+        connection.prepareStatement("$SELECT_RECORD WHERE server_id = ?").use { statement ->
             statement.setString(1, server.toString())
             statement.executeQuery().use { rows ->
                 buildList {
@@ -234,9 +234,9 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         damage = getInt("damage"),
         appearance = Appearance.decode(getString("colors"), getString("choices")),
         history = History(getObject("registered_at", LocalDateTime::class.java), getDouble("distance"), getInt("drivers")),
-        parkingSpot = getString("server")?.let { server ->
+        parkingSpot = getString("server_id")?.let { serverId ->
             ParkingSpot(
-                UUID.fromString(server),
+                UUID.fromString(serverId),
                 getString("world"),
                 getDouble("x"),
                 getDouble("y"),
@@ -262,21 +262,21 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         val SELECT_RECORD =
             "SELECT id, number, name, model, key_version, registered_by, registered_at, damage, colors, choices, distance, " +
                 "(SELECT COUNT(*) FROM vehicle_driver WHERE vehicle_id = vehicle.id) AS drivers, " +
-                "server, world, x, y, z, yaw, parked_by, parked_at, " +
+                "server_id, world, x, y, z, yaw, parked_by, parked_at, " +
                 Upgrade.entries.joinToString { "${it.key}_level" } +
-                " FROM vehicle LEFT JOIN parked_vehicle ON parked_vehicle.vehicle_id = vehicle.id"
+                " FROM vehicle LEFT JOIN vehicle_parking ON vehicle_parking.vehicle_id = vehicle.id"
 
         // 期限はデータベースの時計で決める。サーバーどうしの時計がずれていても影響しない。
         const val LOCK_EXPIRES_AT = "NOW() + INTERVAL ${VehicleRepository.LOCK_MINUTES} MINUTE"
         const val LOCK =
-            "UPDATE vehicle SET out_on = ?, out_until = $LOCK_EXPIRES_AT " +
-                "WHERE id = ? AND (out_on IS NULL OR out_on = ? OR out_until < NOW()) " +
-                "AND NOT EXISTS (SELECT 1 FROM parked_vehicle WHERE vehicle_id = vehicle.id)"
+            "UPDATE vehicle SET lock_server_id = ?, lock_expires_at = $LOCK_EXPIRES_AT " +
+                "WHERE id = ? AND (lock_server_id IS NULL OR lock_server_id = ? OR lock_expires_at < NOW()) " +
+                "AND NOT EXISTS (SELECT 1 FROM vehicle_parking WHERE vehicle_id = vehicle.id)"
 
         // vehicle の行を読みながら入れるので、同じ車をロックする処理（LOCK）とは、どちらかが終わるまで重ならない。
         const val PARK = """
-            INSERT INTO parked_vehicle (vehicle_id, server, world, x, y, z, yaw, parked_by, parked_at)
-            SELECT id, ?, ?, ?, ?, ?, ?, ?, ? FROM vehicle WHERE id = ? AND out_on = ?
+            INSERT INTO vehicle_parking (vehicle_id, server_id, world, x, y, z, yaw, parked_by, parked_at)
+            SELECT id, ?, ?, ?, ?, ?, ?, ?, ? FROM vehicle WHERE id = ? AND lock_server_id = ?
         """
 
         const val BUMP_KEY_VERSION = "UPDATE vehicle SET key_version = key_version + 1 WHERE registered_by = ? AND number = ?"
