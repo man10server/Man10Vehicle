@@ -4,7 +4,7 @@
  * テンプレート（chassis_template.bbmodel と car_template.bbmodel）から作った車を、次のように助ける。
  *
  *   - 画面に、1 ブロックごとの方眼、等身大のプレイヤー、自動で作られる左側を表示する。
- *   - 土台のホイールベースや車幅を、画面で見ながら調整する。
+ *   - 土台のホイールベースや全幅を、画面で見ながら調整する。
  *   - パネルに、車の大きさ（ブロック）、タイヤの接地、面の数を表示する。素材のボタンで、選んだ箱の素材を変える。
  *   - 車 1 台分のファイルを、リソースパックへ書き出す。config.yml の設定も作る。
  *
@@ -30,7 +30,7 @@
 	// 土台の床のグループと、前から順に並ぶ箱。タイヤの間の 2 つは、タイヤをよけて細くする。
 	const CHASSIS = 'シャーシ';
 	const FLOORS = ['床 前端', '床 前輪の間', '床 中央', '床 後輪の間', '床 後端'];
-	// 床の厚み、タイヤのまわりの空き、車幅の端からタイヤまでの距離（モデルの単位）。
+	// 床の厚み、タイヤのまわりの空き、全幅の端からタイヤまでの距離（モデルの単位）。
 	const FLOOR_THICKNESS = 0.6, WHEEL_GAP = 0.4, WHEEL_INSET = 0.2;
 	// 土台の寸法の例（ブロック）。
 	const BASES = {
@@ -842,10 +842,10 @@
 	function badBase(base) {
 		const unit = unitOf(settingsOf(Project)), arch = base.diameter / 2 + WHEEL_GAP * unit;
 		const length = base.front + base.wheelbase + base.rear;
-		if (length > 48 * unit + 1e-6) return `長さが ${round(length, 2)} ブロックになります。${round(48 * unit, 2)} ブロックより長い車は、先に「車の設定」の「大きさの倍率」を ${Math.ceil(length / 48 * 160) / 10} 以上にしてください`;
+		if (length > 48 * unit + 1e-6) return `全長が ${round(length, 2)} ブロックになります。${round(48 * unit, 2)} ブロックより長い車は、先に「車の設定」の「大きさの倍率」を ${Math.ceil(length / 48 * 160) / 10} 以上にしてください`;
 		if (base.wheelbase < arch * 2 + 0.1) return 'ホイールベースが短すぎて、前後のタイヤが重なります';
-		if (Math.min(base.front, base.rear) < arch) return `前後のはみ出しは、タイヤが収まる ${Math.ceil(arch * 100) / 100} ブロック以上にしてください`;
-		if (base.width < (base.tyre + (WHEEL_INSET + WHEEL_GAP) * unit) * 2 + 0.1) return '車幅が狭すぎて、左右のタイヤが重なります';
+		if (Math.min(base.front, base.rear) < arch) return `フロントとリアのオーバーハングは、タイヤが収まる ${Math.ceil(arch * 100) / 100} ブロック以上にしてください`;
+		if (base.width < (base.tyre + (WHEEL_INSET + WHEEL_GAP) * unit) * 2 + 0.1) return '全幅が狭すぎて、左右のタイヤが重なります';
 		return null;
 	}
 
@@ -914,17 +914,19 @@
 			form: {
 				kind: { type: 'select', label: '車の種類', value: 'none', options: { none: '選ぶと、目安の寸法が入ります', ...Object.fromEntries(Object.entries(BASES).map(([key, { name }]) => [key, name])) } },
 				...slider('wheelbase', 'ホイールベース', 0.8, 8, 0.05, '前輪の中心から、後輪の中心まで'),
-				...slider('width', '車幅', 0.8, 4, 0.05),
-				...slider('front', '前のはみ出し', 0.2, 3, 0.05, '前輪の中心から、車の前の端まで'),
-				...slider('rear', '後ろのはみ出し', 0.2, 4, 0.05, '後輪の中心から、車の後ろの端まで'),
-				...slider('floor', '床の高さ', 0.05, 1.5, 0.01, '地面から床の下まで。トラックは高く、スポーツカーは低くします'),
-				...slider('diameter', 'タイヤの直径', 0.2, 2, 0.02),
-				...slider('tyre', 'タイヤの幅', 0.06, 1, 0.02),
-				note: { type: 'info', text: '単位はブロックです。作り終えたボディと内装は動かないので、先に土台を決めるのがおすすめです。' },
+				...slider('width', '全幅', 0.8, 4, 0.05, 'ドアミラーは含みません'),
+				...slider('front', 'フロントオーバーハング', 0.2, 3, 0.05, '前輪の中心から、車の前の端まで'),
+				...slider('rear', 'リアオーバーハング', 0.2, 4, 0.05, '後輪の中心から、車の後ろの端まで'),
+				...slider('floor', '最低地上高', 0.05, 1.5, 0.01, '地面から床の下まで。トラックは高く、スポーツカーは低くします'),
+				...slider('diameter', 'タイヤ外径', 0.2, 2, 0.02, 'ホイールではなく、タイヤの外側の直径'),
+				...slider('tyre', 'タイヤ幅', 0.06, 1, 0.02),
+				note: { type: 'info', text: '単位はブロックで、1 ブロック = 1 m です。作り終えたボディと内装は動かないので、先に土台を決めるのがおすすめです。' },
 			},
 			onOpen() {
 				// 車が見えるよう、左に寄せる。
 				this.object.style.left = '12px';
+				// 項目名が途中で折り返さないよう、名前の欄を広げる。
+				for (const node of [this.object, ...this.object.querySelectorAll('.form')]) node.style.setProperty('--max_label_width', '190px');
 			},
 			onFormChange(form) {
 				let base = pick(form);
@@ -983,8 +985,8 @@
 				_size: '_',
 				scale: { type: 'number', label: '大きさの倍率', value: before.scale, min: 0.1, max: 10, step: 0.1, description: '車全体の大きさ。1.6 なら、Blockbench の 10 が 1 ブロックになります' },
 				...(ownTyre ? {
-					diameter: { type: 'number', label: 'タイヤの直径（ブロック）', value: diameter, min: 0.1, max: 4, step: 0.05 },
-					width: { type: 'number', label: 'タイヤの幅（ブロック）', value: width, min: 0.02, max: 2, step: 0.02 },
+					diameter: { type: 'number', label: 'タイヤ外径（ブロック）', value: diameter, min: 0.1, max: 4, step: 0.05 },
+					width: { type: 'number', label: 'タイヤ幅（ブロック）', value: width, min: 0.02, max: 2, step: 0.02 },
 				} : {}),
 				rider_scale: { type: 'number', label: '乗る人の大きさ', value: before.rider_scale, min: 0.1, max: 2, step: 0.05, description: '1 で元の大きさ。車高の低い車では小さくします' },
 				_performance: '_',
@@ -1192,7 +1194,7 @@
 			name: settings.name || '（名前がまだありません）',
 			size: size && { width: length(size.width), length: length(size.length), height: length(size.height) },
 			grounded: off === undefined,
-			wheel: !wheels.length ? 'タイヤがありません' : off === undefined ? `直径 ${length(wheels[0].radius * 2)} ブロック・地面に付いています`
+			wheel: !wheels.length ? 'タイヤがありません' : off === undefined ? `外径 ${length(wheels[0].radius * 2)} ブロック・地面に付いています`
 				: `地面${off > 0 ? 'から' : 'に'} ${Math.abs(Math.round(off * 100))} cm ${off > 0 ? '浮いています' : '埋まっています'}`,
 			faces: body.reduce((sum, box) => sum + Object.keys(box.faces).length, 0),
 			materials: Texture.all.map(texture => ({ uuid: texture.uuid, name: texture.name.replace(/\.png$/i, '').replace(/^リム\s+[a-z0-9_]+\s+/, 'リム '), source: texture.source })).filter(material => material.name !== '人形'),
@@ -1239,9 +1241,9 @@
 			<div class="m10v">
 				<h3>{{ car.name }}</h3>
 				<table v-if="car.size">
-					<tr><td>長さ</td><td>{{ car.size.length }} ブロック</td></tr>
-					<tr><td>幅</td><td>{{ car.size.width }} ブロック</td></tr>
-					<tr><td>高さ</td><td>{{ car.size.height }} ブロック</td></tr>
+					<tr><td>全長</td><td>{{ car.size.length }} ブロック</td></tr>
+					<tr><td>全幅</td><td>{{ car.size.width }} ブロック</td></tr>
+					<tr><td>全高</td><td>{{ car.size.height }} ブロック</td></tr>
 					<tr><td>タイヤ</td><td :class="{ bad: !car.grounded }">{{ car.wheel }}</td></tr>
 					<tr><td>車体の面</td><td :class="{ bad: car.faces > 800 }">{{ car.faces }}（目安は 800 まで）</td></tr>
 				</table>
@@ -1283,7 +1285,7 @@
 			const unit = unitOf(settingsOf(Project)), size = object.to.map((value, axis) => value - object.from[axis]);
 			let mirror = false;
 			for (let group = object.parent; group instanceof Group; group = group.parent) mirror ||= isMirrored(group);
-			// 左右に付ける箱は、車幅の右端に合わせる。
+			// 左右に付ける箱は、全幅の右端に合わせる。
 			const from = [mirror ? 8 + base.width / unit / 2 - size[0] : 8 - size[0] / 2, base.floor / unit + FLOOR_THICKNESS, 8 - size[2] / 2].map(value => round(value));
 			object.from.V3_set(from);
 			object.to.V3_set(from.map((value, axis) => round(value + size[axis])));
