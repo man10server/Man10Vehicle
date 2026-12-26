@@ -559,21 +559,9 @@ def main():
         write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/{of}", "textures": {key: f"{texture}/{value}" for key, value in textures_used.items()}})
         return f"minecraft:{ref}/{file}"
 
-    # 全パーツの親。画面のスロット・地面・額縁での見え方だけを決める。ワールドに出た車の大きさには関わらない。
+    # 全パーツの親。画面のスロット・手・地面・額縁での見え方だけを決める。ワールドに出た車の大きさには関わらない。
     length, width = TAIL - NOSE, HALF_WIDTH * 2
-    # 斜めから見た姿が、画面のスロットに収まる最大の大きさにする。
-    icon = 19.0 / (0.72 * (width + length))
-    write_model(
-        os.path.join(models, "base.json"),
-        {
-            "display": {
-                "gui": {"rotation": [24, 135, 0], "translation": [0, (8 - ROOF / 2) * icon, 0], "scale": [icon] * 3},
-                "ground": {"scale": [0.3, 0.3, 0.3]},
-                "fixed": {"translation": [0, 8 - ROOF / 2, 0], "scale": [0.6, 0.6, 0.6]},
-                **registration.in_hand(width, length),
-            },
-        },
-    )
+    write_model(os.path.join(models, "base.json"), {"display": registration.display(width, length, ROOF)})
 
     body = body_part()
     body_textures = {key: key for key in ("paint", "black", "dark", "silver", "seat", "lamp_head", "lamp_brake")}

@@ -59,22 +59,35 @@ def body(parts, glass=None, steering=None):
     return car
 
 
-def in_hand(width, length):
-    """幅 [width]・長さ [length]（モデルの単位）の車を、手に持ったときの表示設定（display）。
+def display(width, length, height):
+    """幅 [width]・長さ [length]・高さ [height]（モデルの単位）の車の表示設定（display）。
 
-    ミニカーの大きさに縮める。ほかの人からは、前を向けて水平に持って見える。自分の視点では、画面の右下に、
-    後ろ斜め上から見た車が出る。左手は、ゲームが右手の設定を左右反対にして使う。
+    画面のスロットでは、斜めから見た姿が、スロットに収まる最大の大きさになるようにする。
+    それ以外では、車の長いほうの辺が決まった大きさになるように縮める。手に持ったときは、ミニカーの大きさになる。
+    左手は、ゲームが右手の設定を左右反対にして使う。額縁では、車を真上から見た向きで飾る。
     """
-    held, seen = (round(size / max(width, length), 4) for size in (HELD_SIZE, SEEN_SIZE))
+    icon = 19.0 / (0.72 * (width + length))
+
+    def sized(size):
+        return [round(size / max(width, length), 4)] * 3
+
     return {
-        "thirdperson_righthand": {"rotation": [90, 0, 0], "translation": [0, 0, round(8 * held, 4)], "scale": [held] * 3},
-        "firstperson_righthand": {"rotation": [0, -45, 0], "translation": [0, round(2.7 + 8 * seen, 4), 0], "scale": [seen] * 3},
+        "gui": {"rotation": [24, 135, 0], "translation": [0, (8 - height / 2) * icon, 0], "scale": [icon] * 3},
+        "ground": {"scale": sized(DROPPED_SIZE)},
+        "fixed": {"rotation": [-90, 45, 0], "translation": [0, 0, -4], "scale": sized(FRAMED_SIZE)},
+        "thirdperson_righthand": {"rotation": [12, 33, 34], "scale": sized(HELD_SIZE)},
+        "firstperson_righthand": {"rotation": [15, 118, 0], "translation": [5.25, 2.5, 0], "scale": sized(SEEN_SIZE)},
+        "head": {"translation": [0, 8.5, 0], "scale": sized(WORN_SIZE)},
     }
 
 
-# 手に持ったときの、車の長いほうの辺の大きさ（モデルの単位。16 で 1 ブロック）。ほかの人から見たときと、自分の視点で見たとき。
-HELD_SIZE = 9
-SEEN_SIZE = 6.5
+# 画面のスロット以外で表示するときの、車の長いほうの辺の大きさ（モデルの単位。16 で 1 ブロック）。
+# 順に、手に持った姿をほかの人から見たとき、自分の視点で見たとき、地面に落ちたとき、頭に載せたとき、額縁に入れたとき。
+HELD_SIZE = 10
+SEEN_SIZE = 20
+DROPPED_SIZE = 10
+WORN_SIZE = 10
+FRAMED_SIZE = 31.2
 
 # 登録のない番号で表示するもの。ゲームの元の見た目と同じにする。
 UNREGISTERED = {
