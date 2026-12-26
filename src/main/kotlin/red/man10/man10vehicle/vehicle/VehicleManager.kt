@@ -119,6 +119,16 @@ class VehicleManager(
     }
 
     /**
+     * [model] の車を、中心を [ground]、前を [heading] に向けて出したときに、ほかの車と重ならないかどうか。
+     * [bringer] が先に出している車は、新しい車を出すときにしまうので、数えない。
+     */
+    fun isClear(model: VehicleModel, ground: Location, heading: Float, bringer: UUID): Boolean {
+        val place = Outline(ground.world, ground.x, ground.z, heading, model, ground.y)
+        return fixtures.values.none(place::overlaps) &&
+            entries.none { it.bringer != STRESS && it.bringer != bringer && it.vehicle.outline().overlaps(place) }
+    }
+
+    /**
      * [self] の近くにある、ほかの車と、展示している車の範囲。[self] が 1 tick の間に届く所にあるものだけを集める。
      * 負荷測定用の車は、重なった場所に出すので、数えない。
      */
