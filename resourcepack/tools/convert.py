@@ -796,18 +796,7 @@ def convert(name, spec, source_root, pack):
 
     lo, hi = bounds(rest)
     size = [hi[i] - lo[i] for i in range(3)]
-    # 斜めから見た姿が、画面のスロットに収まる最大の大きさにする。
-    icon = 19.0 / (0.72 * (size[0] + size[2]))
-    write_model(
-        os.path.join(models, "base.json"),
-        {
-            "display": {
-                "gui": {"rotation": [24, 135, 0], "translation": [0, (8 - hi[1] / 2) * icon, 0], "scale": [icon] * 3},
-                "ground": {"scale": [0.3, 0.3, 0.3]},
-                "fixed": {"translation": [0, 8 - hi[1] / 2, 0], "scale": [0.6, 0.6, 0.6]},
-            },
-        },
-    )
+    write_model(os.path.join(models, "base.json"), {"display": registration.display(size[0], size[2], hi[1])})
 
     glass, where = spec["glass"]
     windows = [e for e in model["elements"] if texture_of(model, e) == glass and where(*middle(e))]

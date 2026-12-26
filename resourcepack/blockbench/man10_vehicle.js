@@ -71,6 +71,9 @@
 	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
 	const FLICKER = 0.1;
 	const MAX_FACES = 1000;
+	// 画面のスロット以外で表示するときの、車の長いほうの辺の大きさ（モデルの単位。16 で 1 ブロック）。
+	// 順に、手に持った姿をほかの人から見たとき、自分の視点で見たとき、地面に落ちたとき、頭に載せたとき、額縁に入れたとき。
+	const HELD_SIZE = 10, SEEN_SIZE = 20, DROPPED_SIZE = 10, WORN_SIZE = 10, FRAMED_SIZE = 31.2;
 
 	const SIDES = ['north', 'east', 'south', 'west', 'up', 'down'];
 	const MIRROR_SIDE = { north: 'north', south: 'south', up: 'up', down: 'down', east: 'west', west: 'east' };
@@ -626,13 +629,23 @@
 		const whole = boundsOf(visible);
 		const [width, length, height] = [whole.to[0] - whole.from[0], whole.to[2] - whole.from[2], whole.to[1]];
 		const icon = 19 / (0.72 * (width + length));
-		save('base', {
-			display: {
-				gui: { rotation: [24, 135, 0], translation: [0, round((8 - height / 2) * icon), 0], scale: [icon, icon, icon].map(value => round(value)) },
-				ground: { scale: [0.3, 0.3, 0.3] },
-				fixed: { translation: [0, round(8 - height / 2), 0], scale: [0.6, 0.6, 0.6] },
-			},
-		});
+		// スロット以外では、車の長いほうの辺が決まった大きさになるように縮める。手に持ったときは、ミニカーの大きさになる。
+		// 左手は、ゲームが右手の設定を左右反対にして使う。額縁では、車を真上から見た向きで飾る。
+		const sized = size => Array(3).fill(round(size / Math.max(width, length)));
+		const display = {
+			gui: { rotation: [24, 135, 0], translation: [0, round((8 - height / 2) * icon), 0], scale: [icon, icon, icon].map(value => round(value)) },
+			ground: { scale: sized(DROPPED_SIZE) },
+			fixed: { rotation: [-90, 45, 0], translation: [0, 0, -4], scale: sized(FRAMED_SIZE) },
+			thirdperson_righthand: { rotation: [12, 33, 34], scale: sized(HELD_SIZE) },
+			firstperson_righthand: { rotation: [15, 118, 0], translation: [5.25, 2.5, 0], scale: sized(SEEN_SIZE) },
+			head: { translation: [0, 8.5, 0], scale: sized(WORN_SIZE) },
+		};
+		// Blockbench の Display の画面で決めた表示があれば、そちらを使う。
+		for (const [slot, settings] of Object.entries(Project.display_settings || {})) {
+			const chosen = settings?.export?.();
+			if (chosen) display[slot] = chosen;
+		}
+		save('base', { display });
 
 		for (const [file, material] of Object.entries(textures)) {
 			const { texture } = material;
