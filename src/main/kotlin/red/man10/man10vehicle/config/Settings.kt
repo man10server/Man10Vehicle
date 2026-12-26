@@ -92,15 +92,12 @@ data class Settings(
     fun keyGlints(tuning: Tuning): Boolean = upgrade(Upgrade.KEY_GLINT).effect(tuning.level(Upgrade.KEY_GLINT)) > 0.0
 
     companion object {
-        /** config.yml が使えない内容なら、理由の分かる [IllegalArgumentException] を投げる。 */
-        fun parse(config: ConfigurationSection): Settings {
-            // ファイルに書かれた車種か、プラグインに同梱の車種のどちらか一方だけを使い、両者を混ぜない。
-            val listed = (if (config.isSet("models")) config else config.defaultSection)?.getConfigurationSection("models")
-            requireNotNull(listed) { "models がありません" }
-            val models = listed.getKeys(false).associateWithTo(LinkedHashMap()) { id ->
-                val section = requireNotNull(listed.get(id, null) as? ConfigurationSection) { "models.$id に車種の設定を書いてください" }
-                VehicleModel.parse(id, section, "models.$id")
-            }
+        /**
+         * config.yml の中身 [config] と、車種ごとのファイルの中身 [vehicles]（車種の名前から引く）を設定にする。
+         * 使えない内容なら、理由の分かる [IllegalArgumentException] を投げる。
+         */
+        fun parse(config: ConfigurationSection, vehicles: Map<String, ConfigurationSection>): Settings {
+            val models = vehicles.mapValuesTo(LinkedHashMap()) { (id, section) -> VehicleModel.parse(id, section, id) }
             val mysql = MysqlSettings(
                 // 以前からある config.yml にはこの項目がない。その場合は、これまでどおりデータベースを使う。
                 enabled = config.getBoolean("mysql.enabled", true),

@@ -7,7 +7,7 @@
  *   - 土台のホイールベースや全幅を、画面で見ながら調整する。
  *   - パネルに、車の大きさ（ブロック）、タイヤの接地、面の数を表示する。素材のボタンで、選んだ箱の素材を変える。
  *   - 「ハンドル」のグループの箱を、前輪と一緒に回るハンドルとして扱う。
- *   - 車 1 台分のファイルを、リソースパックへ書き出す。config.yml の設定も作る。
+ *   - 車 1 台分のファイルを、リソースパックへ書き出す。サーバーに置く車種のファイルも作る。
  *
  * どこに何を書き出すかは、docs/車モデルの作り方.md のとおり。グループとテクスチャの名前には意味があり、
  * テンプレートを作る resourcepack/tools/template.py と揃えてある。
@@ -459,7 +459,7 @@
 	});
 
 	/**
-	 * いま開いている車から、書き出すファイルと config.yml の設定を作る。
+	 * いま開いている車から、書き出すファイルと、車種のファイルの中身を作る。
 	 * errors があるときは書き出せない。warnings は、書き出せるが、直したほうがよいこと。
 	 */
 	/** 車を書き出す中身にする。[packCommons] は、書き出し先のリソースパックに入っている共通のテクスチャ（名前と色の組）。 */
@@ -829,41 +829,43 @@
 	const quoted = text => /^[^\s\-?:,\[\]{}#&*!|>'"%@`][^:#,\[\]{}'"]*$/.test(text) && !/^(true|false|null|yes|no|on|off|~|[\d.+-]+)$/i.test(text.trim())
 		? text : `'${text.replaceAll("'", "''")}'`;
 
-	/** config.yml の models に貼る、この車種の設定。 */
+	// 書き出した車種のファイルの先頭に付ける説明。
+	const VEHICLE_FILE_NOTE = '# サーバーの plugins/Man10Vehicle/vehicles/ に、このファイルを置いてください。ファイルの名前が、車種の名前になります。\n';
+
+	/** この車種の設定。サーバーの vehicles フォルダに置く、車種のファイルの中身。 */
 	function configOf(settings, { size, seats, radius, places, glass, steering, colors, options }) {
 		const number = value => String(round(value, 2));
 		const snug = value => String(round(Math.ceil(value * 20 - 0.6) / 20, 2));
 		const lines = [
-			`  ${settings.id}:`,
-			`    name: ${quoted(settings.name.trim())}`,
-			`    custom_model_data: ${settings.number}`,
-			`    scale: ${settings.scale}`,
-			`    size: { width: ${snug(size.width)}, length: ${snug(size.length)}, height: ${snug(size.height)} }`,
-			'    seats:',
-			...seats.map(seat => `      - { right: ${number(seat.right)}, up: ${number(seat.up)}, forward: ${number(seat.forward)} }`),
-			`    rider_scale: ${settings.rider_scale}`,
-			'    performance:',
-			`      max_speed: ${settings.max_speed}`,
-			`      acceleration: ${settings.acceleration}`,
-			`      turn_rate: ${settings.turn_rate}`,
-			'      braking: 0.1',
-			`    durability: ${settings.durability}`,
-			'    price_multiplier: 1.0',
-			`    price: { ticket: ${settings.price} }`,
-			'    wheels:',
-			`      radius: ${round(radius, 3)}`,
-			'      places:',
-			...places.map(place => `        - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
-			...(glass ? ['    glass: true'] : []),
-			...(steering ? [`    steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)} }`] : []),
-			'    colors:',
-			...colors.map(({ name, color }) => `      - { name: ${quoted(name)}, default: '${hex(color)}' }`),
-			'    options:',
+			`name: ${quoted(settings.name.trim())}`,
+			`custom_model_data: ${settings.number}`,
+			`scale: ${settings.scale}`,
+			`size: { width: ${snug(size.width)}, length: ${snug(size.length)}, height: ${snug(size.height)} }`,
+			'seats:',
+			...seats.map(seat => `  - { right: ${number(seat.right)}, up: ${number(seat.up)}, forward: ${number(seat.forward)} }`),
+			`rider_scale: ${settings.rider_scale}`,
+			'performance:',
+			`  max_speed: ${settings.max_speed}`,
+			`  acceleration: ${settings.acceleration}`,
+			`  turn_rate: ${settings.turn_rate}`,
+			'  braking: 0.1',
+			`durability: ${settings.durability}`,
+			'price_multiplier: 1.0',
+			`price: { ticket: ${settings.price} }`,
+			'wheels:',
+			`  radius: ${round(radius, 3)}`,
+			'  places:',
+			...places.map(place => `    - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
+			...(glass ? ['glass: true'] : []),
+			...(steering ? [`steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)} }`] : []),
+			'colors:',
+			...colors.map(({ name, color }) => `  - { name: ${quoted(name)}, default: '${hex(color)}' }`),
+			'options:',
 		];
 		for (const option of options) {
-			lines.push(`      - name: ${quoted(option.name)}`, `        icon: ${option.icon}`, '        choices:');
+			lines.push(`  - name: ${quoted(option.name)}`, `    icon: ${option.icon}`, '    choices:');
 			for (const { id, name, sound, cost } of option.choices) {
-				lines.push(`          - { id: ${quoted(id)}, name: ${quoted(name)}${sound ? `, sound: '${sound}'` : ''}${cost ? `, cost: { ${cost} }` : ''} }`);
+				lines.push(`      - { id: ${quoted(id)}, name: ${quoted(name)}${sound ? `, sound: '${sound}'` : ''}${cost ? `, cost: { ${cost} }` : ''} }`);
 			}
 		}
 		return lines.join('\n') + '\n';
@@ -1017,7 +1019,7 @@
 			const file = path.join(assets, 'textures', ...COMMON.split('/'), name + '.png');
 			if (!fs.existsSync(file) && COMMON_COLORS[name]) writes.push([file, png(solid(COMMON_COLORS[name]))]);
 		}
-		writes.push([path.join(pack, `config-${id}.yml`), '# config.yml の models: の中に貼り付けてください。\n' + built.config]);
+		writes.push([path.join(pack, `${id}.yml`), VEHICLE_FILE_NOTE + built.config]);
 		for (const [file, data] of writes) {
 			fs.mkdirSync(path.dirname(file), { recursive: true });
 			fs.writeFileSync(file, data);
@@ -1151,9 +1153,9 @@
 				width: 720,
 				singleButton: true,
 				form: {
-					done: { type: 'info', text: `${count} 個のファイルを書き込みました（面の数: ${built.faces}）。\n\n次の設定を、サーバーの config.yml の models: の中に貼り付けてください。同じものを config-${escaped(id)}.yml にも保存しました。` },
+					done: { type: 'info', text: `${count} 個のファイルを書き込みました（面の数: ${built.faces}）。\n\n次の内容を、サーバーの plugins/Man10Vehicle/vehicles/${escaped(id)}.yml として保存し、/vehicle admin reload で読み込んでください。同じものを、選んだフォルダの ${escaped(id)}.yml にも保存しました。` },
 					...(uncommon.length ? { uncommon: { type: 'info', text: `次の 1 色の素材は、このリソースパックの共通のテクスチャ（textures/${COMMON}）に同じ色がないので、この車のフォルダに書きました。共通の色に塗り直すと、共通のテクスチャを使います: ${uncommon.join('、')}` } } : {}),
-					config: { type: 'textarea', label: 'config.yml', value: built.config, height: 320, share_text: true, full_width: true },
+					config: { type: 'textarea', label: `${id}.yml`, value: built.config, height: 320, share_text: true, full_width: true },
 				},
 			}).show();
 		} catch (error) {
@@ -1743,7 +1745,7 @@
 	Plugin.register(ID, {
 		title: 'Man10Vehicle',
 		author: 'Man10',
-		description: 'Man10Vehicle の車を作り、リソースパックと config.yml の設定を書き出します。',
+		description: 'Man10Vehicle の車を作り、リソースパックと車種のファイルを書き出します。',
 		icon: 'directions_car',
 		version: '1.0.0',
 		min_version: '5.0.0',

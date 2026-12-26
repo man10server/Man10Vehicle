@@ -1,0 +1,84 @@
+# 車種「cybertruck」の設定。このファイルの名前（cybertruck）が、車種の名前になります。
+# 項目の意味は、同じフォルダの tofu.yml の先頭に書いてあります。
+name: サイバートラック
+custom_model_data: 19
+scale: 2.0
+size: { width: 2.2, length: 4.7, height: 1.5 }
+seats:
+  - { right: 0.5, up: 0.5, forward: 0.5 }
+  - { right: -0.5, up: 0.5, forward: 0.5 }
+  - { right: 0.5, up: 0.4, forward: -0.45 }
+  - { right: -0.5, up: 0.4, forward: -0.45 }
+rider_scale: 0.9
+performance:
+  max_speed: 0.6
+  acceleration: 0.3
+  turn_rate: 4
+  braking: 0.1
+durability: 20
+price_multiplier: 1.5
+price: { ticket: 6 }
+wheels:
+  radius: 0.4
+  places:
+    - { right: 1.03, forward: 1.57, steers: true }
+    - { right: -1.03, forward: 1.57, steers: true }
+    - { right: 1.03, forward: -1.31 }
+    - { right: -1.03, forward: -1.31 }
+glass: true
+colors:
+  - { name: ボディ, default: '#888888' }
+  - { name: 模様, default: '#222222' }
+  - { name: ホイール, default: '#C0C0C0' }
+  - { name: トリム, default: '#222222' }
+  - { name: ネオン, default: '#14B4AA' }
+options:
+  - name: 模様
+    icon: PAINTING
+    choices:
+      - { id: none, name: なし }
+      - { id: stripe, name: ストライプ, cost: { money: 30000 } }
+      - { id: flame, name: ファイア, cost: { money: 50000 } }
+      - { id: checker, name: チェッカー, cost: { money: 50000 } }
+  - name: ホイール
+    icon: MUSIC_DISC_STAL
+    choices:
+      - { id: standard, name: スタンダード }
+      - { id: sport, name: スポーツ, cost: { money: 20000 } }
+      - { id: dish, name: ディッシュ, cost: { money: 20000 } }
+  - name: ウィンドウ
+    icon: TINTED_GLASS
+    choices:
+      - { id: clear, name: 標準 }
+      - { id: smoke, name: スモーク, cost: { money: 10000 } }
+      - { id: dark, name: フルスモーク, cost: { money: 20000 } }
+  - name: アンダーネオン
+    icon: GLOWSTONE_DUST
+    choices:
+      - { id: none, name: なし }
+      - { id: on, name: あり, cost: { ticket: 2 } }
+  - name: 回転灯
+    icon: REDSTONE_LAMP
+    choices:
+      - { id: none, name: なし }
+      - { id: red, name: 赤, cost: { money: 30000 } }
+      - { id: blue, name: 青, cost: { money: 30000 } }
+      - { id: amber, name: 黄, cost: { money: 30000 } }
+  - name: ステッカー
+    icon: NAME_TAG
+    choices:
+      - { id: none, name: なし }
+      - { id: number, name: ゼッケン, cost: { money: 10000 } }
+      - { id: star, name: スター, cost: { money: 10000 } }
+  - name: グリルガード
+    icon: IRON_BARS
+    choices:
+      - { id: none, name: なし }
+      - { id: guard, name: あり, cost: { ticket: 2 } }
+  - name: クラクション
+    icon: GOAT_HORN
+    choices:
+      - { id: horn, name: ノーマル, sound: 'minecraft:item.goat_horn.sound.1' }
+      - { id: deep, name: 低音, sound: 'minecraft:item.goat_horn.sound.6', cost: { money: 10000 } }
+      - { id: air, name: エアホーン, sound: 'minecraft:item.goat_horn.sound.5', cost: { money: 10000 } }
+      - { id: bell, name: ベル, sound: 'minecraft:block.bell.use', cost: { money: 10000 } }

@@ -142,7 +142,7 @@ class VehicleModel(
 
     companion object {
         /**
-         * config.yml の [path] にある [section] から、[id] という名前の車種を読む。
+         * 車種のファイルの中身 [section] から、[id] という名前の車種を読む。[path] は、誤りを知らせるときに項目の名前の前に付ける。
          * 車種として読めないときは、どこの何が悪いかを示す [IllegalArgumentException] を投げる。
          */
         fun parse(id: String, section: ConfigurationSection, path: String): VehicleModel {

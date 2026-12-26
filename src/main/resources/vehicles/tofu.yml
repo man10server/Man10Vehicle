@@ -1,0 +1,96 @@
+# 車種「tofu」の設定。このファイルの名前（tofu）が、車種の名前になります。
+# 車モデルを作る人向けの見本です。モデルは resourcepack/sample、元の Blockbench のファイルは
+# resourcepack/blockbench/car_template.bbmodel、作り方は docs/車モデルの作り方.md にあります。
+#
+# 項目の意味:
+#   name:             表示名。
+#   custom_model_data: リソースパックに、この車種を登録した番号。金のシャベル（items/golden_shovel.json）の、
+#                     この番号に登録します。車体と別に表示するタイヤ・窓・ハンドルも、同じ番号に入れます。
+#                     リソースパックを入れていない人には、車が金のシャベルに見えます。
+#                     モデルは「底面の中心が (8, 0, 8)、前が北」になるように作ります。
+#   scale:            モデルを何倍の大きさで表示するか。
+#   size:             当たり判定の大きさ（ブロック数）。width が左右、length が前後、height が高さです。
+#                     障害物との衝突、車を出せる場所の判定、乗るときのクリック範囲に使います。
+#   seats:            座席の位置（ブロック数）。車体の底面の中心から、right が右、up が上、forward が前です。
+#                     最初の 1 つが運転席で、書いた数が乗れる人数になります。
+#   rider_scale:      乗っている間のプレイヤーの大きさ。1 で元のままです。降りると元に戻ります。
+#                     車高の低い車は、小さくしないと頭が屋根を突き抜けます。
+#   performance:      走行性能。
+#     max_speed:      最高速度（ブロック/tick）。0.4 で秒速 8 ブロックです。
+#     acceleration:   前進キーを押している間、1 tick ごとに増える速度。
+#     turn_rate:      最高速度で走っているときに、1 tick で曲がる角度（度）。
+#                     回転半径（ブロック）は「max_speed ÷ (turn_rate × 3.1416 ÷ 180)」で、速度によらず一定です。
+#                     まがりやすさを強化すると、その倍率の分だけ小さくなります。
+#     braking:        ブレーキをかけている間、1 tick ごとに減る速度。
+#   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
+#   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
+#   price:            車の価格。書き方は upgrades の costs と同じです。
+#   wheels:           タイヤ（省略可）。書くと、タイヤを車体とは別に表示して動かします。
+#                     省略すると、タイヤは車体のモデルに含まれたままで動きません。
+#                     動かすと、走っている車 1 台・見ている 1 人あたりの通信量が 2〜3 倍になります（docs/負荷レポート.md）。
+#                     タイヤ 1 本のモデルにも、車体と同じ番号・colors・strings が渡ります。
+#     radius:         タイヤの半径（ブロック数）。タイヤの中心が地面からこの高さになります。
+#     places:         各タイヤの位置（ブロック数）。車体の底面の中心から、right が右、forward が前です。
+#                     steers: true のタイヤは、ハンドルに合わせて向きを変えます。
+#   glass:            半透明の窓があるモデルなら true（省略すると false）。窓を車体とは別に表示して、
+#                     窓越しの車体が消えて見えるのを防ぎます。リソースパックの登録も、窓を分けた形にしておきます
+#                     （docs/車モデルの作り方.md）。
+#   steering:         ハンドル（省略可）。書くと、ハンドルを車体とは別に表示して、前輪と一緒に回します。
+#                     リソースパックの登録も、ハンドルを分けた形にしておきます（docs/車モデルの作り方.md）。
+#                     right・up・forward がハンドルの中心の位置（ブロック数）で、車体の底面の中心から、右・上・前です。
+#                     tilt は、モデルでハンドルを x 軸のまわりに傾けた角度（度。省略すると 0）。
+#                     turn は、前輪をいっぱいに切ったときにハンドルが回る角度（度。省略すると 90、170 まで）。
+#   colors:           塗装できる場所（省略可）。カスタマイズ画面で、上の paint の色に塗り替えられます。
+#                     name が表示名、default が買ったときの色（'#RRGGBB'。引用符が必要）です。
+#                     書いた順に、アイテムの custom_model_data の colors としてリソースパックに渡ります。
+#   options:          付け替えられるパーツ（省略可）。
+#                     書いた順に、選ばれている選択肢の id が custom_model_data の strings として渡ります。
+#     name:           表示名。
+#     icon:           カスタマイズ画面でこのパーツを表すアイテム（省略可）。
+#     choices:        選択肢。最初の 1 つが、買ったときの状態です。
+#                     id がリソースパック側での名前（半角の英小文字・数字・_）、name が表示名、
+#                     cost がそれに変える費用（省略すると無料。書き方は upgrades の costs と同じ）です。
+#                     sound を書いた選択肢はクラクションになり、運転手が左クリックするとその音が鳴ります。
+#                     音は、ゲームやリソースパックにある音の名前で書きます。
+name: トフ
+custom_model_data: 17
+scale: 1.6
+size: { width: 2, length: 4, height: 1.2 }
+seats:
+  - { right: 0.37, up: 0.24, forward: -0.12 }
+  - { right: -0.37, up: 0.24, forward: -0.11 }
+rider_scale: 0.7
+performance:
+  max_speed: 0.6
+  acceleration: 0.2
+  turn_rate: 4
+  braking: 0.1
+durability: 15
+price_multiplier: 1.0
+price: { ticket: 3 }
+wheels:
+  radius: 0.3
+  places:
+    - { right: 0.69, forward: 1.23, steers: true }
+    - { right: -0.69, forward: 1.23, steers: true }
+    - { right: 0.69, forward: -1.17 }
+    - { right: -0.69, forward: -1.17 }
+glass: true
+steering: { right: 0.37, up: 0.63, forward: 0.45, tilt: 0 }
+colors:
+  - { name: ボディ, default: '#A7A7A7' }
+  - { name: ホイール, default: '#C0C0C0' }
+options:
+  - name: ホイール
+    icon: MUSIC_DISC_STAL
+    choices:
+      - { id: spoke, name: スポーク }
+      - { id: drift, name: ドリフト, cost: { money: 20000 } }
+      - { id: five, name: ファイブ, cost: { money: 20000 } }
+  - name: クラクション
+    icon: GOAT_HORN
+    choices:
+      - { id: horn, name: ノーマル, sound: 'minecraft:item.goat_horn.sound.1' }
+      - { id: deep, name: 低音, sound: 'minecraft:item.goat_horn.sound.6', cost: { money: 10000 } }
+      - { id: air, name: エアホーン, sound: 'minecraft:item.goat_horn.sound.5', cost: { money: 10000 } }
+      - { id: bell, name: ベル, sound: 'minecraft:block.bell.use', cost: { money: 10000 } }
