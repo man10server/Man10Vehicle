@@ -73,7 +73,7 @@ upgrades:
     effects: [1.0, 1.1, 1.2, 1.5]
     costs:
       - { money: 100000 }
-      - { money: 300000 }
+      - { money: 500000 }
       - { money: 1000000 }
   # 加速性能
   acceleration:
@@ -115,7 +115,7 @@ upgrades:
 #   colors: 選べる色。name が表示名、color が色（'#RRGGBB'）です。
 #           # 以降は YAML のコメントになってしまうので、色は必ず引用符で囲みます。
 paint:
-  cost: { money: 10000 }
+  cost: { money: 20000 }
   colors:
     - { name: ホワイト, color: '#FFFFFF' }
     - { name: シルバー, color: '#C0C0C0' }
