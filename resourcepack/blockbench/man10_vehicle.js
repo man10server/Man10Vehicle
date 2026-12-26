@@ -44,22 +44,32 @@
 		kei_truck: { name: '軽トラック', wheelbase: 1.9, width: 1.4, front: 0.6, rear: 0.7, floor: 0.25, diameter: 0.52, tyre: 0.16 },
 	};
 
+	// Man10 のリソースパックに共通で入っている、1 色のテクスチャ（textures/man10/common/<名前>.png）と、その色。
+	// Man10 のリソースパックでは、1 色のテクスチャは車ごとに足さず、ここから選ぶ決まりになっている。
+	const COMMON_COLORS = {
+		white: [255, 255, 255], lightgray: [211, 211, 211], silver: [192, 192, 192], cornsilk: [255, 248, 220],
+		gray12: [51, 51, 51], gray14: [17, 17, 17],
+	};
+	const COMMON = 'man10/common';
+
 	// テクスチャの名前と、書き出すときの扱い。リムは「リム <id> <表示名>」という名前で、いくつでも足せる。
+	// common のある素材は、1 色で、その色が共通の色（か、色を合わせる前の [was]）のままなら、共通のテクスチャを指す。
+	// 塗装は、ゲームで色を掛けるための白い絵にして書き出すので、1 色なら何色でも白を指す。
 	const MATERIALS = {
-		'塗装': { file: 'paint', slot: SLOT.body },
-		'サブ塗装': { file: 'paint2', slot: SLOT.sub },
-		'黒': { file: 'black' },
-		'濃い灰': { file: 'dark' },
-		'銀': { file: 'silver' },
+		'塗装': { file: 'paint', slot: SLOT.body, common: 'white' },
+		'サブ塗装': { file: 'paint2', slot: SLOT.sub, common: 'white' },
+		'黒': { file: 'black', common: 'gray14', was: [22, 22, 24] },
+		'濃い灰': { file: 'dark', common: 'gray12', was: [54, 56, 60] },
+		'銀': { file: 'silver', common: 'silver', was: [186, 189, 195] },
 		'シート': { file: 'seat' },
 		'ガラス': { file: 'glass', glass: true },
-		'ヘッドライト': { file: 'lamp_head', lamp: 'head' },
+		'ヘッドライト': { file: 'lamp_head', lamp: 'head', common: 'lightgray', was: [206, 211, 216] },
 		'ブレーキランプ': { file: 'lamp_brake', lamp: 'brake' },
-		'タイヤ': { file: 'tire' },
+		'タイヤ': { file: 'tire', common: 'gray14', was: [24, 24, 24] },
 		'人形': { file: 'dummy', dummy: true },
 	};
-	// 点灯したランプの色と、プラグインが立てるフラグの番号。
-	const LAMPS = { brake: { flag: 0, color: [255, 45, 35] }, head: { flag: 1, color: [255, 250, 225] } };
+	// 点灯したランプと、プラグインが立てるフラグの番号。色は、共通のテクスチャ（common）か、ここで決めた色（color）。
+	const LAMPS = { brake: { flag: 0, color: [255, 45, 35] }, head: { flag: 1, common: 'cornsilk' } };
 	const WHEELS_APART = 2;
 	// プラグインは、窓を車体と別に表示する（ゲームが車体を先に描くので、窓越しの車体が消えない）。
 	// 1 つ目が立っていると車体から窓を外し、2 つ目が立っていると窓だけを描く。
@@ -433,10 +443,47 @@
 		});
 		const centred = boxes => boxes.map(box => move(box, [0, 0, shift]));
 
+		// 絵が 1 色かどうか。
+		const plainness = new Map();
+		const isPlain = texture => {
+			if (!plainness.has(texture)) {
+				const { data } = pixelsOf(texture).image;
+				plainness.set(texture, data.every((value, at) => value === data[at % 4]));
+			}
+			return plainness.get(texture);
+		};
+
+		// 共通のテクスチャのうち、この車が使うもの。
+		const commons = new Set();
+		/** 素材 [material] が共通のテクスチャで足りるなら、その名前。足りなければ null。 */
+		const commonOf = material => {
+			if (!material.common || !isPlain(material.texture)) return null;
+			const now = pixelsOf(material.texture).image.data.slice(0, 4);
+			if (now[3] !== 255) return null;
+			if (material.slot === SLOT.body || material.slot === SLOT.sub) return material.common;
+			const same = other => other && other.every((value, channel) => value === now[channel]);
+			return same(COMMON_COLORS[material.common]) || same(material.was) ? material.common : null;
+		};
+		/** 素材 [material] のテクスチャを、モデルから指すときの名前。車ごとの絵が要るなら、書き出すものに加える。 */
 		const useTexture = material => {
 			if (material.dummy) errors.push('座席の人形の素材が、車の部品に使われています');
+			const common = commonOf(material);
+			if (common) {
+				commons.add(common);
+				return `${COMMON}/${common}`;
+			}
 			textures[material.file] ??= material;
-			return material.file;
+			return `${ref}/${material.file}`;
+		};
+		/** 点灯した [lamp] のテクスチャを、モデルから指すときの名前。 */
+		const useGlow = lamp => {
+			const { common, color } = LAMPS[lamp];
+			if (common) {
+				commons.add(common);
+				return `${COMMON}/${common}`;
+			}
+			files[`textures/${ref}/lamp_${lamp}_on.png`] = solid(color);
+			return `${ref}/lamp_${lamp}_on`;
 		};
 
 		/** [boxes] のうち [pick] に合う面を、モデル 1 つ分の JSON にする。面がなければ null。 */
@@ -448,8 +495,8 @@
 					const face = box.faces[side];
 					if (!face || !pick(face.material)) continue;
 					const { material } = face;
-					const key = glow ? `lamp_${material.lamp}_on` : useTexture(material);
-					used[key] = `${ref}/${key}`;
+					const key = glow ? `lamp_${material.lamp}_on` : material.file;
+					used[key] ??= glow ? useGlow(material.lamp) : useTexture(material);
 					// 1 色の素材は、箱の大きさに関係なく、絵の全体を貼る。
 					const plain = glow || (Object.hasOwn(MATERIALS, material.name) && isPlain(material.texture));
 					const resolution = [Project.texture_width, Project.texture_height];
@@ -471,15 +518,6 @@
 			if (!elements.length) return null;
 			return { format_version: '1.21.6', parent: `${ref}/base`, textures: used, elements };
 		};
-		const plainness = new Map();
-		const isPlain = texture => {
-			if (!plainness.has(texture)) {
-				const { data } = pixelsOf(texture).image;
-				plainness.set(texture, data.every((value, at) => value === data[at % 4]));
-			}
-			return plainness.get(texture);
-		};
-
 		const sub = Texture.all.find(texture => materialOf(texture).slot === SLOT.sub);
 		const base = paint();
 		const colors = [{ name: 'ボディ', color: base ? mainColor(base) : 0xFFFFFF }, { name: 'ホイール', color: RIM_COLOR }];
@@ -504,7 +542,7 @@
 		const parts = [];
 		const bodyModel = model(visible, material => !material.glass);
 		if (bodyModel) {
-			bodyModel.textures.particle = `${ref}/${useTexture(base ? materialOf(base) : visible[0].faces[Object.keys(visible[0].faces)[0]].material)}`;
+			bodyModel.textures.particle = useTexture(base ? materialOf(base) : visible[0].faces[Object.keys(visible[0].faces)[0]].material);
 			faces += countFaces(bodyModel);
 			parts.push(add('body', bodyModel));
 		}
@@ -604,7 +642,6 @@
 			}
 			faces += countFaces(json);
 			parts.push(flagged(LAMPS[lamp].flag, add(`lamp_${lamp}`, json), EMPTY));
-			files[`textures/${ref}/lamp_${lamp}_on.png`] = solid(LAMPS[lamp].color);
 		}
 		// ハンドル。車体の中の位置に置いたものと、プラグインが別に表示して回す、ハンドルの中心を基準にしたもの。
 		const steering = steeringOf(problems);
@@ -681,7 +718,7 @@
 				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt,
 			},
 		});
-		return { problems, settings, files, config, faces, car };
+		return { problems, settings, files, config, faces, car, commons: [...commons] };
 	}
 
 	const quoted = text => /^[^\s\-?:,\[\]{}#&*!|>'"%@`][^:#,\[\]{}'"]*$/.test(text) && !/^(true|false|null|yes|no|on|off|~|[\d.+-]+)$/i.test(text.trim())
@@ -762,6 +799,8 @@
 		return (elements ? `${text.slice(0, -2)},\n  "elements": [\n${elements.map(element => '    ' + JSON.stringify(element)).join(',\n')}\n  ]\n}` : text) + '\n';
 	}
 
+	const png = canvas => Buffer.from(canvas.toDataURL('image/png').split(',')[1], 'base64');
+
 	/** [built] を、リソースパックのフォルダ [pack] に書き込む。途中でやめることがあるので、先にすべての中身を決めてから書く。 */
 	function writePack(fs, path, pack, built) {
 		const { id, number } = built.settings, assets = path.join(pack, 'assets', 'minecraft'), writes = [];
@@ -777,8 +816,13 @@
 		const meta = path.join(pack, 'pack.mcmeta');
 		if (!fs.existsSync(meta)) writes.push([meta, JSON.stringify({ pack: { pack_format: 64, description: 'Man10Vehicle' } }, null, 2) + '\n']);
 		for (const [name, content] of Object.entries(built.files)) {
-			const data = content instanceof HTMLCanvasElement ? Buffer.from(content.toDataURL('image/png').split(',')[1], 'base64') : modelText(content);
+			const data = content instanceof HTMLCanvasElement ? png(content) : modelText(content);
 			writes.push([path.join(assets, ...name.split('/')), data]);
+		}
+		// 共通のテクスチャは、Man10 のリソースパックには初めから入っている。入っていないパックにだけ足す。
+		for (const name of built.commons) {
+			const file = path.join(assets, 'textures', ...COMMON.split('/'), name + '.png');
+			if (!fs.existsSync(file)) writes.push([file, png(solid(COMMON_COLORS[name]))]);
 		}
 		writes.push([path.join(pack, `config-${id}.yml`), '# config.yml の models: の中に貼り付けてください。\n' + built.config]);
 		for (const [file, data] of writes) {
