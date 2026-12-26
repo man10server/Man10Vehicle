@@ -13,9 +13,9 @@ config.yml に最初から入っている車種を描くためのリソースパ
 テンプレートは `tools/template.py` が `tools/sample.py` の車から作ります。`tools/sample.py` を変えたら、これも実行し直します。
 `pack/` の 2 車種は実在の車を元にしたモデルなので、新しい車種の見本にはしません。
 
-置き場所と登録の方式は、Man10 のリソースパックに合わせています。車体は金のシャベル（`items/golden_shovel.json`）、
-タイヤ 1 本は `minecraft:air`（`items/air.json`）に、車種ごとの番号で登録します。番号は config.yml の `custom_model_data` です。
-どちらもゲームに元からあるアイテムなので、リソースパックを入れていない人には、車体が金のシャベルに見え、タイヤは見えません。
+置き場所と登録の方式は、Man10 のリソースパックに合わせています。車は金のシャベル（`items/golden_shovel.json`）に、
+車種ごとの番号で登録します。番号は config.yml の `custom_model_data` です。
+ゲームに元からあるアイテムなので、リソースパックを入れていない人には、車が金のシャベルに見えます。
 
 ## 使い方
 
@@ -24,8 +24,8 @@ config.yml に最初から入っている車種を描くためのリソースパ
 - 車モデルを作る人に渡すとき: `./gradlew sampleCarPack` で `build/resourcepack/Man10Vehicle-sample-car-pack.zip` ができます。
   `sample/` だけのリソースパックに、Blockbench のテンプレートとプラグイン、作り方の説明（README.md・TEMPLATE.md）を添えたものです。
 - Man10 のリソースパックに入れるとき: 車種のモデルとテクスチャのフォルダ（`models/man10/vehicle/<車種>/` と
-  `textures/man10/vehicle/<車種>/`）をコピーし、`items/golden_shovel.json` と `items/air.json` には、その車種の項目だけを書き足します。
-  この 2 ファイルをファイルごと上書きすると、ほかの乗り物の登録が消えます。番号は、空いているものに付け替えます。
+  `textures/man10/vehicle/<車種>/`）をコピーし、`items/golden_shovel.json` には、その車種の項目だけを書き足します。
+  このファイルをファイルごと上書きすると、ほかの乗り物の登録が消えます。番号は、空いているものに付け替えます。
 
 このパックを Man10 のリソースパックと同時に有効にすると、`items/golden_shovel.json` はこのパックのものだけが使われ、
 Man10 側の金のシャベルの乗り物は、ただの金のシャベルに見えます。
@@ -39,8 +39,7 @@ Man10 側の金のシャベルの乗り物は、ただの金のシャベルに�
 ```
 pack/assets/minecraft/
   atlases/blocks.json            textures/man10 のテクスチャを読み込むための設定
-  items/golden_shovel.json       車体のアイテムモデル定義。番号で車種を選び、下のパーツを 1 つの見た目にまとめる
-  items/air.json                 タイヤ 1 本だけのアイテムモデル定義（タイヤを動かす車種用）
+  items/golden_shovel.json       車のアイテムモデル定義。番号で車種を選び、下のパーツを 1 つの見た目にまとめる
   models/man10/vehicle/<車種>/
     base.json                    インベントリでの見え方（display）。各パーツの親
     body.json                    車体。塗装する面は白いテクスチャ + 色番号（tintindex）
@@ -92,7 +91,8 @@ pack/assets/minecraft/
 
 config.yml の車種に `wheels` を書くと、プラグインはタイヤ 4 本を車体とは別に表示して、回転・操舵させます。
 このとき車体のアイテムには `flags[2]` が立つので、車体側のアイテムモデル定義はそれを見て `wheels.json` を外します。
-タイヤのアイテムには車体と同じ番号・`colors`・`strings` が渡り、`items/air.json` のその番号の定義がリムの種類と色を読みます。
+タイヤのアイテムには車体と同じ番号・`colors`・`strings` が渡り、`flags[7]` が立ちます。同じ番号の定義は、それを見て
+タイヤ 1 本（`wheel.json`）だけを描き、リムの種類と色を読みます。
 
 config.yml の車種に `glass: true` を書くと、プラグインは窓も車体とは別に表示します。ゲームが車体を窓より先に描くようになり、
 窓越しの車体が消えて見えるのを防げます。車体のアイテムには `flags[3]` が立つので、車体側の定義はそれを見て `glass.json` を外します。
@@ -118,6 +118,6 @@ config.yml では、車種ごとの `colors` と `options` がこの並びに対
 - `convert.py <man10_resource_pack の場所>`: Man10 のリソースパックのモデルから `pack/` を作り直します。
   車種ごとの設定（番号、ホイールの位置、塗装するテクスチャ、窓）は、ファイル冒頭の `CARS` にあります。
   `pack/` の番号の登録には見本の車の分も入れるので、`sample.py` で登録を変えたら、これも実行し直します。
-- `registration.py`: 番号での登録（`items/golden_shovel.json` と `items/air.json`）を組み立てる部分です。上の 2 つが使います。
+- `registration.py`: 番号での登録（`items/golden_shovel.json`）を組み立てる部分です。上の 2 つが使います。
 - `preview.py 出力.png モデル.json...`: モデルを横・上・前・斜めから描いた画像を作ります。
   ゲームを起動せずに形を確かめるためのもので、テクスチャは単色で描かれます。
