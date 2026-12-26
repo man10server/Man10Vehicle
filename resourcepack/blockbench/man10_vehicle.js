@@ -84,7 +84,8 @@
 	const LAMP_GROW = 0.1;
 	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
 	const FLICKER = 0.1;
-	const MAX_FACES = 1000;
+	// 車体のポリゴン（箱）の数の目安。車体・窓・ハンドル・付け替えパーツを数え、ホイールは数えない。
+	const MAX_BOXES = 200;
 	// 画面のスロット以外で表示するときの、車の長いほうの辺の大きさ（モデルの単位。16 で 1 ブロック）。
 	// 順に、手に持った姿をほかの人から見たとき、自分の視点で見たとき、地面に落ちたとき、頭に載せたとき、額縁に入れたとき。
 	const HELD_SIZE = 10, SEEN_SIZE = 20, DROPPED_SIZE = 10, WORN_SIZE = 10, FRAMED_SIZE = 31.2;
@@ -582,8 +583,8 @@
 		}));
 		if (usesSub) colors.push({ name: 'サブカラー', color: mainColor(sub) });
 		const tints = colors.map(({ color }, index) => ({ type: 'minecraft:custom_model_data', index, default: color }));
-		let faces = 0;
-		const countFaces = json => json.elements.reduce((sum, element) => sum + Object.keys(element.faces).length, 0);
+		// 車体のポリゴン（箱）の数。付け替えパーツは、いちばん多い選択肢で数える。
+		let boxes = 0;
 		const save = (name, json) => { files[`models/${ref}/${name}.json`] = json; };
 		const shown = name => ({ type: 'minecraft:model', model: `minecraft:${ref}/${name}`, tints });
 		const add = (name, json) => {
@@ -598,7 +599,7 @@
 		const bodyModel = model(visible, material => !material.glass);
 		if (bodyModel) {
 			bodyModel.textures.particle = useTexture(base ? materialOf(base) : visible[0].faces[Object.keys(visible[0].faces)[0]].material);
-			faces += countFaces(bodyModel);
+			boxes += bodyModel.elements.length;
 			parts.push(add('body', bodyModel));
 		}
 		problems.flicker = flickering(visible);
@@ -658,7 +659,6 @@
 		const { lone, placed } = laid(tyre, front.centre);
 		const rimmed = shape => {
 			const rims = kinds.filter(kind => !kind.boxes);
-			let most = 0;
 			if (rims.length) {
 				const json = model(shape === 'wheels' ? placed : lone);
 				// リムの絵の名前を揃え、ほかの種類では、その絵だけを差し替える。
@@ -666,7 +666,6 @@
 				for (const key of used) delete json.textures[key];
 				json.textures.rim = `${ref}/${rims[0].material.file}`;
 				for (const element of json.elements) for (const face of Object.values(element.faces)) if (used.includes(face.texture.slice(1))) face.texture = '#rim';
-				most = countFaces(json);
 				rims.forEach(({ id, material }, index) => {
 					useTexture(material);
 					save(`${shape}_${id}`, index ? { parent: `${ref}/${shape}_${rims[0].id}`, textures: { rim: `${ref}/${material.file}` } } : json);
@@ -678,11 +677,8 @@
 					if (shape === 'wheels') errors.push(`「${WHEEL_SHAPES}」の「${kind.name}」に、テクスチャを貼った面がありません`);
 					continue;
 				}
-				most = Math.max(most, countFaces(json));
 				save(`${shape}_${kind.id}`, json);
 			}
-			// 面の数は、いちばん多い種類で数える。
-			if (shape === 'wheels') faces += most;
 			const each = kinds.map(({ id }) => [id, shown(`${shape}_${id}`)]);
 			return each.length > 1 ? chosen(0, each.slice(1), each[0][1]) : each[0][1];
 		};
@@ -721,11 +717,11 @@
 				choices.push({ ...choice, cost: 'money: 30000' });
 				const json = model(centred(boxesIn(group, problems)));
 				if (!json) continue;
-				most = Math.max(most, countFaces(json));
+				most = Math.max(most, json.elements.length);
 				cases.push([choice.id, add(`option${index}_${choice.id}`, json)]);
 			}
 			if (choices.length === 1) return;
-			faces += most;
+			boxes += most;
 			if (cases.length) parts.push(chosen(index, cases, EMPTY));
 			options.push({ name: option.name, icon: /ウイング|エアロ/.test(option.name) ? 'ELYTRA' : 'ITEM_FRAME', choices });
 		});
@@ -742,7 +738,6 @@
 				warnings.push(`「${lamp === 'head' ? 'ヘッドライト' : 'ブレーキランプ'}」の素材を使った箱がないので、点灯しません`);
 				continue;
 			}
-			faces += countFaces(json);
 			parts.push(flagged(LAMPS[lamp].flag, add(`lamp_${lamp}`, json), EMPTY));
 		}
 		// ハンドル。車体の中の位置に置いたものと、プラグインが別に表示して回す、ハンドルの中心を基準にしたもの。
@@ -750,7 +745,7 @@
 		const fixed = steering && model(centred(steering.boxes));
 		let turning = null;
 		if (fixed) {
-			faces += countFaces(fixed);
+			boxes += fixed.elements.length;
 			parts.push(flagged(STEERING_APART, EMPTY, add('steering', fixed)));
 			turning = add('steering_turn', model(steering.boxes.map(box => move(box, steering.centre.map(value => 8 - value)))));
 		}
@@ -760,13 +755,13 @@
 		let car = { type: 'minecraft:composite', models: parts };
 		if (turning) car = flagged(STEERING_ONLY, turning, car);
 		if (glass) {
-			faces += countFaces(glass);
+			boxes += glass.elements.length;
 			const shown = add('glass', glass);
 			parts.push(flagged(GLASS_APART, EMPTY, shown));
 			car = flagged(GLASS_ONLY, shown, car);
 		}
 		if (wheel) car = flagged(WHEEL_ONLY, wheel, car);
-		if (faces > MAX_FACES) warnings.push(`面が ${faces} あります。${MAX_FACES} 以下が目安です（多いほどゲームが重くなります）`);
+		if (boxes > MAX_BOXES) warnings.push(`車体のポリゴン（箱）が ${boxes} 個あります。${MAX_BOXES} 個以下が目安です（多いほどゲームが重くなります。ホイールは数えません）`);
 
 		// 画面のスロットに、斜めから見た車がちょうど収まる大きさにする。
 		const whole = boundsOf(visible);
@@ -823,7 +818,7 @@
 		// 共通のテクスチャにない色には、いちばん近い色を添える。
 		const near = color => [...palette].map(([other, name]) => ({ name, color: other, far: [16, 8, 0].reduce((sum, shift) => sum + ((color >> shift & 255) - (other >> shift & 255)) ** 2, 0) }))
 			.reduce((best, each) => each.far < best.far ? each : best);
-		return { problems, settings, files, config, faces, car, commons: [...commons], uncommon: [...uncommon.values()].map(each => ({ ...each, near: near(each.color) })) };
+		return { problems, settings, files, config, boxes, car, commons: [...commons], uncommon: [...uncommon.values()].map(each => ({ ...each, near: near(each.color) })) };
 	}
 
 	const quoted = text => /^[^\s\-?:,\[\]{}#&*!|>'"%@`][^:#,\[\]{}'"]*$/.test(text) && !/^(true|false|null|yes|no|on|off|~|[\d.+-]+)$/i.test(text.trim())
@@ -1153,7 +1148,7 @@
 				width: 720,
 				singleButton: true,
 				form: {
-					done: { type: 'info', text: `${count} 個のファイルを書き込みました（面の数: ${built.faces}）。\n\n次の内容を、サーバーの plugins/Man10Vehicle/vehicles/${escaped(id)}.yml として保存し、/vehicle admin reload で読み込んでください。同じものを、選んだフォルダの ${escaped(id)}.yml にも保存しました。` },
+					done: { type: 'info', text: `${count} 個のファイルを書き込みました（車体のポリゴン: ${built.boxes} 個）。\n\n次の内容を、サーバーの plugins/Man10Vehicle/vehicles/${escaped(id)}.yml として保存し、/vehicle admin reload で読み込んでください。同じものを、選んだフォルダの ${escaped(id)}.yml にも保存しました。` },
 					...(uncommon.length ? { uncommon: { type: 'info', text: `次の 1 色の素材は、このリソースパックの共通のテクスチャ（textures/${COMMON}）に同じ色がないので、この車のフォルダに書きました。共通の色に塗り直すと、共通のテクスチャを使います: ${uncommon.join('、')}` } } : {}),
 					config: { type: 'textarea', label: `${id}.yml`, value: built.config, height: 320, share_text: true, full_width: true },
 				},
@@ -1589,7 +1584,7 @@
 	let panel;
 
 	function status() {
-		if (!isCar()) return { size: null, wheel: '', grounded: true, faces: 0, materials: [], ready: false, chassis: false, steering: '' };
+		if (!isCar()) return { size: null, wheel: '', grounded: true, boxes: 0, materials: [], ready: false, chassis: false, steering: '' };
 		const settings = settingsOf(Project), unit = unitOf(settings), ignored = { errors: [] };
 		const body = bodyNodes().flatMap(node => boxesIn(node, ignored)), size = sizeOf(body), wheels = wheelsOf();
 		removeHidden(body);
@@ -1603,7 +1598,7 @@
 			grounded: off === undefined,
 			wheel: !wheels.length ? 'タイヤがありません' : off === undefined ? `外径 ${length(wheels[0].radius * 2)} ブロック・地面に付いています`
 				: `地面${off > 0 ? 'から' : 'に'} ${Math.abs(Math.round(off * 100))} cm ${off > 0 ? '浮いています' : '埋まっています'}`,
-			faces: body.reduce((sum, box) => sum + Object.keys(box.faces).length, 0),
+			boxes: body.length + (steeringGroup() ? cubesOf(steeringGroup()).length : 0),
 			steering: steeringGroup() && cubesOf(steeringGroup()).length ? `箱 ${cubesOf(steeringGroup()).length} 個・前輪と一緒に回ります` : 'ありません（回りません）',
 			materials: Texture.all.map(texture => ({ uuid: texture.uuid, name: nameOf(texture).replace(/^リム\s+[a-z0-9_]+\s+/, 'リム '), source: texture.source })).filter(material => material.name !== '人形'),
 		};
@@ -1635,7 +1630,7 @@
 	`;
 
 	const component = {
-		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, faces: 0, materials: [], chassis: false, steering: '' }, guide: true }),
+		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, boxes: 0, materials: [], chassis: false, steering: '' }, guide: true }),
 		methods: {
 			settings: () => editSettings(),
 			base: () => editBase(),
@@ -1656,7 +1651,7 @@
 					<tr><td>全高</td><td>{{ car.size.height }} ブロック</td></tr>
 					<tr><td>タイヤ</td><td :class="{ bad: !car.grounded }">{{ car.wheel }}</td></tr>
 					<tr><td>ハンドル</td><td>{{ car.steering }}</td></tr>
-					<tr><td>車体の面</td><td :class="{ bad: car.faces > 800 }">{{ car.faces }}（目安は 800 まで）</td></tr>
+					<tr><td>車体のポリゴン</td><td :class="{ bad: car.boxes > ${MAX_BOXES} }">{{ car.boxes }} 個（目安は ${MAX_BOXES} 個まで）</td></tr>
 				</table>
 				<h3>選んだ箱の素材を変える</h3>
 				<div class="materials">
