@@ -62,6 +62,7 @@ class Man10Vehicle : JavaPlugin() {
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, history, parking, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, history)
+        garage.onScrappedKey = menus::open
         for (listener in listOf(garage, menus, parking, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }

@@ -15,6 +15,7 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.giveOrDrop
+import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
@@ -47,6 +48,9 @@ class Garage(
 ) : Listener {
 
     private val settings: Settings get() = store.current
+
+    /** 廃車になっている車の鍵を、修理の画面を開ける人が使ったときに、その人と鍵を伝える先。 */
+    var onScrappedKey: (Player, KeyData) -> Unit = { _, _ -> }
 
     // 読み込み中の車。2 回目のクリックで 2 台目を出さないようにする。
     private val loading = HashSet<UUID>()
@@ -167,8 +171,10 @@ class Garage(
                 loading.remove(key.vehicleId)
                 player.sendMessage(Messages.error("この車は廃車になっています。"))
                 player.sendMessage(
-                    Messages.detail("${VehicleManager.BROKEN_HELP} 修理代: ").append(Messages.price(payments.describe(settings.repairCost(model, found.damage)))),
+                    Messages.detail("修理すると、また出せます。修理代: ").append(Messages.price(payments.describe(settings.repairCost(model, found.damage)))),
                 )
+                // 修理は /vehicle tune の画面でする。そのコマンドを使える人には、そのまま画面を開く。
+                if (player.hasPermission(Permissions.USER)) onScrappedKey(player, key)
                 return@lookUp
             }
             val ground = clicked ?: player.location
