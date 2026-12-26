@@ -57,10 +57,10 @@ class VehicleKeys(plugin: Plugin) {
         }
     }
 
-    /** [player] が持っている [key] の鍵をすべて、エンチャントされたアイテムのように光らせる。 */
-    fun glint(player: Player, key: KeyData) {
+    /** [player] が持っている [key] の鍵をすべて、エンチャントされたアイテムのように光らせる。[on] でなければ、光らせるのをやめる。 */
+    fun glint(player: Player, key: KeyData, on: Boolean = true) {
         for (item in player.inventory.contents) {
-            if (read(item) == key) item?.editMeta { it.setEnchantmentGlintOverride(true) }
+            if (read(item) == key) item?.editMeta { it.setEnchantmentGlintOverride(if (on) true else null) }
         }
     }
 

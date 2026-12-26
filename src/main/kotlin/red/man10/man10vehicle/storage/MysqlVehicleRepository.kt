@@ -84,10 +84,15 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean = db.withConnection { connection ->
+    override fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean = moveLevel(id, upgrade, from, from + 1)
+
+    override fun lower(id: UUID, upgrade: Upgrade, from: Int): Boolean = moveLevel(id, upgrade, from, from - 1)
+
+    /** 車 [id] の [upgrade] を、レベル [from] から [to] にする。車がもう [from] でなければ false を返す。 */
+    private fun moveLevel(id: UUID, upgrade: Upgrade, from: Int, to: Int): Boolean = db.withConnection { connection ->
         val column = levelColumn(upgrade)
         connection.prepareStatement("UPDATE vehicle SET $column = ? WHERE id = ? AND $column = ?").use { statement ->
-            statement.setInt(1, from + 1)
+            statement.setInt(1, to)
             statement.setString(2, id.toString())
             statement.setInt(3, from)
             statement.executeUpdate() == 1

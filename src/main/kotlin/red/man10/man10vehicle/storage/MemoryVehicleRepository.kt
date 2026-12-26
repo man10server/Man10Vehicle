@@ -56,6 +56,14 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     @Synchronized
+    override fun lower(id: UUID, upgrade: Upgrade, from: Int): Boolean {
+        val entry = entries[id] ?: return false
+        if (entry.record.tuning.level(upgrade) != from) return false
+        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, from - 1))
+        return true
+    }
+
+    @Synchronized
     override fun setDamage(id: UUID, damage: Int) {
         val entry = entries[id] ?: return
         entry.record = entry.record.with(damage = damage)

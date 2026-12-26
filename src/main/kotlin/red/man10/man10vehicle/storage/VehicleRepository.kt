@@ -95,6 +95,11 @@ interface VehicleRepository {
      */
     fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean
 
+    /**
+     * 車 [id] の [upgrade] を、レベル [from] から 1 つ下のレベルに下げる。車がもうそのレベルでなければ false を返す。
+     */
+    fun lower(id: UUID, upgrade: Upgrade, from: Int): Boolean
+
     fun setDamage(id: UUID, damage: Int)
 
     fun setAppearance(id: UUID, appearance: Appearance)
