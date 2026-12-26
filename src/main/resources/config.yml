@@ -98,11 +98,11 @@ upgrades:
       - { money: 500000 }
   # 壊れにくさ。effects は倍率ではなく、衝突してもダメージを受けない確率（0〜1）です。
   toughness:
-    effects: [0.0, 0.25, 0.5, 0.9]
+    effects: [0.0, 0.25, 0.5, 0.75]
     costs:
       - { ticket: 2 }
-      - { ticket: 3 }
-      - { ticket: 5 }
+      - { ticket: 4 }
+      - { ticket: 8 }
   # 鍵のエフェクト。性能は変わらず、見た目だけのカスタマイズです。
   # effects が 0 より大きいレベルになると、車の鍵がエンチャントされたアイテムのように光ります。
   key_glint:
@@ -144,7 +144,7 @@ paint:
 #   damage_speed: 最高速度に対してこの割合以上の速さで、何かにぶつかったとき。
 #   fall_height:  このブロック数以上の高さから落ちて、着地したとき。
 crash:
-  damage_speed: 0.9
+  damage_speed: 0.8
   fall_height: 3.0
 
 # 点灯したランプが周りを照らす明かり。

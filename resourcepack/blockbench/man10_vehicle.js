@@ -854,7 +854,6 @@
 			`  turning_radius: ${settings.turning_radius}`,
 			`  braking_distance: ${settings.braking_distance}`,
 			`durability: ${settings.durability}`,
-			'price_multiplier: 1.0',
 			`price: { ticket: ${settings.price} }`,
 			'wheels:',
 			`  radius: ${round(radius, 3)}`,
