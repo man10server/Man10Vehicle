@@ -51,13 +51,9 @@ tasks {
         dependsOn(shadowJar)
     }
 
-    // 同梱の config.yml にある車を描くサンプルのリソースパックを、サーバーから配れるように zip にする。
+    // 同梱の車種（見本の車）を描くサンプルのリソースパックを、サーバーから配れるように zip にする。
     register<Zip>("samplePack") {
-        from("resourcepack/pack")
-        from("resourcepack/sample") {
-            // 車種の番号の登録（items）は、どのパックでも同じファイルになる。見本の車の分も入っている pack のものを使う。
-            exclude("pack.mcmeta", "assets/minecraft/items/**", "assets/minecraft/atlases/**")
-        }
+        from("resourcepack/sample")
         archiveFileName.set("Man10Vehicle-sample-pack.zip")
         destinationDirectory.set(layout.buildDirectory.dir("resourcepack"))
     }

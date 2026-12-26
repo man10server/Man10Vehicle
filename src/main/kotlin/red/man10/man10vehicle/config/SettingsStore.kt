@@ -53,7 +53,7 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
         const val VEHICLES = "vehicles"
 
         // プラグインに同梱の車種。フォルダの中身は一覧できないので、ここに並べる。
-        private val BUNDLED = listOf("tofu", "chiron", "cybertruck")
+        private val BUNDLED = listOf("tofu")
 
         /**
          * [plugin] の設定のファイルを読む。ファイルがなければ、同梱のものを置いてから読む。

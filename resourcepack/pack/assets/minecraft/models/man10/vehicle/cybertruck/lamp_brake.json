@@ -1,9 +1,0 @@
-{
-  "parent": "man10/vehicle/cybertruck/base",
-  "textures": {
-    "lamp": "man10/vehicle/common/lamp_brake"
-  },
-  "elements": [
-    {"from": [-0.9715, 12.0111, 25.3713], "to": [16.9205, 12.555, 25.7893], "rotation": {"angle": 22.5, "axis": "x", "origin": [9.8905, 8.3651, 19.2993]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "east": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "south": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "west": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "up": {"uv": [0, 0, 16, 16], "texture": "#lamp"}, "down": {"uv": [0, 0, 16, 16], "texture": "#lamp"}}, "light_emission": 15}
-  ]
-}
