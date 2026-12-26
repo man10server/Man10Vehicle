@@ -158,6 +158,17 @@ class VehicleModel(
 
             fun positive(key: String): Double = number(key).also { require(it > 0.0) { "$path.$key は 0 より大きくしてください（現在の値: $it）" } }
 
+            // 以前は、ゲームの中の単位（ブロック/tick）で書いていた。同じ名前のまま読むと、桁の違う値になってしまう。
+            for ((old, now) in RENAMED_PERFORMANCE) {
+                require(!section.isSet("performance.$old")) { "$path.performance.$old は使えなくなりました。$now で書いてください" }
+            }
+            val performance = Performance.ofCatalog(
+                maxSpeedKmh = positive("performance.max_speed_kmh"),
+                zeroTo100Seconds = positive("performance.zero_to_100_seconds"),
+                turningRadius = positive("performance.turning_radius"),
+                brakingDistance = positive("performance.braking_distance"),
+            )
+
             val name = section.getString("name", null)
             require(!name.isNullOrBlank()) { "$path.name を書いてください" }
             val customModelData = section.get("custom_model_data", null)
@@ -239,12 +250,7 @@ class VehicleModel(
                 height = positive("size.height"),
                 seats = seats,
                 riderScale = positive("rider_scale"),
-                performance = Performance(
-                    maxSpeed = positive("performance.max_speed"),
-                    acceleration = positive("performance.acceleration"),
-                    turnRate = positive("performance.turn_rate"),
-                    braking = positive("performance.braking"),
-                ),
+                performance = performance,
                 durability = durability,
                 priceMultiplier = positive("price_multiplier"),
                 price = Cost.parse(price.getValues(false), "$path.price"),
@@ -297,5 +303,13 @@ class VehicleModel(
         // 色の枠は、それを並べる画面の 1 行に入る数まで。パーツは 2 行に入る数まで。
         private const val MAX_COLORS = 7
         private const val MAX_OPTIONS = 14
+
+        // 走行性能の、以前の項目の名前と、代わりに書く項目。
+        private val RENAMED_PERFORMANCE = mapOf(
+            "max_speed" to "max_speed_kmh（最高速度、km/h）",
+            "acceleration" to "zero_to_100_seconds（0→100 km/h にかかる秒数）",
+            "turn_rate" to "turning_radius（最小回転半径、m）",
+            "braking" to "braking_distance（100 km/h からの制動距離、m）",
+        )
     }
 }
