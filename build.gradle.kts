@@ -65,10 +65,13 @@ tasks {
     // 車モデルを作る人に渡す、見本の車 1 台だけのリソースパック。作り方の説明も一緒に入れる。
     register<Zip>("sampleCarPack") {
         from("resourcepack/sample")
+        // Blockbench のテンプレートとプラグイン。
+        from("resourcepack/blockbench") { into("blockbench") }
         from("docs") {
-            include("車モデルの作り方.md", "images/sample-car.jpg")
+            include("車モデルの作り方.md", "車をテンプレートから作る.md", "images/sample-car.jpg", "images/template.jpg")
             // zip の中の日本語のファイル名は、展開するソフトによって文字化けする。
             rename("車モデルの作り方.md", "README.md")
+            rename("車をテンプレートから作る.md", "TEMPLATE.md")
         }
         archiveFileName.set("Man10Vehicle-sample-car-pack.zip")
         destinationDirectory.set(layout.buildDirectory.dir("resourcepack"))

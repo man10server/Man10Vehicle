@@ -1,0 +1,1354 @@
+/*
+ * Man10Vehicle の車を作るための、Blockbench のプラグイン。
+ *
+ * テンプレート（chassis_template.bbmodel と car_template.bbmodel）から作った車を、次のように助ける。
+ *
+ *   - 画面に、1 ブロックごとの方眼、等身大のプレイヤー、自動で作られる左側を表示する。
+ *   - 土台のホイールベースや全幅を、画面で見ながら調整する。
+ *   - パネルに、車の大きさ（ブロック）、タイヤの接地、面の数を表示する。素材のボタンで、選んだ箱の素材を変える。
+ *   - 車 1 台分のファイルを、リソースパックへ書き出す。config.yml の設定も作る。
+ *
+ * どこに何を書き出すかは、docs/車モデルの作り方.md のとおり。グループとテクスチャの名前には意味があり、
+ * テンプレートを作る resourcepack/tools/template.py と揃えてある。
+ */
+(() => {
+	'use strict';
+
+	const ID = 'man10_vehicle';
+	const CATEGORY = 'man10/vehicle';
+	// 色の枠の番号。config.yml の colors の順番で、面の tintindex もこの番号にする。
+	const SLOT = { body: 0, rim: 1, sub: 2 };
+	const RIM_COLOR = 0xC0C0C0;
+
+	// グループの名前の始まり。どれでもないものは、車体として扱う。
+	const FRONT_WHEEL = '前輪', REAR_WHEEL = '後輪', SEATS = '座席', OPTIONS = 'オプション';
+	// 名前にこれが入ったグループの中身は、左側にも写す。
+	const MIRRORED = '左は自動';
+	// 座席の人形のうち、底の中心が座席の位置になる箱。
+	const DUMMY_BODY = '体';
+
+	// 土台の床のグループと、前から順に並ぶ箱。タイヤの間の 2 つは、タイヤをよけて細くする。
+	const CHASSIS = 'シャーシ';
+	const FLOORS = ['床 前端', '床 前輪の間', '床 中央', '床 後輪の間', '床 後端'];
+	// 床の厚み、タイヤのまわりの空き、全幅の端からタイヤまでの距離（モデルの単位）。
+	const FLOOR_THICKNESS = 0.6, WHEEL_GAP = 0.4, WHEEL_INSET = 0.2;
+	// 土台の寸法の例（ブロック）。
+	const BASES = {
+		kei: { name: '軽自動車', wheelbase: 2.3, width: 1.4, front: 0.5, rear: 0.4, floor: 0.15, diameter: 0.54, tyre: 0.18 },
+		sedan: { name: 'セダン', wheelbase: 2.6, width: 1.85, front: 0.85, rear: 0.95, floor: 0.14, diameter: 0.6, tyre: 0.22 },
+		sport: { name: 'スポーツカー', wheelbase: 2.5, width: 1.95, front: 0.9, rear: 0.8, floor: 0.1, diameter: 0.64, tyre: 0.26 },
+		van: { name: 'バン', wheelbase: 2.6, width: 1.7, front: 0.75, rear: 1, floor: 0.17, diameter: 0.62, tyre: 0.2 },
+		kei_truck: { name: '軽トラック', wheelbase: 1.9, width: 1.4, front: 0.6, rear: 0.7, floor: 0.25, diameter: 0.52, tyre: 0.16 },
+	};
+
+	// テクスチャの名前と、書き出すときの扱い。リムは「リム <id> <表示名>」という名前で、いくつでも足せる。
+	const MATERIALS = {
+		'塗装': { file: 'paint', slot: SLOT.body },
+		'サブ塗装': { file: 'paint2', slot: SLOT.sub },
+		'黒': { file: 'black' },
+		'濃い灰': { file: 'dark' },
+		'銀': { file: 'silver' },
+		'シート': { file: 'seat' },
+		'ガラス': { file: 'glass', glass: true },
+		'ヘッドライト': { file: 'lamp_head', lamp: 'head' },
+		'ブレーキランプ': { file: 'lamp_brake', lamp: 'brake' },
+		'タイヤ': { file: 'tire' },
+		'人形': { file: 'dummy', dummy: true },
+	};
+	// 点灯したランプの色と、プラグインが立てるフラグの番号。
+	const LAMPS = { brake: { flag: 0, color: [255, 45, 35] }, head: { flag: 1, color: [255, 250, 225] } };
+	const WHEELS_APART = 2;
+	// 点灯したランプを、消えているランプよりどれだけ大きくするか。
+	const LAMP_GROW = 0.1;
+	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
+	const FLICKER = 0.1;
+	const MAX_FACES = 1000;
+
+	const SIDES = ['north', 'east', 'south', 'west', 'up', 'down'];
+	const MIRROR_SIDE = { north: 'north', south: 'south', up: 'up', down: 'down', east: 'west', west: 'east' };
+	// 面の向き。[軸, 正の側か]。
+	const NORMAL = { west: [0, false], east: [0, true], down: [1, false], up: [1, true], north: [2, false], south: [2, true] };
+
+	const DEFAULTS = {
+		id: '', name: '', number: 20, scale: 1.6, rider_scale: 0.75,
+		max_speed: 0.6, acceleration: 0.2, turn_rate: 4, durability: 15, price: 3, trunk: 9,
+		exported_to: '',
+	};
+
+	const round = (value, digits = 4) => Number(value.toFixed(digits)) + 0;
+	const settingsOf = project => Object.assign({}, DEFAULTS, project && project[ID]);
+	/** モデルの 1 単位が、ワールドで何ブロックになるか。 */
+	const unitOf = settings => settings.scale / 16;
+	const isCar = () => !!Project && Format.id === 'java_block' && (Project[ID]?.scale > 0 || Group.all.some(group => group.name === '車体'));
+
+	// --- モデルを読む ---------------------------------------------------------------------------
+
+	function materialOf(texture) {
+		const name = texture.name.replace(/\.png$/i, '').trim();
+		if (Object.hasOwn(MATERIALS, name)) return { name, texture, ...MATERIALS[name] };
+		const rim = name.match(/^リム\s+([a-z0-9_]+)(?:\s+(.+))?$/);
+		if (rim) return { name, texture, file: 'rim_' + rim[1], slot: SLOT.rim, rim: { id: rim[1], name: rim[2] || rim[1] } };
+		// 作る人が足した絵。ファイル名に使えない名前なら、番号で付ける。
+		return { name, texture, file: /^[a-z0-9_]+$/.test(name) ? name : 'texture_' + Texture.all.indexOf(texture) };
+	}
+
+	/** 塗装の素材。素材を付けていない面は、塗装として扱う。 */
+	const paint = () => Texture.all.find(texture => materialOf(texture).slot === SLOT.body);
+
+	/** Blockbench の箱 [cube] を、書き出し用の箱にする。 */
+	function boxOf(cube, problems) {
+		const inflate = cube.inflate || 0;
+		const turned = [0, 1, 2].filter(axis => Math.abs(cube.rotation[axis]) > 1e-4);
+		if (turned.length > 1) problems.errors.push(`「${cube.name}」が 2 つの向きに回っています。回転は 1 つの軸だけにしてください`);
+		const faces = {};
+		for (const side of SIDES) {
+			const face = cube.faces[side];
+			// texture が null の面は、作らない面。
+			if (!face || face.texture === null) continue;
+			const texture = face.getTexture() || paint();
+			if (texture) faces[side] = { material: materialOf(texture), uv: face.uv.slice(), rotation: face.rotation || 0 };
+		}
+		return {
+			name: cube.name,
+			from: cube.from.map((value, axis) => Math.min(value, cube.to[axis]) - inflate),
+			to: cube.to.map((value, axis) => Math.max(value, cube.from[axis]) + inflate),
+			rotation: turned.length ? { axis: turned[0], angle: cube.rotation[turned[0]], origin: cube.origin.slice() } : null,
+			faces,
+		};
+	}
+
+	/** [box] を、車の左右の中心（x = 8）で反対側に写したもの。 */
+	function mirrored(box) {
+		const faces = {};
+		for (const side in box.faces) {
+			const face = box.faces[side], [u0, v0, u1, v1] = face.uv;
+			faces[MIRROR_SIDE[side]] = { ...face, uv: [u1, v0, u0, v1] };
+		}
+		return {
+			name: box.name + ' 左',
+			from: [16 - box.to[0], box.from[1], box.from[2]],
+			to: [16 - box.from[0], box.to[1], box.to[2]],
+			rotation: box.rotation && {
+				axis: box.rotation.axis,
+				angle: box.rotation.axis === 0 ? box.rotation.angle : -box.rotation.angle,
+				origin: [16 - box.rotation.origin[0], box.rotation.origin[1], box.rotation.origin[2]],
+			},
+			faces,
+		};
+	}
+
+	const isMirrored = group => group.name.includes(MIRRORED);
+
+	/** [node] の中の箱を、順に [visit](箱, 左側にも写すか) へ渡す。書き出さない設定の箱は飛ばす。 */
+	function eachCube(node, visit, mirror = false) {
+		if (node.export === false) return;
+		if (node instanceof Cube) visit(node, mirror);
+		else if (node instanceof Group) for (const child of node.children) eachCube(child, visit, mirror || isMirrored(node));
+	}
+
+	/** [node] の中の箱を、左に写した分も含めて並べる。 */
+	function boxesIn(node, problems) {
+		const boxes = [];
+		eachCube(node, (cube, mirror) => {
+			const box = boxOf(cube, problems);
+			boxes.push(box);
+			if (mirror) boxes.push(mirrored(box));
+		});
+		return boxes;
+	}
+
+	const groupsNamed = start => Outliner.root.filter(node => node instanceof Group && node.export !== false && node.name.startsWith(start));
+
+	function corners(box) {
+		const points = [];
+		for (let index = 0; index < 8; index++) {
+			const point = [0, 1, 2].map(axis => (index >> axis & 1 ? box.to : box.from)[axis]);
+			if (box.rotation) {
+				const { axis, angle, origin } = box.rotation;
+				const [a, b] = [(axis + 1) % 3, (axis + 2) % 3];
+				const cos = Math.cos(angle * Math.PI / 180), sin = Math.sin(angle * Math.PI / 180);
+				const [p, q] = [point[a] - origin[a], point[b] - origin[b]];
+				point[a] = origin[a] + p * cos - q * sin;
+				point[b] = origin[b] + p * sin + q * cos;
+			}
+			points.push(point);
+		}
+		return points;
+	}
+
+	/** [boxes] 全体の範囲。箱がなければ null。 */
+	function boundsOf(boxes) {
+		if (!boxes.length) return null;
+		const points = boxes.flatMap(corners);
+		const edge = pick => [0, 1, 2].map(axis => pick(...points.map(point => point[axis])));
+		return { from: edge(Math.min), to: edge(Math.max) };
+	}
+
+	const usesMaterial = (box, test) => Object.values(box.faces).some(face => test(face.material));
+
+	/** タイヤ 1 本のグループ [group] の、中心・半径・幅。大きさは「タイヤ」の素材の箱で測る。 */
+	function measureWheel(group) {
+		const boxes = [];
+		eachCube(group, cube => boxes.push(boxOf(cube, { errors: [] })));
+		const rubber = boxes.filter(box => usesMaterial(box, material => material.file === 'tire'));
+		const bounds = boundsOf(rubber.length ? rubber : boxes);
+		if (!bounds) return null;
+		return {
+			group,
+			steers: group.name.startsWith(FRONT_WHEEL),
+			centre: [0, 1, 2].map(axis => (bounds.from[axis] + bounds.to[axis]) / 2),
+			radius: (bounds.to[1] - bounds.from[1]) / 2,
+			width: bounds.to[0] - bounds.from[0],
+			bottom: bounds.from[1],
+			outside: boxes.length ? boundsOf(boxes) : bounds,
+		};
+	}
+
+	const wheelsOf = () => [...groupsNamed(FRONT_WHEEL), ...groupsNamed(REAR_WHEEL)].map(measureWheel).filter(Boolean);
+
+	/** 座席の人形ごとの、座面の中心の位置。最初の 1 つが運転席。 */
+	function seatsOf() {
+		const seats = [];
+		for (const parent of groupsNamed(SEATS)) {
+			for (const group of parent.children) {
+				if (!(group instanceof Group) || group.export === false) continue;
+				const cubes = group.children.filter(child => child instanceof Cube);
+				const body = cubes.find(cube => cube.name.startsWith(DUMMY_BODY)) || cubes[0];
+				if (!body) continue;
+				seats.push({
+					name: group.name,
+					cubes,
+					at: [(body.from[0] + body.to[0]) / 2, Math.min(body.from[1], body.to[1]), (body.from[2] + body.to[2]) / 2],
+				});
+			}
+		}
+		return seats;
+	}
+
+	function bodyNodes() {
+		const others = [FRONT_WHEEL, REAR_WHEEL, SEATS, OPTIONS];
+		return Outliner.root.filter(node => !(node instanceof Group && others.some(start => node.name.startsWith(start))));
+	}
+
+	/** 「<id> <表示名>」という名前を分ける。id がなければ null。 */
+	function choiceName(name) {
+		const found = name.trim().match(/^([a-z0-9_]{1,32})(?:\s+(.+))?$/);
+		return found && { id: found[1], name: found[2] || found[1] };
+	}
+
+	/** 車の大きさ。ミラーのように横へ張り出す部品は、ぶつかる範囲に入れない。 */
+	function sizeOf(boxes) {
+		const bounds = boundsOf(boxes.filter(box => !box.name.includes('ミラー')));
+		if (!bounds) return null;
+		return {
+			width: 2 * Math.max(8 - bounds.from[0], bounds.to[0] - 8),
+			length: bounds.to[2] - bounds.from[2],
+			height: bounds.to[1],
+			centre: (bounds.from[2] + bounds.to[2]) / 2,
+		};
+	}
+
+	// --- 面を整理する ---------------------------------------------------------------------------
+
+	const isSolid = box => !box.rotation && SIDES.every(side => box.faces[side] && !box.faces[side].material.glass);
+
+	/** ほかの箱の中に完全に隠れていて、どこからも見えない面を除く。[boxes] を書き換える。 */
+	function removeHidden(boxes) {
+		const solids = boxes.filter(isSolid);
+		for (const box of boxes) {
+			if (box.rotation) continue;
+			for (const side of Object.keys(box.faces)) {
+				const [axis, positive] = NORMAL[side];
+				const at = (positive ? box.to : box.from)[axis];
+				// 面のすぐ外側まで埋まっていれば見えない。
+				const outside = at + (positive ? 0.01 : -0.01);
+				const hidden = solids.some(other => other !== box && [0, 1, 2].every(along => along === axis
+					? other.from[along] <= outside && outside <= other.to[along] && other.from[along] <= at && at <= other.to[along]
+					: other.from[along] <= box.from[along] && box.to[along] <= other.to[along]));
+				if (hidden) delete box.faces[side];
+			}
+		}
+	}
+
+	/** 色の違う面が、同じ向きでごく近くに重なっている箱の組。離れて見たときにちらつく。 */
+	function flickering(boxes) {
+		const pairs = new Set();
+		const flat = boxes.filter(box => !box.rotation);
+		flat.forEach((one, index) => {
+			for (const other of flat.slice(index + 1)) {
+				for (const side in one.faces) {
+					if (!other.faces[side] || one.faces[side].material.texture === other.faces[side].material.texture) continue;
+					const [axis, positive] = NORMAL[side], end = positive ? 'to' : 'from';
+					if (Math.abs(one[end][axis] - other[end][axis]) >= FLICKER - 1e-6) continue;
+					const overlaps = [0, 1, 2].every(along => along === axis
+						|| Math.min(one.to[along], other.to[along]) - Math.max(one.from[along], other.from[along]) > 0.05);
+					if (overlaps) pairs.add(`「${one.name}」と「${other.name}」`);
+				}
+			}
+		});
+		return [...pairs].filter(pair => !pair.includes(' 左」'));
+	}
+
+	// --- テクスチャ -----------------------------------------------------------------------------
+
+	function pixelsOf(texture) {
+		const canvas = document.createElement('canvas');
+		canvas.width = texture.width;
+		canvas.height = texture.height;
+		const context = canvas.getContext('2d');
+		context.drawImage(texture.canvas || texture.img, 0, 0);
+		return { canvas, context, image: context.getImageData(0, 0, canvas.width, canvas.height) };
+	}
+
+	/** [texture] で一番多く使われている、透明でない色。 */
+	function mainColor(texture) {
+		const { data } = pixelsOf(texture).image, counts = new Map();
+		let best = 0xFFFFFF, most = 0;
+		for (let at = 0; at < data.length; at += 4) {
+			if (data[at + 3] < 128) continue;
+			const color = data[at] << 16 | data[at + 1] << 8 | data[at + 2];
+			const count = (counts.get(color) || 0) + 1;
+			counts.set(color, count);
+			if (count > most) [best, most] = [color, count];
+		}
+		return best;
+	}
+
+	const brightness = (r, g, b) => r * 0.299 + g * 0.587 + b * 0.114;
+
+	/** [texture] の濃淡だけを残し、一番多い色を [color] に置き換えた絵。[color] が白なら、ゲームで塗装するための絵になる。 */
+	function recolored(texture, color) {
+		const { canvas, context, image } = pixelsOf(texture), base = mainColor(texture), { data } = image;
+		const level = brightness(base >> 16, base >> 8 & 255, base & 255);
+		for (let at = 0; at < data.length; at += 4) {
+			const ratio = level > 0 ? brightness(data[at], data[at + 1], data[at + 2]) / level : 1;
+			data[at] = Math.min(255, (color >> 16) * ratio);
+			data[at + 1] = Math.min(255, (color >> 8 & 255) * ratio);
+			data[at + 2] = Math.min(255, (color & 255) * ratio);
+		}
+		context.putImageData(image, 0, 0);
+		return canvas;
+	}
+
+	function solid([r, g, b]) {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 16;
+		const context = canvas.getContext('2d');
+		context.fillStyle = `rgb(${r}, ${g}, ${b})`;
+		context.fillRect(0, 0, 16, 16);
+		return canvas;
+	}
+
+	const hex = color => '#' + color.toString(16).toUpperCase().padStart(6, '0');
+
+	// --- 書き出す内容を作る ---------------------------------------------------------------------
+
+	const EMPTY = { type: 'minecraft:empty' };
+	const flagged = (index, on, off) => ({ type: 'minecraft:condition', property: 'minecraft:custom_model_data', index, on_true: on, on_false: off });
+	const chosen = (index, cases, fallback) => ({
+		type: 'minecraft:select', property: 'minecraft:custom_model_data', index,
+		cases: cases.map(([when, model]) => ({ when, model })), fallback,
+	});
+
+	/**
+	 * いま開いている車から、書き出すファイルと config.yml の設定を作る。
+	 * errors があるときは書き出せない。warnings は、書き出せるが、直したほうがよいこと。
+	 */
+	function build() {
+		const settings = settingsOf(Project), unit = unitOf(settings), problems = { errors: [], warnings: [] };
+		const { errors, warnings } = problems;
+		const files = {}, textures = {};
+		const ref = `${CATEGORY}/${settings.id}`;
+		const cm = units => Math.round(units * unit * 100);
+
+		if (!/^[a-z0-9_]{1,32}$/.test(settings.id)) errors.push('「車の設定」で、車種 id を半角の英小文字・数字・_ で決めてください');
+		if (!settings.name.trim()) errors.push('「車の設定」で、表示名を決めてください');
+		if (!Number.isInteger(settings.number) || settings.number < 1) errors.push('「車の設定」の番号は、1 以上の整数にしてください');
+		if (!Number.isInteger(settings.trunk) || settings.trunk < 0 || settings.trunk > 54 || settings.trunk % 9) errors.push('トランクは、0〜54 の 9 の倍数にしてください');
+
+		const body = bodyNodes().flatMap(node => boxesIn(node, problems));
+		const size = sizeOf(body), wheels = wheelsOf(), seats = seatsOf();
+		if (!size) errors.push('車体の箱がありません');
+		if (!wheels.some(wheel => wheel.steers)) errors.push(`「${FRONT_WHEEL}」のグループがありません`);
+		if (!seats.length) errors.push(`「${SEATS}」のグループに人形がありません`);
+		if (errors.length) return { problems };
+
+		// 車の前後の中心を、モデルの中心（z = 8）に合わせる。作る人は、中心を気にしなくてよい。
+		const shift = Math.abs(size.centre - 8) < 0.05 ? 0 : 8 - size.centre;
+		const move = (box, by) => ({
+			...box,
+			from: box.from.map((value, axis) => value + by[axis]),
+			to: box.to.map((value, axis) => value + by[axis]),
+			rotation: box.rotation && { ...box.rotation, origin: box.rotation.origin.map((value, axis) => value + by[axis]) },
+		});
+		const centred = boxes => boxes.map(box => move(box, [0, 0, shift]));
+
+		const useTexture = material => {
+			if (material.dummy) errors.push('座席の人形の素材が、車の部品に使われています');
+			textures[material.file] ??= material;
+			return material.file;
+		};
+
+		/** [boxes] のうち [pick] に合う面を、モデル 1 つ分の JSON にする。面がなければ null。 */
+		const model = (boxes, pick = () => true, { glow = false } = {}) => {
+			const used = {}, elements = [];
+			for (const box of boxes) {
+				const faces = {};
+				for (const side of SIDES) {
+					const face = box.faces[side];
+					if (!face || !pick(face.material)) continue;
+					const { material } = face;
+					const key = glow ? `lamp_${material.lamp}_on` : useTexture(material);
+					used[key] = `${ref}/${key}`;
+					// 1 色の素材は、箱の大きさに関係なく、絵の全体を貼る。
+					const plain = glow || (Object.hasOwn(MATERIALS, material.name) && isPlain(material.texture));
+					const resolution = [Project.texture_width, Project.texture_height];
+					const uv = plain ? [0, 0, 16, 16] : face.uv.map((value, index) => round(Math.clamp(value * 16 / resolution[index % 2], 0, 16)));
+					faces[side] = { uv, texture: '#' + key };
+					if (face.rotation && !plain) faces[side].rotation = face.rotation;
+					if (!glow && material.slot !== undefined) faces[side].tintindex = material.slot;
+				}
+				if (!Object.keys(faces).length) continue;
+				const element = { name: box.name, from: box.from.map(value => round(value)), to: box.to.map(value => round(value)) };
+				if ([...element.from, ...element.to].some(value => value < -16 || value > 32)) {
+					errors.push(`「${box.name}」が、モデルを置ける範囲からはみ出しています。車を小さく作って「大きさの倍率」を上げてください`);
+				}
+				if (box.rotation) element.rotation = { angle: round(box.rotation.angle), axis: 'xyz'[box.rotation.axis], origin: box.rotation.origin.map(value => round(value)) };
+				if (glow) element.light_emission = 15;
+				element.faces = faces;
+				elements.push(element);
+			}
+			if (!elements.length) return null;
+			return { format_version: '1.21.6', parent: `${ref}/base`, textures: used, elements };
+		};
+		const plainness = new Map();
+		const isPlain = texture => {
+			if (!plainness.has(texture)) {
+				const { data } = pixelsOf(texture).image;
+				plainness.set(texture, data.every((value, at) => value === data[at % 4]));
+			}
+			return plainness.get(texture);
+		};
+
+		const sub = Texture.all.find(texture => materialOf(texture).slot === SLOT.sub);
+		const base = paint();
+		const colors = [{ name: 'ボディ', color: base ? mainColor(base) : 0xFFFFFF }, { name: 'ホイール', color: RIM_COLOR }];
+		const usesSub = Cube.all.some(cube => cube.export !== false && SIDES.some(side => {
+			const texture = cube.faces[side].texture !== null && cube.faces[side].getTexture();
+			return texture && texture === sub;
+		}));
+		if (usesSub) colors.push({ name: 'サブカラー', color: mainColor(sub) });
+		const tints = colors.map(({ color }, index) => ({ type: 'minecraft:custom_model_data', index, default: color }));
+		let faces = 0;
+		const countFaces = json => json.elements.reduce((sum, element) => sum + Object.keys(element.faces).length, 0);
+		const save = (name, json) => { files[`models/${ref}/${name}.json`] = json; };
+		const shown = name => ({ type: 'minecraft:model', model: `minecraft:${ref}/${name}`, tints });
+		const add = (name, json) => {
+			save(name, json);
+			return shown(name);
+		};
+
+		// 車体。窓は、向こう側が先に描かれるよう、別のモデルにして最後に重ねる。
+		const visible = centred(body);
+		removeHidden(visible);
+		const parts = [];
+		const bodyModel = model(visible, material => !material.glass);
+		if (bodyModel) {
+			bodyModel.textures.particle = `${ref}/${useTexture(base ? materialOf(base) : visible[0].faces[Object.keys(visible[0].faces)[0]].material)}`;
+			faces += countFaces(bodyModel);
+			parts.push(add('body', bodyModel));
+		}
+		const flicker = flickering(visible);
+		if (flicker.length) warnings.push(`次の箱は、色の違う面がほぼ同じ位置に重なっていて、ちらつきます。0.1 以上離してください: ${flicker.slice(0, 5).join('、')}${flicker.length > 5 ? ` ほか ${flicker.length - 5} 組` : ''}`);
+
+		// タイヤ。形は前輪のものを使い、後輪は位置だけを使う。
+		const front = wheels.find(wheel => wheel.steers);
+		const tyre = [];
+		eachCube(front.group, cube => tyre.push(boxOf(cube, problems)));
+		const rims = Texture.all.map(materialOf).filter(material => material.rim);
+		if (!rims.length) errors.push('「リム」のテクスチャがありません');
+		const placed = [], lone = [];
+		for (const box of tyre) {
+			const middle = move(box, front.centre.map(value => 8 - value));
+			lone.push(middle);
+			// 1 本だけのタイヤは左右どちらにも付くので、外側の部品（リム）を内側にも付ける。
+			if (!usesMaterial(box, material => material.file === 'tire')) lone.push(mirrored(middle));
+		}
+		for (const wheel of wheels) {
+			for (const box of tyre) {
+				const there = move(box, wheel.centre.map((value, axis) => value - front.centre[axis] + (axis === 2 ? shift : 0)));
+				placed.push(there, mirrored(there));
+			}
+			if (Math.abs(wheel.radius - front.radius) > 0.05 || Math.abs(wheel.width - front.width) > 0.05) warnings.push(`「${wheel.group.name}」の大きさが前輪と違います。ゲームでは、すべてのタイヤが前輪の形になります`);
+			if (Math.abs(wheel.bottom) * unit >= 0.01) warnings.push(`「${wheel.group.name}」が地面${wheel.bottom > 0 ? 'から' : 'に'} ${Math.abs(cm(wheel.bottom))} cm ${wheel.bottom > 0 ? '浮いて' : '埋まって'}います。パネルの「タイヤを地面に付ける」で直せます`);
+		}
+		const rimmed = (shape, boxes) => {
+			const json = model(boxes);
+			// リムの絵の名前を揃え、ほかの種類では、その絵だけを差し替える。
+			const used = Object.keys(json.textures).filter(key => key.startsWith('rim_'));
+			for (const key of used) delete json.textures[key];
+			json.textures.rim = `${ref}/${rims[0].file}`;
+			for (const element of json.elements) for (const face of Object.values(element.faces)) if (used.includes(face.texture.slice(1))) face.texture = '#rim';
+			if (shape === 'wheels') faces += countFaces(json);
+			rims.forEach((material, index) => {
+				useTexture(material);
+				save(`${shape}_${material.rim.id}`, index ? { parent: `${ref}/${shape}_${rims[0].rim.id}`, textures: { rim: `${ref}/${material.file}` } } : json);
+			});
+			const each = rims.map(({ rim }) => [rim.id, shown(`${shape}_${rim.id}`)]);
+			return each.length > 1 ? chosen(0, each.slice(1), each[0][1]) : each[0][1];
+		};
+		let wheelItem = EMPTY;
+		if (rims.length) {
+			parts.push(flagged(WHEELS_APART, EMPTY, rimmed('wheels', placed)));
+			wheelItem = rimmed('wheel', lone);
+		}
+
+		// 付け替えられるパーツ。0 番はホイール、1 番はクラクション。
+		const options = [
+			{ name: 'ホイール', icon: 'MUSIC_DISC_STAL', choices: rims.map(({ rim }, index) => ({ ...rim, cost: index ? 'money: 20000' : null })) },
+			{
+				name: 'クラクション', icon: 'GOAT_HORN', choices: [
+					{ id: 'horn', name: 'ノーマル', sound: 'minecraft:item.goat_horn.sound.1' },
+					{ id: 'deep', name: '低音', sound: 'minecraft:item.goat_horn.sound.6', cost: 'money: 10000' },
+					{ id: 'air', name: 'エアホーン', sound: 'minecraft:item.goat_horn.sound.5', cost: 'money: 10000' },
+					{ id: 'bell', name: 'ベル', sound: 'minecraft:block.bell.use', cost: 'money: 10000' },
+				],
+			},
+		];
+		groupsNamed(OPTIONS).flatMap(group => group.children).filter(node => node instanceof Group && node.export !== false).forEach(option => {
+			const index = options.length, choices = [{ id: 'none', name: 'なし' }], cases = [];
+			let most = 0;
+			for (const group of option.children) {
+				if (!(group instanceof Group) || group.export === false) {
+					if (group instanceof Cube) errors.push(`「${option.name}」の中の箱「${group.name}」は、「<id> <表示名>」という名前のグループに入れてください`);
+					continue;
+				}
+				const choice = choiceName(group.name);
+				if (!choice || choices.some(({ id }) => id === choice.id)) {
+					errors.push(`「${option.name}」の中のグループ「${group.name}」は、「sport スポーツ」のように、重ならない半角の id と表示名を並べた名前にしてください`);
+					continue;
+				}
+				choices.push({ ...choice, cost: 'money: 30000' });
+				const json = model(centred(boxesIn(group, problems)));
+				if (!json) continue;
+				most = Math.max(most, countFaces(json));
+				cases.push([choice.id, add(`option${index}_${choice.id}`, json)]);
+			}
+			if (choices.length === 1) return;
+			faces += most;
+			if (cases.length) parts.push(chosen(index, cases, EMPTY));
+			options.push({ name: option.name, icon: /ウイング|エアロ/.test(option.name) ? 'ELYTRA' : 'ITEM_FRAME', choices });
+		});
+		if (options.length > 14) errors.push('オプションは、ホイールとクラクションを含めて 14 個までです');
+		for (const option of options) if (option.choices.length > 28) errors.push(`「${option.name}」の選択肢は 28 個までです`);
+
+		// 点灯したランプ。消えているランプを、ひと回り大きく覆う光る箱。
+		for (const lamp in LAMPS) {
+			const lit = visible.filter(box => usesMaterial(box, material => material.lamp === lamp)).map(box => ({
+				...box, from: box.from.map(value => value - LAMP_GROW), to: box.to.map(value => value + LAMP_GROW),
+			}));
+			const json = model(lit, material => material.lamp === lamp, { glow: true });
+			if (!json) {
+				warnings.push(`「${lamp === 'head' ? 'ヘッドライト' : 'ブレーキランプ'}」の素材を使った箱がないので、点灯しません`);
+				continue;
+			}
+			faces += countFaces(json);
+			parts.push(flagged(LAMPS[lamp].flag, add(`lamp_${lamp}`, json), EMPTY));
+			files[`textures/${ref}/lamp_${lamp}_on.png`] = solid(LAMPS[lamp].color);
+		}
+		const glass = model(visible, material => material.glass);
+		if (glass) {
+			faces += countFaces(glass);
+			parts.push(add('glass', glass));
+		}
+		if (faces > MAX_FACES) warnings.push(`面が ${faces} あります。${MAX_FACES} 以下が目安です（多いほどゲームが重くなります）`);
+
+		// 画面のスロットに、斜めから見た車がちょうど収まる大きさにする。
+		const whole = boundsOf(visible);
+		const [width, length, height] = [whole.to[0] - whole.from[0], whole.to[2] - whole.from[2], whole.to[1]];
+		const icon = 19 / (0.72 * (width + length));
+		save('base', {
+			display: {
+				gui: { rotation: [24, 135, 0], translation: [0, round((8 - height / 2) * icon), 0], scale: [icon, icon, icon].map(value => round(value)) },
+				ground: { scale: [0.3, 0.3, 0.3] },
+				fixed: { translation: [0, round(8 - height / 2), 0], scale: [0.6, 0.6, 0.6] },
+			},
+		});
+
+		for (const [file, material] of Object.entries(textures)) {
+			const { texture } = material;
+			for (const length of [texture.width, texture.height]) {
+				if (length < 16 || length & length - 1) {
+					warnings.push(`テクスチャ「${texture.name}」の大きさは、16・32・64・128 のどれかにしてください（いまは ${texture.width}×${texture.height}）`);
+					break;
+				}
+			}
+			const tinted = material.slot === SLOT.body || material.slot === SLOT.sub;
+			files[`textures/${ref}/${file}.png`] = tinted ? recolored(texture, 0xFFFFFF) : pixelsOf(texture).canvas;
+		}
+
+		// 座席。人形の頭が、屋根などに当たっていないかも確かめる。
+		const seatLines = seats.map(({ name, at }) => {
+			const scale = settings.rider_scale / unit;
+			const head = { from: [at[0] - 0.235 * scale, at[1] + 0.9 * scale, at[2] - 0.235 * scale], to: [at[0] + 0.235 * scale, at[1] + 1.2 * scale, at[2] + 0.235 * scale] };
+			const hit = body.find(box => !box.rotation && !usesMaterial(box, material => material.glass)
+				&& [0, 1, 2].every(axis => box.from[axis] < head.to[axis] && head.from[axis] < box.to[axis]));
+			if (hit) warnings.push(`「${name}」の人の頭が「${hit.name}」に当たっています。座席を下げるか、「乗る人の大きさ」を小さくしてください`);
+			return { right: (at[0] - 8) * unit, up: at[1] * unit, forward: (8 - at[2] - shift) * unit };
+		});
+
+		const placesOf = wheel => [1, -1].map(side => ({ right: side * (wheel.centre[0] - 8) * unit, forward: (8 - wheel.centre[2] - shift) * unit, steers: wheel.steers }));
+		const config = configOf(settings, {
+			size: { width: size.width * unit, length: size.length * unit, height: size.height * unit },
+			seats: seatLines, radius: front.centre[1] * unit, places: wheels.flatMap(placesOf), colors, options,
+		});
+		return { problems, settings, files, config, faces, items: { golden_shovel: { type: 'minecraft:composite', models: parts }, air: wheelItem } };
+	}
+
+	const quoted = text => /^[^\s\-?:,\[\]{}#&*!|>'"%@`][^:#,\[\]{}'"]*$/.test(text) && !/^(true|false|null|yes|no|on|off|~|[\d.+-]+)$/i.test(text.trim())
+		? text : `'${text.replaceAll("'", "''")}'`;
+
+	/** config.yml の models に貼る、この車種の設定。 */
+	function configOf(settings, { size, seats, radius, places, colors, options }) {
+		const number = value => String(round(value, 2));
+		const snug = value => String(round(Math.ceil(value * 20 - 0.6) / 20, 2));
+		const lines = [
+			`  ${settings.id}:`,
+			`    name: ${quoted(settings.name.trim())}`,
+			`    custom_model_data: ${settings.number}`,
+			`    scale: ${settings.scale}`,
+			`    size: { width: ${snug(size.width)}, length: ${snug(size.length)}, height: ${snug(size.height)} }`,
+			'    seats:',
+			...seats.map(seat => `      - { right: ${number(seat.right)}, up: ${number(seat.up)}, forward: ${number(seat.forward)} }`),
+			`    rider_scale: ${settings.rider_scale}`,
+			'    performance:',
+			`      max_speed: ${settings.max_speed}`,
+			`      acceleration: ${settings.acceleration}`,
+			`      turn_rate: ${settings.turn_rate}`,
+			'      braking: 0.1',
+			`    durability: ${settings.durability}`,
+			'    price_multiplier: 1.0',
+			`    price: { ticket: ${settings.price} }`,
+			`    trunk: ${settings.trunk}`,
+			'    wheels:',
+			`      radius: ${round(radius, 3)}`,
+			'      places:',
+			...places.map(place => `        - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
+			'    colors:',
+			...colors.map(({ name, color }) => `      - { name: ${quoted(name)}, default: '${hex(color)}' }`),
+			'    options:',
+		];
+		for (const option of options) {
+			lines.push(`      - name: ${quoted(option.name)}`, `        icon: ${option.icon}`, '        choices:');
+			for (const { id, name, sound, cost } of option.choices) {
+				lines.push(`          - { id: ${quoted(id)}, name: ${quoted(name)}${sound ? `, sound: '${sound}'` : ''}${cost ? `, cost: { ${cost} }` : ''} }`);
+			}
+		}
+		return lines.join('\n') + '\n';
+	}
+
+	// --- リソースパックへ書き込む ---------------------------------------------------------------
+
+	const UNREGISTERED = { golden_shovel: { type: 'minecraft:model', model: 'minecraft:item/golden_shovel' }, air: EMPTY };
+
+	/** 番号の登録（items/<item>.json）の内容 [current] に、[number] 番として [model] を足す。ほかの番号は変えない。 */
+	function register(item, current, number, model, id) {
+		const definition = current ?? { model: { type: 'minecraft:range_dispatch', property: 'minecraft:custom_model_data', entries: [], fallback: UNREGISTERED[item] } };
+		const dispatch = definition.model;
+		if (dispatch?.type?.replace('minecraft:', '') !== 'range_dispatch' || !Array.isArray(dispatch.entries)) throw `items/${item}.json が、番号で登録する形になっていません`;
+		const same = JSON.stringify(UNREGISTERED[item]);
+		const existing = dispatch.entries.find(entry => entry.threshold === number);
+		if (existing && JSON.stringify(existing.model) !== same && !JSON.stringify(existing.model).includes(`${CATEGORY}/${id}/`)) {
+			const used = new Set(dispatch.entries.filter(entry => JSON.stringify(entry.model) !== same).map(entry => entry.threshold));
+			let free = number;
+			while (used.has(free)) free++;
+			throw `${number} 番は、ほかのアイテムが使っています。「車の設定」の番号を変えてください（${free} 番は空いています）`;
+		}
+		if (existing) existing.model = model;
+		else dispatch.entries.push({ threshold: number, model });
+		// 「渡された数以下で、最も大きい番号」が選ばれるので、次の番号が空いていれば、元の見た目に戻す。
+		if (!dispatch.entries.some(entry => entry.threshold === number + 1)) dispatch.entries.push({ threshold: number + 1, model: UNREGISTERED[item] });
+		dispatch.entries.sort((a, b) => a.threshold - b.threshold);
+		return definition;
+	}
+
+	/** モデルの JSON。箱は 1 つずつ 1 行に書く。 */
+	function modelText(json) {
+		const { elements, ...rest } = json;
+		const text = JSON.stringify(rest, null, 2).replace(/\[\s+([^\[\]{}]*?)\s+\]/g, (_, inner) => `[${inner.split(',').map(value => value.trim()).join(', ')}]`);
+		return (elements ? `${text.slice(0, -2)},\n  "elements": [\n${elements.map(element => '    ' + JSON.stringify(element)).join(',\n')}\n  ]\n}` : text) + '\n';
+	}
+
+	/** [built] を、リソースパックのフォルダ [pack] に書き込む。途中でやめることがあるので、先にすべての中身を決めてから書く。 */
+	function writePack(fs, path, pack, built) {
+		const { id, number } = built.settings, assets = path.join(pack, 'assets', 'minecraft'), writes = [];
+		const read = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+		for (const item in built.items) {
+			const file = path.join(assets, 'items', item + '.json');
+			writes.push([file, JSON.stringify(register(item, read(file), number, built.items[item], id), null, 2) + '\n']);
+		}
+		// textures/man10 の絵を、ゲームに読ませるための設定。
+		const atlasFile = path.join(assets, 'atlases', 'blocks.json'), atlas = read(atlasFile) ?? { sources: [] };
+		if (!atlas.sources.some(source => source.source === 'man10' && source.prefix === 'man10/')) {
+			atlas.sources.push({ type: 'minecraft:directory', source: 'man10', prefix: 'man10/' });
+			writes.push([atlasFile, JSON.stringify(atlas, null, 2) + '\n']);
+		}
+		const meta = path.join(pack, 'pack.mcmeta');
+		if (!fs.existsSync(meta)) writes.push([meta, JSON.stringify({ pack: { pack_format: 64, description: 'Man10Vehicle' } }, null, 2) + '\n']);
+		for (const [name, content] of Object.entries(built.files)) {
+			const data = content instanceof HTMLCanvasElement ? Buffer.from(content.toDataURL('image/png').split(',')[1], 'base64') : modelText(content);
+			writes.push([path.join(assets, ...name.split('/')), data]);
+		}
+		writes.push([path.join(pack, `config-${id}.yml`), '# config.yml の models: の中に貼り付けてください。\n' + built.config]);
+		for (const [file, data] of writes) {
+			fs.mkdirSync(path.dirname(file), { recursive: true });
+			fs.writeFileSync(file, data);
+		}
+		return writes.length;
+	}
+
+	const escaped = text => text.replace(/[\\`*_\[\]<>&]/g, '\\$&');
+
+	const list = lines => [...new Set(lines)].map(line => '- ' + escaped(line)).join('\n');
+
+	function say(title, message, icon = 'info') {
+		Blockbench.showMessageBox({ title, message, icon, width: 640, buttons: ['OK'] });
+	}
+
+	function exportCar() {
+		let built;
+		try {
+			built = build();
+		} catch (error) {
+			console.error(error);
+			return say('書き出せませんでした', '予想していない問題が起きました: ' + escaped(String(error)), 'error');
+		}
+		const { errors, warnings } = built.problems;
+		if (errors.length) return say('書き出す前に、直してください', list(errors), 'error');
+		const settings = built.settings;
+		new Dialog({
+			id: ID + '_export',
+			title: `「${settings.name}」を書き出す`,
+			width: 680,
+			buttons: ['書き出す', 'やめる'],
+			form: {
+				pack: { type: 'folder', label: 'リソースパック', value: settings.exported_to || localStorage.getItem(ID + '_pack') || '', description: 'assets が入っているフォルダ。空のフォルダを選ぶと、この車だけのリソースパックになります' },
+				...(warnings.length ? { warnings: { type: 'info', text: `**このままでも書き出せますが、確かめてください**\n\n${list(warnings)}` } } : {}),
+			},
+			onConfirm({ pack }) {
+				if (!pack) {
+					Blockbench.showQuickMessage('リソースパックのフォルダを選んでください', 2000);
+					return false;
+				}
+				this.hide();
+				exportTo(pack, built);
+			},
+		}).show();
+	}
+
+	function exportTo(pack, built, confirmed = false) {
+		const fs = requireNativeModule('fs', { scope: pack, message: '選んだリソースパックに、車のファイルを書き込みます。' });
+		if (!fs) return;
+		const path = requireNativeModule('path'), { id } = built.settings;
+		const ask = message => Blockbench.showMessageBox({ title: '確認', message, icon: 'warning', buttons: ['書き込む', 'やめる'], confirm: 0, cancel: 1 }, button => {
+			if (button === 0) exportTo(pack, built, true);
+		});
+		try {
+			if (!confirmed) {
+				const contents = fs.readdirSync(pack).filter(name => !name.startsWith('.'));
+				if (contents.length && !contents.includes('assets')) return ask('このフォルダには assets がなく、リソースパックではないようです。ここに書き込みますか？');
+				if (built.settings.exported_to !== pack && fs.existsSync(path.join(pack, 'assets', 'minecraft', 'models', ...CATEGORY.split('/'), id))) {
+					return ask(`このリソースパックには、すでに ${escaped(id)} という車があります。上書きしますか？`);
+				}
+			}
+			const count = writePack(fs, path, pack, built);
+			localStorage.setItem(ID + '_pack', pack);
+			Project[ID] = { ...settingsOf(Project), exported_to: pack };
+			Project.saved = false;
+			new Dialog({
+				id: ID + '_done',
+				title: '書き出しました',
+				width: 720,
+				singleButton: true,
+				form: {
+					done: { type: 'info', text: `${count} 個のファイルを書き込みました（面の数: ${built.faces}）。\n\n次の設定を、サーバーの config.yml の models: の中に貼り付けてください。同じものを config-${escaped(id)}.yml にも保存しました。` },
+					config: { type: 'textarea', label: 'config.yml', value: built.config, height: 320, share_text: true, full_width: true },
+				},
+			}).show();
+		} catch (error) {
+			console.error(error);
+			say('書き出せませんでした', escaped(String(error?.message ?? error)), 'error');
+		}
+	}
+
+	// --- 車の設定 -------------------------------------------------------------------------------
+
+	const cubesOf = group => {
+		const cubes = [];
+		group.forEachChild(child => cubes.push(child), Cube);
+		return cubes;
+	};
+
+	/** 点 [centre] を中心に、[cube] を軸ごとに [by] 倍して、[move] だけ動かす。 */
+	function resize(cube, centre, by, move = [0, 0, 0]) {
+		const place = point => point.map((value, axis) => round(centre[axis] + (value - centre[axis]) * by[axis] + move[axis]));
+		const [from, to, origin] = [cube.from, cube.to, cube.origin].map(place);
+		cube.from.V3_set(from);
+		cube.to.V3_set(to);
+		cube.origin.V3_set(origin);
+	}
+
+	/** タイヤを地面に付ける。[radius] と [width] を渡すと、その大きさにも変える。単位はモデルの単位。 */
+	function fitWheels(radius, width) {
+		for (const wheel of wheelsOf()) {
+			const by = radius ? radius / wheel.radius : 1, wide = width ? width / wheel.width : 1;
+			const drop = wheel.radius * by - wheel.centre[1];
+			for (const cube of cubesOf(wheel.group)) resize(cube, wheel.centre, [wide, by, by], [0, drop, 0]);
+		}
+	}
+
+	function editCubes(name, cubes, change) {
+		Undo.initEdit({ elements: cubes });
+		change();
+		Canvas.updateView({ elements: cubes, element_aspects: { transform: true, geometry: true } });
+		Undo.finishEdit(name, { elements: cubes });
+		updateSelection();
+	}
+
+	// --- 土台 -----------------------------------------------------------------------------------
+
+	const chassisGroup = () => Group.all.find(group => group.name === CHASSIS);
+
+	/** 土台のいまの寸法（ブロック）。土台のない車なら null。 */
+	function measureBase() {
+		const group = chassisGroup(), wheels = wheelsOf();
+		const front = wheels.find(wheel => wheel.steers), rear = wheels.find(wheel => !wheel.steers);
+		const cubes = group ? cubesOf(group) : [];
+		if (!front || !rear || !FLOORS.every(name => cubes.some(cube => cube.name === name))) return null;
+		const floor = boundsOf(cubes.filter(cube => FLOORS.includes(cube.name)).map(cube => boxOf(cube, { errors: [] })));
+		const unit = unitOf(settingsOf(Project)), blocks = value => round(value * unit, 2);
+		return {
+			wheelbase: blocks(rear.centre[2] - front.centre[2]),
+			width: blocks(floor.to[0] - floor.from[0]),
+			front: blocks(front.centre[2] - floor.from[2]),
+			rear: blocks(floor.to[2] - rear.centre[2]),
+			floor: blocks(floor.from[1]),
+			diameter: blocks(front.radius * 2),
+			tyre: blocks(front.width),
+		};
+	}
+
+	/** 土台を [base]（ブロック）の寸法にできない理由。できるなら null。 */
+	function badBase(base) {
+		const unit = unitOf(settingsOf(Project)), arch = base.diameter / 2 + WHEEL_GAP * unit;
+		const length = base.front + base.wheelbase + base.rear;
+		if (length > 48 * unit + 1e-6) return `全長が ${round(length, 2)} ブロックになります。${round(48 * unit, 2)} ブロックより長い車は、先に「車の設定」の「大きさの倍率」を ${Math.ceil(length / 48 * 160) / 10} 以上にしてください`;
+		if (base.wheelbase < arch * 2 + 0.1) return 'ホイールベースが短すぎて、前後のタイヤが重なります';
+		if (Math.min(base.front, base.rear) < arch) return `フロントとリアのオーバーハングは、タイヤが収まる ${Math.ceil(arch * 100) / 100} ブロック以上にしてください`;
+		if (base.width < (base.tyre + (WHEEL_INSET + WHEEL_GAP) * unit) * 2 + 0.1) return '全幅が狭すぎて、左右のタイヤが重なります';
+		return null;
+	}
+
+	/** 床・タイヤ・座席の人形を、[base]（ブロック）の寸法に合わせる。[before] は、いまの寸法。 */
+	function layBase(base, before) {
+		const unit = unitOf(settingsOf(Project)), units = value => value / unit;
+		const half = units(base.width) / 2, from = 8 - units(base.front + base.wheelbase + base.rear) / 2;
+		const axles = [from + units(base.front), from + units(base.front + base.wheelbase)];
+		const centre = half - WHEEL_INSET - units(base.tyre) / 2;
+		const inner = centre - units(base.tyre) / 2 - WHEEL_GAP, gap = units(base.diameter) / 2 + WHEEL_GAP;
+		const ends = [from, axles[0] - gap, axles[0] + gap, axles[1] - gap, axles[1] + gap, axles[1] + units(base.rear)];
+		const bottom = units(base.floor);
+		for (const cube of cubesOf(chassisGroup())) {
+			const index = FLOORS.indexOf(cube.name);
+			if (index < 0) continue;
+			const wide = index % 2 ? inner : half;
+			cube.from.V3_set([8 - wide, bottom, ends[index]].map(value => round(value)));
+			cube.to.V3_set([8 + wide, bottom + FLOOR_THICKNESS, ends[index + 1]].map(value => round(value)));
+			cube.origin.V3_set([8, bottom, (ends[index] + ends[index + 1]) / 2].map(value => round(value)));
+		}
+		const old = wheelsOf(), oldRear = old.find(wheel => !wheel.steers);
+		const middle = (old.find(wheel => wheel.steers).centre[2] + oldRear.centre[2]) / 2;
+		fitWheels(units(base.diameter) / 2, units(base.tyre));
+		for (const wheel of wheelsOf()) {
+			// 後輪を増やした車では、後輪どうしの間隔を保つ。
+			const extra = wheel.steers ? 0 : wheel.centre[2] - oldRear.centre[2];
+			const by = [8 + centre - wheel.centre[0], 0, axles[wheel.steers ? 0 : 1] + extra - wheel.centre[2]];
+			for (const cube of cubesOf(wheel.group)) resize(cube, wheel.centre, [1, 1, 1], by);
+		}
+		for (const seat of seatsOf()) {
+			const by = [(seat.at[0] - 8) * (base.width / before.width - 1), units(base.floor - before.floor), (axles[0] + axles[1]) / 2 - middle];
+			for (const cube of seat.cubes) resize(cube, seat.at, [1, 1, 1], by);
+		}
+	}
+
+	/** 土台の寸法を、画面で見ながら決める。 */
+	function editBase() {
+		const before = measureBase();
+		if (!before) return;
+		const cubes = [chassisGroup(), ...wheelsOf().map(wheel => wheel.group)].flatMap(cubesOf).concat(seatsOf().flatMap(seat => seat.cubes));
+		const saved = cubes.map(cube => [cube, cube.from.slice(), cube.to.slice(), cube.origin.slice()]);
+		const draw = () => Canvas.updateView({ elements: cubes, element_aspects: { transform: true, geometry: true } });
+		const restore = () => {
+			for (const [cube, from, to, origin] of saved) {
+				cube.from.V3_set(from);
+				cube.to.V3_set(to);
+				cube.origin.V3_set(origin);
+			}
+		};
+		// 動かすたびに元の形から計算し直して、誤差がたまらないようにする。
+		const show = base => {
+			restore();
+			layBase(base, before);
+			draw();
+			refresh();
+		};
+		const pick = form => Object.fromEntries(Object.keys(before).map(key => [key, form[key]]));
+		const slider = (key, label, min, max, step, description) => ({ [key]: { type: 'range', label, value: before[key], min, max, step, editable_range_label: true, description } });
+		let kind = 'none', changed = false;
+		new Dialog({
+			id: ID + '_base',
+			title: '土台を調整',
+			width: 620,
+			darken: false,
+			buttons: ['決定', 'やめる'],
+			form: {
+				kind: { type: 'select', label: '車の種類', value: 'none', options: { none: '選ぶと、目安の寸法が入ります', ...Object.fromEntries(Object.entries(BASES).map(([key, { name }]) => [key, name])) } },
+				...slider('wheelbase', 'ホイールベース', 0.8, 8, 0.05, '前輪の中心から、後輪の中心まで'),
+				...slider('width', '全幅', 0.8, 4, 0.05, 'ドアミラーは含みません'),
+				...slider('front', 'フロントオーバーハング', 0.2, 3, 0.05, '前輪の中心から、車の前の端まで'),
+				...slider('rear', 'リアオーバーハング', 0.2, 4, 0.05, '後輪の中心から、車の後ろの端まで'),
+				...slider('floor', '最低地上高', 0.05, 1.5, 0.01, '地面から床の下まで。トラックは高く、スポーツカーは低くします'),
+				...slider('diameter', 'タイヤ外径', 0.2, 2, 0.02, 'ホイールではなく、タイヤの外側の直径'),
+				...slider('tyre', 'タイヤ幅', 0.06, 1, 0.02),
+				note: { type: 'info', text: '単位はブロックで、1 ブロック = 1 m です。作り終えたボディと内装は動かないので、先に土台を決めるのがおすすめです。' },
+			},
+			onOpen() {
+				// 車が見えるよう、左に寄せる。
+				this.object.style.left = '12px';
+				// 項目名が途中で折り返さないよう、名前の欄を広げる。
+				for (const node of [this.object, ...this.object.querySelectorAll('.form')]) node.style.setProperty('--max_label_width', '190px');
+			},
+			onFormChange(form) {
+				let base = pick(form);
+				if (form.kind !== kind) {
+					kind = form.kind;
+					if (BASES[kind]) {
+						const { name, ...values } = BASES[kind];
+						base = values;
+						this.setFormValues(values, false);
+					}
+				}
+				changed = true;
+				if (!badBase(base)) show(base);
+			},
+			onConfirm(form) {
+				const base = pick(form), bad = badBase(base);
+				if (bad) {
+					Blockbench.showQuickMessage(bad, 5000);
+					return false;
+				}
+				restore();
+				if (changed) editCubes('土台を調整する', cubes, () => layBase(base, before));
+				refresh();
+			},
+			onCancel() {
+				restore();
+				draw();
+				refresh();
+			},
+		}).show();
+	}
+
+	function groundWheels() {
+		const cubes = wheelsOf().flatMap(wheel => cubesOf(wheel.group));
+		if (cubes.length) editCubes('タイヤを地面に付ける', cubes, () => fitWheels());
+	}
+
+	function editSettings() {
+		const before = settingsOf(Project), unit = unitOf(before), wheel = wheelsOf()[0];
+		const body = paint(), sub = Texture.all.find(texture => materialOf(texture).slot === SLOT.sub);
+		const decimals = value => round(value, 2);
+		// 土台のある車では、タイヤの大きさは「土台を調整」で変える。
+		const ownTyre = wheel && !measureBase();
+		const diameter = wheel && decimals(wheel.radius * 2 * unit), width = wheel && decimals(wheel.width * unit);
+		new Dialog({
+			id: ID + '_settings',
+			title: '車の設定',
+			width: 620,
+			buttons: ['決定', 'やめる'],
+			form: {
+				id: { type: 'text', label: '車種 id', value: before.id, placeholder: 'my_car', description: '半角の英小文字・数字・_。公開した後は変えられません' },
+				name: { type: 'text', label: '表示名', value: before.name, placeholder: 'マイカー' },
+				number: { type: 'number', label: '登録する番号', value: before.number, min: 1, step: 1, description: 'リソースパックの金のシャベルの番号。ほかの乗り物と重ならない番号にします' },
+				...(body ? { body: { type: 'color', label: '最初のボディの色', value: hex(mainColor(body)) } } : {}),
+				...(sub ? { sub: { type: 'color', label: '最初のサブ塗装の色', value: hex(mainColor(sub)) } } : {}),
+				_size: '_',
+				scale: { type: 'number', label: '大きさの倍率', value: before.scale, min: 0.1, max: 10, step: 0.1, description: '車全体の大きさ。1.6 なら、Blockbench の 10 が 1 ブロックになります' },
+				...(ownTyre ? {
+					diameter: { type: 'number', label: 'タイヤ外径（ブロック）', value: diameter, min: 0.1, max: 4, step: 0.05 },
+					width: { type: 'number', label: 'タイヤ幅（ブロック）', value: width, min: 0.02, max: 2, step: 0.02 },
+				} : {}),
+				rider_scale: { type: 'number', label: '乗る人の大きさ', value: before.rider_scale, min: 0.1, max: 2, step: 0.05, description: '1 で元の大きさ。車高の低い車では小さくします' },
+				_performance: '_',
+				max_speed: { type: 'number', label: '最高速度', value: before.max_speed, min: 0.05, max: 3, step: 0.05, description: '0.6 で時速 43 km' },
+				acceleration: { type: 'number', label: '加速', value: before.acceleration, min: 0.01, max: 1, step: 0.01 },
+				turn_rate: { type: 'number', label: '曲がりやすさ', value: before.turn_rate, min: 0.5, max: 20, step: 0.5 },
+				durability: { type: 'number', label: '耐久力', value: before.durability, min: 1, step: 1 },
+				price: { type: 'number', label: '値段（カーチケット）', value: before.price, min: 0, step: 1 },
+				trunk: { type: 'number', label: 'トランクのスロット', value: before.trunk, min: 0, max: 54, step: 9 },
+			},
+			onConfirm(form) {
+				const after = { ...before };
+				for (const key in DEFAULTS) if (key in form) after[key] = typeof form[key] === 'string' ? form[key].trim() : form[key];
+				Project[ID] = after;
+				Project.saved = false;
+
+				const wheels = wheelsOf(), seats = seatsOf();
+				// 乗る人は、車の大きさとは別に決まるので、倍率を変えたら人形の大きさを合わせ直す。
+				const rider = (after.rider_scale / unitOf(after)) / (before.rider_scale / unit);
+				const resized = ownTyre && (form.diameter !== diameter || form.width !== width);
+				// 倍率を変えると、タイヤも車と一緒に大きくなる。変えていない欄は、その大きさのままにする。
+				const size = (value, old) => (value === old ? value / unit : value / unitOf(after));
+				const cubes = [...(resized ? wheels.flatMap(each => cubesOf(each.group)) : []), ...(Math.abs(rider - 1) > 1e-6 ? seats.flatMap(seat => seat.cubes) : [])];
+				if (cubes.length) editCubes('車の設定を変える', cubes, () => {
+					if (resized) fitWheels(size(form.diameter, diameter) / 2, size(form.width, width));
+					if (Math.abs(rider - 1) > 1e-6) for (const seat of seats) for (const cube of seat.cubes) resize(cube, seat.at, [rider, rider, rider]);
+				});
+				for (const [texture, color] of [[body, form.body], [sub, form.sub]]) {
+					if (!texture || !color) continue;
+					const value = parseInt(tinycolor(color.toHexString ? color.toHexString() : color).toHex(), 16);
+					if (value !== mainColor(texture)) repaint(texture, value);
+				}
+				guides.rebuild();
+				refresh();
+			},
+		}).show();
+	}
+
+	function repaint(texture, color) {
+		const canvas = recolored(texture, color);
+		Undo.initEdit({ textures: [texture], bitmap: true });
+		texture.ctx.clearRect(0, 0, texture.width, texture.height);
+		texture.ctx.drawImage(canvas, 0, 0);
+		texture.updateChangesAfterEdit();
+		Undo.finishEdit('塗装の色を変える', { textures: [texture], bitmap: true });
+	}
+
+	function applyMaterial(texture) {
+		const cubes = Cube.selected.slice();
+		if (!cubes.length) return Blockbench.showQuickMessage('先に、素材を変えたい箱を選んでください', 2000);
+		Undo.initEdit({ elements: cubes });
+		for (const cube of cubes) for (const side of SIDES) if (cube.faces[side].texture !== null) cube.faces[side].texture = texture.uuid;
+		Canvas.updateView({ elements: cubes, element_aspects: { faces: true, uv: true } });
+		UVEditor.loadData();
+		Undo.finishEdit('素材を変える', { elements: cubes });
+	}
+
+	// --- 画面に出す目安 -------------------------------------------------------------------------
+
+	/** 方眼、プレイヤー、自動で作られる左側。表示だけのもので、選ぶことも書き出すこともない。 */
+	const guides = {
+		shown: true,
+		root: null,
+		scenery: null,
+		outline: null,
+		left: null,
+		ghosts: new Map(),
+		made: '',
+
+		/** 目安を作り直す。方眼とプレイヤーの大きさは、倍率で変わる。 */
+		rebuild() {
+			this.dispose();
+			if (!isCar()) return;
+			this.root = new THREE.Object3D();
+			this.root.name = ID + '_guides';
+			this.left = new THREE.Object3D();
+			this.scenery = new THREE.Object3D();
+			this.root.add(this.left, this.scenery);
+			const block = 1 / unitOf(settingsOf(Project));
+			this.made = `${Project.uuid} ${block}`;
+			const size = 8;
+			const grid = new THREE.GridHelper(size * block, size, new THREE.LineBasicMaterial({ color: 0xffa726 }));
+			grid.position.set(8, 0, 8);
+			this.scenery.add(grid);
+			// ゲームの中のプレイヤーと同じ、高さ 1.8 ブロックの人。車の右に立たせる。
+			const material = new THREE.MeshBasicMaterial({ color: 0x4fc3f7, transparent: true, opacity: 0.45, depthWrite: false });
+			const person = new THREE.Object3D();
+			for (const [w, h, d, x, y] of [[0.47, 0.47, 0.47, 0, 1.565], [0.47, 0.7, 0.235, 0, 0.98], [0.235, 0.7, 0.235, -0.352, 0.98], [0.235, 0.7, 0.235, 0.352, 0.98], [0.47, 0.63, 0.235, 0, 0.315]]) {
+				const part = new THREE.Mesh(new THREE.BoxGeometry(w * block, h * block, d * block), material);
+				part.position.set(x * block, y * block, 0);
+				person.add(part);
+			}
+			person.position.set(8 + 1.8 * block, 0, 8);
+			this.scenery.add(person);
+			// 土台の外周。暗い床が背景に溶け込まないよう、白い線で囲む。大きさは、描くたびに土台に合わせる。
+			this.outline = new THREE.LineLoop(
+				new THREE.BufferGeometry().setFromPoints([[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, z]) => new THREE.Vector3(x, 0, z))),
+				new THREE.LineBasicMaterial({ color: 0xffffff }),
+			);
+			this.scenery.add(this.outline);
+			this.scenery.add(this.label('プレイヤー（1.8 ブロック）', [8 + 1.8 * block, 2.1 * block, 8], block));
+			this.scenery.add(this.label('前', [8, 0.15 * block, 8 - 3 * block], block));
+			this.scenery.add(this.label('1 マス = 1 ブロック', [8, 0.15 * block, 8 + 3 * block], block));
+		},
+
+		label(text, at, block) {
+			const canvas = document.createElement('canvas'), context = canvas.getContext('2d'), font = 'bold 48px sans-serif';
+			context.font = font;
+			canvas.width = Math.ceil(context.measureText(text).width) + 24;
+			canvas.height = 64;
+			context.font = font;
+			context.textBaseline = 'middle';
+			context.lineWidth = 8;
+			context.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+			context.fillStyle = '#ffffff';
+			context.strokeText(text, 12, 34);
+			context.fillText(text, 12, 34);
+			const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false }));
+			const height = 0.22 * block;
+			sprite.scale.set(height * canvas.width / canvas.height, height, 1);
+			sprite.position.set(...at);
+			return sprite;
+		},
+
+		dispose() {
+			if (!this.root) return;
+			this.root.removeFromParent();
+			// 左側の形と材質は、右側の箱と同じものを使っているので、ここでは捨てない。
+			this.scenery.traverse(object => {
+				object.geometry?.dispose();
+				object.material?.map?.dispose();
+				object.material?.dispose();
+			});
+			this.root = null;
+			this.ghosts.clear();
+			this.made = '';
+		},
+
+		/** 描くたびに、左側を右側のいまの形と位置に合わせる。動かしている途中も付いてくる。 */
+		sync() {
+			const active = isCar();
+			const wanted = active && !Modes.display;
+			three_grid.visible = !(wanted && this.shown);
+			if (!wanted) {
+				if (this.root) this.root.visible = false;
+				return;
+			}
+			if (this.made !== `${Project.uuid} ${1 / unitOf(settingsOf(Project))}`) this.rebuild();
+			if (this.root.parent !== Project.model_3d) Project.model_3d.add(this.root);
+			this.root.visible = true;
+			this.scenery.visible = this.shown;
+			const floor = chassisGroup()?.children.filter(cube => FLOORS.includes(cube.name)) ?? [];
+			this.outline.visible = floor.length > 0;
+			if (floor.length) {
+				const low = axis => Math.min(...floor.map(cube => cube.from[axis])), high = axis => Math.max(...floor.map(cube => cube.to[axis]));
+				this.outline.position.set(low(0), high(1) + 0.05, low(2));
+				this.outline.scale.set(high(0) - low(0), 1, high(2) - low(2));
+			}
+			const seen = new Set();
+			const toModel = new THREE.Matrix4().copy(Project.model_3d.matrixWorld).invert();
+			// x = 8 を中心に、左右を入れ替える。
+			const flip = new THREE.Matrix4().set(-1, 0, 0, 16, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+			for (const node of Outliner.root) {
+				eachCube(node, (cube, mirror) => {
+					const mesh = cube.mesh;
+					if (!mirror || !mesh?.geometry) return;
+					seen.add(cube.uuid);
+					let ghost = this.ghosts.get(cube.uuid);
+					if (!ghost) {
+						ghost = new THREE.Mesh(mesh.geometry, mesh.material);
+						ghost.matrixAutoUpdate = false;
+						this.ghosts.set(cube.uuid, ghost);
+						this.left.add(ghost);
+					}
+					ghost.geometry = mesh.geometry;
+					ghost.material = mesh.material;
+					ghost.visible = cube.visibility;
+					ghost.renderOrder = mesh.renderOrder;
+					ghost.matrix.copy(flip).multiply(toModel).multiply(mesh.matrixWorld);
+					ghost.matrixWorldNeedsUpdate = true;
+				});
+			}
+			for (const [uuid, ghost] of this.ghosts) {
+				if (seen.has(uuid)) continue;
+				ghost.removeFromParent();
+				this.ghosts.delete(uuid);
+			}
+		},
+	};
+
+	// --- パネル ---------------------------------------------------------------------------------
+
+	let panel;
+
+	function status() {
+		if (!isCar()) return { size: null, wheel: '', grounded: true, faces: 0, materials: [], ready: false, chassis: false };
+		const settings = settingsOf(Project), unit = unitOf(settings), ignored = { errors: [] };
+		const body = bodyNodes().flatMap(node => boxesIn(node, ignored)), size = sizeOf(body), wheels = wheelsOf();
+		removeHidden(body);
+		const off = wheels.map(wheel => wheel.bottom * unit).find(bottom => Math.abs(bottom) >= 0.01);
+		const length = value => round(value * unit, 2).toFixed(2);
+		return {
+			ready: !!settings.id && !!settings.name,
+			chassis: !!measureBase(),
+			name: settings.name || '（名前がまだありません）',
+			size: size && { width: length(size.width), length: length(size.length), height: length(size.height) },
+			grounded: off === undefined,
+			wheel: !wheels.length ? 'タイヤがありません' : off === undefined ? `外径 ${length(wheels[0].radius * 2)} ブロック・地面に付いています`
+				: `地面${off > 0 ? 'から' : 'に'} ${Math.abs(Math.round(off * 100))} cm ${off > 0 ? '浮いています' : '埋まっています'}`,
+			faces: body.reduce((sum, box) => sum + Object.keys(box.faces).length, 0),
+			materials: Texture.all.map(texture => ({ uuid: texture.uuid, name: texture.name.replace(/\.png$/i, '').replace(/^リム\s+[a-z0-9_]+\s+/, 'リム '), source: texture.source })).filter(material => material.name !== '人形'),
+		};
+	}
+
+	let pending = false;
+	/** パネルの表示を直す。続けて何度呼ばれても、1 回にまとめる。 */
+	function refresh() {
+		if (pending) return;
+		pending = true;
+		setTimeout(() => {
+			pending = false;
+			if (panel?.inside_vue) Object.assign(panel.inside_vue.car, status());
+		}, 50);
+	}
+
+	const STYLE = `
+		.m10v { padding: 4px 12px 12px; }
+		.m10v h3 { font-size: 1em; margin: 10px 0 4px; }
+		.m10v table { width: 100%; }
+		.m10v td:first-child { color: var(--color-subtle_text); white-space: nowrap; padding-right: 8px; }
+		.m10v .bad { color: var(--color-warning, #ffb347); }
+		.m10v .materials { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+		.m10v .materials button { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px; text-align: left; overflow: hidden; white-space: nowrap; }
+		.m10v .materials img { width: 18px; height: 18px; image-rendering: pixelated; border: 1px solid var(--color-border); flex: none; }
+		.m10v .main { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+		.m10v .main button { width: 100%; }
+	`;
+
+	const component = {
+		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, faces: 0, materials: [], chassis: false }, guide: true }),
+		methods: {
+			settings: () => editSettings(),
+			base: () => editBase(),
+			send: () => exportCar(),
+			ground: () => groundWheels(),
+			apply: material => applyMaterial(Texture.all.find(texture => texture.uuid === material.uuid)),
+			toggle() {
+				this.guide = guides.shown = !guides.shown;
+			},
+		},
+		template: `
+			<div class="m10v">
+				<h3>{{ car.name }}</h3>
+				<table v-if="car.size">
+					<tr><td>全長</td><td>{{ car.size.length }} ブロック</td></tr>
+					<tr><td>全幅</td><td>{{ car.size.width }} ブロック</td></tr>
+					<tr><td>全高</td><td>{{ car.size.height }} ブロック</td></tr>
+					<tr><td>タイヤ</td><td :class="{ bad: !car.grounded }">{{ car.wheel }}</td></tr>
+					<tr><td>車体の面</td><td :class="{ bad: car.faces > 800 }">{{ car.faces }}（目安は 800 まで）</td></tr>
+				</table>
+				<h3>選んだ箱の素材を変える</h3>
+				<div class="materials">
+					<button v-for="material in car.materials" :key="material.uuid" :title="material.name" @click="apply(material)"><img :src="material.source">{{ material.name }}</button>
+				</div>
+				<div class="main">
+					<button v-if="!car.grounded" @click="ground">タイヤを地面に付ける</button>
+					<button v-if="car.chassis" @click="base">土台を調整</button>
+					<button @click="toggle">{{ guide ? '目安を隠す' : '目安を表示する' }}</button>
+					<button @click="settings">車の設定</button>
+					<button @click="send">書き出し</button>
+				</div>
+			</div>`,
+	};
+
+	/** Blockbench の「テクスチャ名に使えない文字」の警告を、車では出さない。書き出すときに、使える名前へ直しているため。 */
+	function silenceTextureNames() {
+		const check = Validator.checks.find(each => each.id === 'texture_names');
+		if (!check) return;
+		const before = check.condition;
+		check.condition = context => !isCar() && Condition(before, context);
+		disposables.push({ delete: () => { check.condition = before; } });
+	}
+
+	// --- 登録 -----------------------------------------------------------------------------------
+
+	const disposables = [];
+	const REFRESH_ON = ['finish_edit', 'finished_edit', 'undo', 'redo', 'select_project', 'load_project', 'update_selection', 'close_project'];
+	const onFrame = () => guides.sync();
+	/** 足したばかりの箱には塗装を付け、土台があれば床の上に置く。Blockbench は、車の外の隅に置いてしまう。 */
+	const onAddCube = ({ object }) => {
+		const texture = paint();
+		if (!isCar() || !texture) return;
+		for (const side of SIDES) if (object.faces[side].texture === false) object.faces[side].texture = texture.uuid;
+		const base = measureBase();
+		if (base) {
+			const unit = unitOf(settingsOf(Project)), size = object.to.map((value, axis) => value - object.from[axis]);
+			let mirror = false;
+			for (let group = object.parent; group instanceof Group; group = group.parent) mirror ||= isMirrored(group);
+			// 左右に付ける箱は、全幅の右端に合わせる。
+			const from = [mirror ? 8 + base.width / unit / 2 - size[0] : 8 - size[0] / 2, base.floor / unit + FLOOR_THICKNESS, 8 - size[2] / 2].map(value => round(value));
+			object.from.V3_set(from);
+			object.to.V3_set(from.map((value, axis) => round(value + size[axis])));
+			object.origin.V3_set(from.map((value, axis) => round(value + size[axis] / 2)));
+		}
+		Canvas.updateView({ elements: [object], element_aspects: { transform: true, geometry: true, faces: true, uv: true } });
+		updateSelection();
+	};
+
+	/** テンプレートを開いたら、名前のない新しい車として扱う。そのまま保存しても、テンプレートを上書きしない。 */
+	const onLoadProject = ({ path }) => {
+		if (!/(^|[\\/])(car|chassis)_template\.bbmodel$/.test(path || '')) return;
+		const project = Project;
+		setTimeout(() => {
+			project.save_path = '';
+			project.name = '新しい車';
+		}, 0);
+	};
+
+	Plugin.register(ID, {
+		title: 'Man10Vehicle',
+		author: 'Man10',
+		description: 'Man10Vehicle の車を作り、リソースパックと config.yml の設定を書き出します。',
+		icon: 'directions_car',
+		version: '1.0.0',
+		min_version: '5.0.0',
+		variant: 'desktop',
+		// テンプレートに入っている車の設定を読めるよう、ファイルを開く前に読み込んでおく。
+		await_loading: true,
+		onload() {
+			disposables.push(new Property(ModelProject, 'object', ID, { default: {}, exposed: false, condition: { formats: ['java_block'] } }));
+			disposables.push(Blockbench.addCSS(STYLE));
+			const actions = [
+				new Action(ID + '_settings', { name: '車の設定', icon: 'tune', condition: isCar, click: editSettings }),
+				new Action(ID + '_base', { name: '土台を調整', icon: 'straighten', condition: () => isCar() && !!measureBase(), click: editBase }),
+				new Action(ID + '_export', { name: '車を書き出す', icon: 'directions_car', condition: isCar, click: exportCar }),
+			];
+			for (const action of actions) MenuBar.addAction(action, 'tools');
+			disposables.push(...actions);
+			panel = new Panel(ID, {
+				name: 'Man10Vehicle',
+				icon: 'directions_car',
+				condition: () => isCar() && !Modes.display,
+				default_position: { slot: 'left_bar', float_position: [0, 0], float_size: [320, 520], height: 520 },
+				component,
+			});
+			disposables.push(panel);
+			silenceTextureNames();
+			for (const event of REFRESH_ON) Blockbench.on(event, refresh);
+			Blockbench.on('add_cube', onAddCube);
+			Blockbench.on('load_project', onLoadProject);
+			Blockbench.on('render_frame', onFrame);
+			refresh();
+		},
+		onunload() {
+			for (const event of REFRESH_ON) Blockbench.removeListener(event, refresh);
+			Blockbench.removeListener('add_cube', onAddCube);
+			Blockbench.removeListener('load_project', onLoadProject);
+			Blockbench.removeListener('render_frame', onFrame);
+			guides.dispose();
+			three_grid.visible = true;
+			for (const each of disposables.splice(0)) each.delete();
+			panel = undefined;
+		},
+	});
+})();

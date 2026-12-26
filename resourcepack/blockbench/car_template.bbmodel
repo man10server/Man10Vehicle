@@ -1,0 +1,640 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "",
+  "java_block_version": "1.21.6",
+  "man10_vehicle": {
+    "id": "",
+    "name": "",
+    "number": 20,
+    "scale": 1.6,
+    "rider_scale": 0.75,
+    "max_speed": 0.6,
+    "acceleration": 0.2,
+    "turn_rate": 4,
+    "durability": 15,
+    "price": 3,
+    "trunk": 9
+  },
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "outliner": [
+    {
+      "name": "車体",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 0,
+      "uuid": "56764a9b-2237-5e19-9cb2-b502bf747ba1",
+      "export": true,
+      "isOpen": true,
+      "locked": false,
+      "visibility": true,
+      "autouv": 0,
+      "children": [
+        {
+          "name": "前",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "6eae3dd2-2610-5df7-839c-a79c993a1153",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            "e76724be-b7cd-52be-a894-dec905912d9d",
+            "eb1ff2da-00bc-55fe-b706-f6f42c888110",
+            "6b4f55f4-f392-529d-9f10-5545fa58fea6",
+            {
+              "name": "右側（左は自動）",
+              "origin": [
+                8,
+                0,
+                8
+              ],
+              "color": 0,
+              "uuid": "7d6e62c3-0acb-578c-a3f7-74bf8f453437",
+              "export": true,
+              "isOpen": false,
+              "locked": false,
+              "visibility": true,
+              "autouv": 0,
+              "children": [
+                "678aa5be-6327-5b0a-8f8b-53f7eb38da94",
+                "552f894c-0cc2-5d7c-a580-221b61ebe0ca",
+                "44b63579-db60-5894-868e-1f299e6b9fb7",
+                "9857b21c-7085-591a-a762-30cd951cb9bb",
+                "6e70c00d-3eac-5165-ae11-b00157fcb00e",
+                "e28534ea-1b5b-5292-86a4-4f7c3fb4ad94",
+                "41695b0c-f49c-53ed-939b-bb8156dbb5bc"
+              ]
+            },
+            "c025c45d-8de4-58ea-94be-2a1cacebc7c4",
+            "02160377-0762-5e7d-b17a-fa8593255772"
+          ]
+        },
+        {
+          "name": "横",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "58efbd18-44b4-5870-b1eb-ef18b3b31c3a",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            {
+              "name": "右側（左は自動）",
+              "origin": [
+                8,
+                0,
+                8
+              ],
+              "color": 0,
+              "uuid": "5507a4c8-a30b-5131-bcbd-560f648174bb",
+              "export": true,
+              "isOpen": false,
+              "locked": false,
+              "visibility": true,
+              "autouv": 0,
+              "children": [
+                "3b8a658d-336e-5bb3-a326-9e55da20cbad",
+                "bd994256-6abf-5483-9e41-c8862dbf855e",
+                "38f021d6-ec10-51d6-a20e-d8cd159cf511",
+                "7afebcd5-a023-544f-a884-95b8e9b0452a",
+                "d5209e99-570d-51b7-9c68-99032d035291",
+                "5967a819-dba6-577f-94d8-54d2306a9795",
+                "cb3342e2-3ce2-5807-85cf-9b18c78e0647",
+                "65f62ddf-d7a2-50f0-9ca6-035fdc6477c5"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "屋根と窓",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "231808b6-67fc-5357-a4ec-cb426ee5fa54",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            "c6fab4ae-f40f-518d-94e9-dc9402fcc97b",
+            {
+              "name": "右側（左は自動）",
+              "origin": [
+                8,
+                0,
+                8
+              ],
+              "color": 0,
+              "uuid": "c0427fcc-4746-570f-9f35-f47eeb53ddd6",
+              "export": true,
+              "isOpen": false,
+              "locked": false,
+              "visibility": true,
+              "autouv": 0,
+              "children": [
+                "e7380b9c-3d09-56a9-8694-41aa46914639",
+                "ccd01bca-12dc-5127-8713-25e6d234c320",
+                "d448a264-4842-5805-a4cc-9ae0facf5e44",
+                "7c4ab587-4124-539c-aad5-d3220e6ac57d",
+                "4576dd70-3266-5b54-8ee8-7be7fe82f581",
+                "8cb7ac2c-7c3e-5cb0-ba16-0751e24c4c42",
+                "75e1f619-d119-5191-8e17-be57da044d12",
+                "c5d0734b-109f-5cad-b274-34852ceb4d0b",
+                "1bc4b3db-b28e-5d18-a09b-89584827786c"
+              ]
+            },
+            "16e23c4f-a7c0-52c2-a92e-f15eeb973e1f",
+            "73975a96-9e0d-56f7-85a5-6287d259127b"
+          ]
+        },
+        {
+          "name": "後ろ",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "d5778aeb-5c6f-5c48-ad13-952762bc3503",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            {
+              "name": "右側（左は自動）",
+              "origin": [
+                8,
+                0,
+                8
+              ],
+              "color": 0,
+              "uuid": "713af847-dc6b-5979-b21b-12539b81ee56",
+              "export": true,
+              "isOpen": false,
+              "locked": false,
+              "visibility": true,
+              "autouv": 0,
+              "children": [
+                "b6fa5cce-d5ea-503a-928e-95257a2d796b",
+                "ebbe457f-0cf3-5994-bc5c-2ef4a3e5c833",
+                "ae84c9ad-af36-54b2-95e9-584143a85ab0",
+                "ab213b74-6a23-5cae-8ae2-1eeaf78dc793",
+                "7298e391-b2d7-57dd-a786-5abd94d3f65c"
+              ]
+            },
+            "dc475906-44d6-5d38-bcad-2362eac4bf5f",
+            "7b95f87a-f31e-51a3-b764-bb2d8eb6083a",
+            "e7cd48ec-d251-54e6-b34a-174190d4f9bb",
+            "10c24e1b-d055-5885-a39e-e77b30372443"
+          ]
+        },
+        {
+          "name": "室内",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "2ddc11e9-e6e1-54c9-b088-5c569c3741ea",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            "0e275d09-1cc9-5230-8972-3f9cec440e03",
+            "cfe2dd3e-3043-5373-90f7-9d840b803fa6",
+            "6a799fd9-955a-5814-87cc-1e864d1cce5b",
+            "18c88665-b9dd-51f2-808e-96df7992ac21",
+            "3ce86446-c136-588e-9e27-4d4f8a9cbebc",
+            "28a1b708-4993-54a4-92dc-5bc6f3510e42",
+            "0d2a172b-f41d-5c65-8e5d-bec161de404e",
+            "4dc0720c-4b64-5f88-8a19-ebb64d2e6f4f",
+            "1e8ec8d8-0841-52f2-aa9e-2e50044d8561",
+            "37d1f838-f94a-50a0-9118-bf86393a64df",
+            "b33cc416-863d-55c1-83a5-6f6b3240e6d5",
+            "159092de-7c0b-5db1-9a87-6bd70b824594"
+          ]
+        },
+        {
+          "name": "シート",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "1723ac86-aeb8-5bf6-adea-6bb27f45c729",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            {
+              "name": "右側（左は自動）",
+              "origin": [
+                8,
+                0,
+                8
+              ],
+              "color": 0,
+              "uuid": "49c8988a-88ac-5622-94e7-6dd8a44886c3",
+              "export": true,
+              "isOpen": false,
+              "locked": false,
+              "visibility": true,
+              "autouv": 0,
+              "children": [
+                "be12f5f4-a092-527f-afa2-225b560775ce",
+                "7988a41b-9892-5a39-89b8-8e2f15ce0e22",
+                "19cad564-ed3b-53af-b575-93fdfd919180"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "床下",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "8afb90ca-eaab-503b-9080-1355f4700c22",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            "96f4b790-6c95-5611-819e-716f8f00ebb3",
+            "01fba742-c319-56c4-a8d5-d9412875d91d",
+            "164cc4bb-9d14-5c62-b8fd-835376667259",
+            "916db193-892a-5ee2-9cbb-3089eecc7d58"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "前輪（左は自動）",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 0,
+      "uuid": "c45a6f8b-a9d5-5170-9424-eef58463cff6",
+      "export": true,
+      "isOpen": false,
+      "locked": false,
+      "visibility": true,
+      "autouv": 0,
+      "children": [
+        "75a69e85-03ab-519b-abe9-e928336b311d",
+        "144c781a-6bf0-54a0-a7a8-799707e3b33f",
+        "bc9bb75f-84a1-58b4-9747-12b52787bb86",
+        "657c8346-2f93-5eca-bbe4-cb9d49525d66",
+        "d3c7c65d-1afa-598a-a08f-b33d58f6173d",
+        "95a1bf41-1295-5c90-8a9c-9a07e5de85af",
+        "13001a4d-5484-51d8-8bb7-1f8d24a0251f",
+        "fb675b22-4002-5bdb-8791-5b87a23e1583",
+        "e30abb51-63f3-5c9a-89db-c8795a04f322"
+      ]
+    },
+    {
+      "name": "後輪（左は自動）",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 0,
+      "uuid": "c8affc45-2967-57f5-979e-eeb6e7e60343",
+      "export": true,
+      "isOpen": false,
+      "locked": false,
+      "visibility": true,
+      "autouv": 0,
+      "children": [
+        "7f7384c3-8e83-50ec-bec5-d86c37b82413",
+        "e5bd1fcb-4d83-5f83-908c-9762c456ea7a",
+        "da2e3917-d545-5418-9262-f400ea2a3eae",
+        "d1ad9080-acdd-5fb8-b27b-0cfeb4bdc3de",
+        "e2b04c5f-b245-5777-be42-3aed80194ac8",
+        "a135be64-145b-5d33-bd72-ec4b5a518f1d",
+        "22f1edc4-f54a-53d8-9eae-5bd9f7afe6b6",
+        "dd23ee36-f56b-562e-94c6-41dad9717619",
+        "3ae6f1a9-7251-5bd4-8729-14fa9613222a"
+      ]
+    },
+    {
+      "name": "座席",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 0,
+      "uuid": "4462a4c8-ee14-5c97-bae7-778b2225689b",
+      "export": true,
+      "isOpen": true,
+      "locked": false,
+      "visibility": true,
+      "autouv": 0,
+      "children": [
+        {
+          "name": "運転席",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "af870c67-f0a3-5c68-a3a5-d611f28ab8fb",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            "f90284b8-6337-506a-94e3-7a09090ab58d",
+            "04ce8705-5753-51e5-a104-05369babb025",
+            "740eb06b-cde6-50a3-8b72-0a5de286c7df",
+            "2a84f512-8053-529c-b81a-8076174d2d9c",
+            "baa1a827-9127-5c52-9f01-6cff4b0bf2a6"
+          ]
+        },
+        {
+          "name": "助手席",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "c8ba05d8-f78e-55e6-9605-35e33fb020a7",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            "a295a4d9-3f01-57c8-ba4b-a39d5d312b7a",
+            "9039db91-a6aa-56fb-96b1-af5bb57a200a",
+            "1fbe9f3c-8372-54c8-94da-0ab62cecd6a4",
+            "7a4bbd91-e36e-5285-bdd5-f8a1354154ea",
+            "7f5c846f-f769-5a02-94ea-ae94f17ee85e"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "オプション",
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "color": 0,
+      "uuid": "ef0d785d-5f9d-5272-baf0-3271606a04ac",
+      "export": true,
+      "isOpen": false,
+      "locked": false,
+      "visibility": true,
+      "autouv": 0,
+      "children": [
+        {
+          "name": "リアウイング",
+          "origin": [
+            8,
+            0,
+            8
+          ],
+          "color": 0,
+          "uuid": "7fea1ab4-7c8a-566a-9f96-bebd8adf1b37",
+          "export": true,
+          "isOpen": false,
+          "locked": false,
+          "visibility": true,
+          "autouv": 0,
+          "children": [
+            {
+              "name": "sport スポーツ",
+              "origin": [
+                8,
+                0,
+                8
+              ],
+              "color": 0,
+              "uuid": "dcca3b5a-c2a0-57ef-b14b-291025528bad",
+              "export": true,
+              "isOpen": false,
+              "locked": false,
+              "visibility": false,
+              "autouv": 0,
+              "children": [
+                {
+                  "name": "右側（左は自動）",
+                  "origin": [
+                    8,
+                    0,
+                    8
+                  ],
+                  "color": 0,
+                  "uuid": "7257c394-0004-5eec-b4b8-39ccea830d19",
+                  "export": true,
+                  "isOpen": false,
+                  "locked": false,
+                  "visibility": false,
+                  "autouv": 0,
+                  "children": [
+                    "ce100e80-75d0-5f66-b861-78429f94f505"
+                  ]
+                },
+                "0c0110ee-e753-59c2-a602-49003d214e36"
+              ]
+            },
+            {
+              "name": "gt GT",
+              "origin": [
+                8,
+                0,
+                8
+              ],
+              "color": 0,
+              "uuid": "c57a2a05-1981-55bf-8f32-b8514eb3de9d",
+              "export": true,
+              "isOpen": false,
+              "locked": false,
+              "visibility": false,
+              "autouv": 0,
+              "children": [
+                {
+                  "name": "右側（左は自動）",
+                  "origin": [
+                    8,
+                    0,
+                    8
+                  ],
+                  "color": 0,
+                  "uuid": "cbf1d363-bcdb-5a00-a900-ed62ac20141d",
+                  "export": true,
+                  "isOpen": false,
+                  "locked": false,
+                  "visibility": false,
+                  "autouv": 0,
+                  "children": [
+                    "3ddfd666-7628-5da6-8057-3269678f65e0",
+                    "a48f7f4b-39f2-58c5-a0bf-6a8166b65f52"
+                  ]
+                },
+                "ac3294e6-7d23-5676-bb90-4d84be618ee5"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "elements": [
+    {"name": "ボンネット", "box_uv": false, "rescale": false, "locked": false, "from": [-1.5, 5.9, -12.0], "to": [17.5, 6.9, 2.0801], "autouv": 0, "color": 0, "origin": [8, 6.9, -12.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "e76724be-b7cd-52be-a894-dec905912d9d", "rotation": [-6.1155, 0, 0]},
+    {"name": "ボンネットのふくらみ", "box_uv": false, "rescale": false, "locked": false, "from": [5.0, 6.8107, -10.5], "to": [11.0, 7.3107, 0.563], "autouv": 0, "color": 0, "origin": [8, 7.3107, -10.5], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "eb1ff2da-00bc-55fe-b706-f6f42c888110", "rotation": [-6.1155, 0, 0]},
+    {"name": "先端", "box_uv": false, "rescale": false, "locked": false, "from": [-1.3, 2.4, -13.0], "to": [17.3, 6.9, -12.0], "autouv": 0, "color": 0, "origin": [8.0, 4.65, -12.5], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "6b4f55f4-f392-529d-9f10-5545fa58fea6"},
+    {"name": "フェンダー タイヤの前", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 2.4, -12.0], "to": [17.5, 6.6, -8.4], "autouv": 0, "color": 0, "origin": [16.1, 4.5, -10.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "678aa5be-6327-5b0a-8f8b-53f7eb38da94"},
+    {"name": "フェンダー タイヤの上", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 6.5, -8.4], "to": [17.5, 7.15, -1.6], "autouv": 0, "color": 0, "origin": [16.1, 6.825, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "552f894c-0cc2-5d7c-a580-221b61ebe0ca"},
+    {"name": "フェンダー タイヤの後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 2.4, -1.6], "to": [17.5, 7.7, 1.6], "autouv": 0, "color": 0, "origin": [16.1, 5.05, 0.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "44b63579-db60-5894-868e-1f299e6b9fb7"},
+    {"name": "グリル", "box_uv": false, "rescale": false, "locked": false, "from": [3.4, 2.9, -13.2], "to": [12.6, 4.4, -12.95], "autouv": 0, "color": 0, "origin": [8.0, 3.65, -13.075], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "c025c45d-8de4-58ea-94be-2a1cacebc7c4"},
+    {"name": "吸気口", "box_uv": false, "rescale": false, "locked": false, "from": [13.5, 2.9, -13.2], "to": [16.6, 3.9, -12.95], "autouv": 0, "color": 0, "origin": [15.05, 3.4, -13.075], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "9857b21c-7085-591a-a762-30cd951cb9bb"},
+    {"name": "ヘッドライト", "box_uv": false, "rescale": false, "locked": false, "from": [13.4, 5.1, -13.2], "to": [16.9, 6.1, -12.95], "autouv": 0, "color": 0, "origin": [15.15, 5.6, -13.075], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 7}, "east": {"uv": [0, 0, 16, 16], "texture": 7}, "south": {"uv": [0, 0, 16, 16], "texture": null}, "west": {"uv": [0, 0, 16, 16], "texture": 7}, "up": {"uv": [0, 0, 16, 16], "texture": 7}, "down": {"uv": [0, 0, 16, 16], "texture": 7}}, "type": "cube", "uuid": "6e70c00d-3eac-5165-ae11-b00157fcb00e"},
+    {"name": "バンパーの下", "box_uv": false, "rescale": false, "locked": false, "from": [-1.35, 1.3, -12.85], "to": [17.35, 2.4, -8.4], "autouv": 0, "color": 0, "origin": [8.0, 1.85, -10.625], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "02160377-0762-5e7d-b17a-fa8593255772"},
+    {"name": "タイヤハウスの角 前", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 5.1, -8.4], "to": [17.5, 6.1899, -6.4201], "autouv": 0, "color": 0, "origin": [8, 5.1, -8.4], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "e28534ea-1b5b-5292-86a4-4f7c3fb4ad94", "rotation": [-45.0, 0, 0]},
+    {"name": "タイヤハウスの角 後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 6.5, -3.0], "to": [17.5, 7.5899, -1.0201], "autouv": 0, "color": 0, "origin": [8, 6.5, -3.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "41695b0c-f49c-53ed-939b-bb8156dbb5bc", "rotation": [45.0, 0, 0]},
+    {"name": "タイヤハウスの角 前", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 5.1, 17.6], "to": [17.5, 6.1899, 19.5799], "autouv": 0, "color": 0, "origin": [8, 5.1, 17.6], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "b6fa5cce-d5ea-503a-928e-95257a2d796b", "rotation": [-45.0, 0, 0]},
+    {"name": "タイヤハウスの角 後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 6.5, 23.0], "to": [17.5, 7.5899, 24.9799], "autouv": 0, "color": 0, "origin": [8, 6.5, 23.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "ebbe457f-0cf3-5994-bc5c-2ef4a3e5c833", "rotation": [45.0, 0, 0]},
+    {"name": "ドア", "box_uv": false, "rescale": false, "locked": false, "from": [15.9, 2.4, 1.75], "to": [17.5, 8.4, 12.0], "autouv": 0, "color": 0, "origin": [16.7, 5.4, 6.875], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "3b8a658d-336e-5bb3-a326-9e55da20cbad"},
+    {"name": "ドアの後ろの板", "box_uv": false, "rescale": false, "locked": false, "from": [15.9, 2.4, 12.15], "to": [17.5, 8.4, 17.6], "autouv": 0, "color": 0, "origin": [16.7, 5.4, 14.875], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "bd994256-6abf-5483-9e41-c8862dbf855e"},
+    {"name": "ドアの継ぎ目 前", "box_uv": false, "rescale": false, "locked": false, "from": [15.9, 2.4, 1.6], "to": [17.3, 8.2, 1.75], "autouv": 0, "color": 0, "origin": [16.6, 5.3, 1.675], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "38f021d6-ec10-51d6-a20e-d8cd159cf511"},
+    {"name": "ドアの継ぎ目 後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [15.9, 2.4, 12.0], "to": [17.3, 8.2, 12.15], "autouv": 0, "color": 0, "origin": [16.6, 5.3, 12.075], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "7afebcd5-a023-544f-a884-95b8e9b0452a"},
+    {"name": "ドアの下", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 1.3, -1.6], "to": [17.35, 2.4, 17.6], "autouv": 0, "color": 0, "origin": [16.025, 1.85, 8.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "d5209e99-570d-51b7-9c68-99032d035291"},
+    {"name": "ドアノブ", "box_uv": false, "rescale": false, "locked": false, "from": [17.5, 7.3, 10.4], "to": [17.7, 7.6, 11.6], "autouv": 0, "color": 0, "origin": [17.6, 7.45, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 4}, "east": {"uv": [0, 0, 16, 16], "texture": 4}, "south": {"uv": [0, 0, 16, 16], "texture": 4}, "west": {"uv": [0, 0, 16, 16], "texture": 4}, "up": {"uv": [0, 0, 16, 16], "texture": 4}, "down": {"uv": [0, 0, 16, 16], "texture": 4}}, "type": "cube", "uuid": "5967a819-dba6-577f-94d8-54d2306a9795"},
+    {"name": "ミラー", "box_uv": false, "rescale": false, "locked": false, "from": [17.5, 8.5, 3.1], "to": [18.9, 9.4, 3.9], "autouv": 0, "color": 0, "origin": [18.2, 8.95, 3.5], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "cb3342e2-3ce2-5807-85cf-9b18c78e0647"},
+    {"name": "ミラーの軸", "box_uv": false, "rescale": false, "locked": false, "from": [16.2, 8.4, 3.2], "to": [17.7, 8.7, 3.7], "autouv": 0, "color": 0, "origin": [16.95, 8.55, 3.45], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "65f62ddf-d7a2-50f0-9ca6-035fdc6477c5"},
+    {"name": "フェンダー タイヤの上", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 6.5, 17.6], "to": [17.5, 8.4, 24.4], "autouv": 0, "color": 0, "origin": [16.1, 7.45, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "ae84c9ad-af36-54b2-95e9-584143a85ab0"},
+    {"name": "フェンダー タイヤの後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [14.7, 2.4, 24.4], "to": [17.5, 8.4, 29.0], "autouv": 0, "color": 0, "origin": [16.1, 5.4, 26.7], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "ab213b74-6a23-5cae-8ae2-1eeaf78dc793"},
+    {"name": "トランクの上面", "box_uv": false, "rescale": false, "locked": false, "from": [1.3, 7.4, 24.4], "to": [14.7, 8.4, 29.0], "autouv": 0, "color": 0, "origin": [8.0, 7.9, 26.7], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "dc475906-44d6-5d38-bcad-2362eac4bf5f"},
+    {"name": "後ろの面", "box_uv": false, "rescale": false, "locked": false, "from": [1.3, 2.4, 28.0], "to": [14.7, 7.4, 29.0], "autouv": 0, "color": 0, "origin": [8.0, 4.9, 28.5], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "7b95f87a-f31e-51a3-b764-bb2d8eb6083a"},
+    {"name": "ブレーキランプ", "box_uv": false, "rescale": false, "locked": false, "from": [-0.9, 6.3, 28.95], "to": [16.9, 7.2, 29.2], "autouv": 0, "color": 0, "origin": [8.0, 6.75, 29.075], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": null}, "east": {"uv": [0, 0, 16, 16], "texture": 8}, "south": {"uv": [0, 0, 16, 16], "texture": 8}, "west": {"uv": [0, 0, 16, 16], "texture": 8}, "up": {"uv": [0, 0, 16, 16], "texture": 8}, "down": {"uv": [0, 0, 16, 16], "texture": 8}}, "type": "cube", "uuid": "e7cd48ec-d251-54e6-b34a-174190d4f9bb"},
+    {"name": "バンパーの下", "box_uv": false, "rescale": false, "locked": false, "from": [-1.35, 1.3, 24.4], "to": [17.35, 2.4, 28.85], "autouv": 0, "color": 0, "origin": [8.0, 1.85, 26.625], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "10c24e1b-d055-5885-a39e-e77b30372443"},
+    {"name": "マフラー", "box_uv": false, "rescale": false, "locked": false, "from": [11.2, 1.6, 28.5], "to": [12.6, 2.2, 29.2], "autouv": 0, "color": 0, "origin": [11.9, 1.9, 28.85], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 4}, "east": {"uv": [0, 0, 16, 16], "texture": 4}, "south": {"uv": [0, 0, 16, 16], "texture": 4}, "west": {"uv": [0, 0, 16, 16], "texture": 4}, "up": {"uv": [0, 0, 16, 16], "texture": 4}, "down": {"uv": [0, 0, 16, 16], "texture": 4}}, "type": "cube", "uuid": "7298e391-b2d7-57dd-a786-5abd94d3f65c"},
+    {"name": "屋根", "box_uv": false, "rescale": false, "locked": false, "from": [-0.2, 11.5, 8.5], "to": [16.2, 12.2, 16.0], "autouv": 0, "color": 0, "origin": [8.0, 11.85, 12.25], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "c6fab4ae-f40f-518d-94e9-dc9402fcc97b"},
+    {"name": "柱 前", "box_uv": false, "rescale": false, "locked": false, "from": [15.4, 7.3, 2.0], "to": [16.2, 8.4, 9.5293], "autouv": 0, "color": 0, "origin": [8, 8.4, 2.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "e7380b9c-3d09-56a9-8694-41aa46914639", "rotation": [-30.3112, 0, 0]},
+    {"name": "柱 後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [15.4, 10.8, 16.0], "to": [16.2, 12.2, 26.6977], "autouv": 0, "color": 0, "origin": [8, 12.2, 16.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "ccd01bca-12dc-5127-8713-25e6d234c320", "rotation": [20.8068, 0, 0]},
+    {"name": "柱 中央", "box_uv": false, "rescale": false, "locked": false, "from": [15.95, 8.4, 11.6], "to": [16.15, 11.5, 12.4], "autouv": 0, "color": 0, "origin": [16.05, 9.95, 12.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "d448a264-4842-5805-a4cc-9ae0facf5e44"},
+    {"name": "床下 前", "box_uv": false, "rescale": false, "locked": false, "from": [1.3, 1.6, -12.0], "to": [14.7, 6.8, -5.0], "autouv": 0, "color": 0, "origin": [8.0, 4.2, -8.5], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "96f4b790-6c95-5611-819e-716f8f00ebb3"},
+    {"name": "床下 前タイヤの後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [1.3, 1.6, -5.0], "to": [14.7, 7.5, 1.6], "autouv": 0, "color": 0, "origin": [8.0, 4.55, -1.7], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "01fba742-c319-56c4-a8d5-d9412875d91d"},
+    {"name": "床下 後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [1.3, 1.6, 17.6], "to": [14.7, 7.4, 28.0], "autouv": 0, "color": 0, "origin": [8.0, 4.5, 22.8], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "164cc4bb-9d14-5c62-b8fd-835376667259"},
+    {"name": "床", "box_uv": false, "rescale": false, "locked": false, "from": [0.1, 1.3, 1.6], "to": [15.9, 1.9, 17.6], "autouv": 0, "color": 0, "origin": [8.0, 1.6, 9.6], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "916db193-892a-5ee2-9cbb-3089eecc7d58"},
+    {"name": "前の壁", "box_uv": false, "rescale": false, "locked": false, "from": [0.1, 1.9, 1.6], "to": [15.9, 8.2, 2.0], "autouv": 0, "color": 0, "origin": [8.0, 5.05, 1.8], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "0e275d09-1cc9-5230-8972-3f9cec440e03"},
+    {"name": "ダッシュボード", "box_uv": false, "rescale": false, "locked": false, "from": [0.1, 6.4, 2.0], "to": [15.9, 8.2, 3.8], "autouv": 0, "color": 0, "origin": [8.0, 7.3, 2.9], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 3}, "east": {"uv": [0, 0, 16, 16], "texture": 3}, "south": {"uv": [0, 0, 16, 16], "texture": 3}, "west": {"uv": [0, 0, 16, 16], "texture": 3}, "up": {"uv": [0, 0, 16, 16], "texture": 3}, "down": {"uv": [0, 0, 16, 16], "texture": 3}}, "type": "cube", "uuid": "cfe2dd3e-3043-5373-90f7-9d840b803fa6"},
+    {"name": "メーター", "box_uv": false, "rescale": false, "locked": false, "from": [10.6, 8.2, 2.4], "to": [13.8, 8.7, 3.6], "autouv": 0, "color": 0, "origin": [12.2, 8.45, 3.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 3}, "east": {"uv": [0, 0, 16, 16], "texture": 3}, "south": {"uv": [0, 0, 16, 16], "texture": 3}, "west": {"uv": [0, 0, 16, 16], "texture": 3}, "up": {"uv": [0, 0, 16, 16], "texture": 3}, "down": {"uv": [0, 0, 16, 16], "texture": 3}}, "type": "cube", "uuid": "6a799fd9-955a-5814-87cc-1e864d1cce5b"},
+    {"name": "中央の台", "box_uv": false, "rescale": false, "locked": false, "from": [7.1, 1.9, 3.8], "to": [8.9, 4.2, 14.0], "autouv": 0, "color": 0, "origin": [8.0, 3.05, 8.9], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 3}, "east": {"uv": [0, 0, 16, 16], "texture": 3}, "south": {"uv": [0, 0, 16, 16], "texture": 3}, "west": {"uv": [0, 0, 16, 16], "texture": 3}, "up": {"uv": [0, 0, 16, 16], "texture": 3}, "down": {"uv": [0, 0, 16, 16], "texture": 3}}, "type": "cube", "uuid": "18c88665-b9dd-51f2-808e-96df7992ac21"},
+    {"name": "後ろの壁", "box_uv": false, "rescale": false, "locked": false, "from": [0.1, 1.9, 15.2], "to": [15.9, 7.6, 17.6], "autouv": 0, "color": 0, "origin": [8.0, 4.75, 16.4], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "3ce86446-c136-588e-9e27-4d4f8a9cbebc"},
+    {"name": "後ろの棚", "box_uv": false, "rescale": false, "locked": false, "from": [0.1, 7.6, 15.2], "to": [15.9, 8.2, 26.0], "autouv": 0, "color": 0, "origin": [8.0, 7.9, 20.6], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 3}, "east": {"uv": [0, 0, 16, 16], "texture": 3}, "south": {"uv": [0, 0, 16, 16], "texture": 3}, "west": {"uv": [0, 0, 16, 16], "texture": 3}, "up": {"uv": [0, 0, 16, 16], "texture": 3}, "down": {"uv": [0, 0, 16, 16], "texture": 3}}, "type": "cube", "uuid": "28a1b708-4993-54a4-92dc-5bc6f3510e42"},
+    {"name": "ハンドル 上", "box_uv": false, "rescale": false, "locked": false, "from": [11.0, 8.4, 4.05], "to": [13.4, 8.7, 4.35], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "0d2a172b-f41d-5c65-8e5d-bec161de404e", "rotation": [-20.0, 0, 0]},
+    {"name": "ハンドル 下", "box_uv": false, "rescale": false, "locked": false, "from": [11.0, 6.5, 4.05], "to": [13.4, 6.8, 4.35], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "4dc0720c-4b64-5f88-8a19-ebb64d2e6f4f", "rotation": [-20.0, 0, 0]},
+    {"name": "ハンドル 右", "box_uv": false, "rescale": false, "locked": false, "from": [13.1, 6.8, 4.05], "to": [13.4, 8.4, 4.35], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "1e8ec8d8-0841-52f2-aa9e-2e50044d8561", "rotation": [-20.0, 0, 0]},
+    {"name": "ハンドル 左", "box_uv": false, "rescale": false, "locked": false, "from": [11.0, 6.8, 4.05], "to": [11.3, 8.4, 4.35], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "37d1f838-f94a-50a0-9118-bf86393a64df", "rotation": [-20.0, 0, 0]},
+    {"name": "ハンドル 中央", "box_uv": false, "rescale": false, "locked": false, "from": [11.3, 7.45, 4.1], "to": [13.1, 7.75, 4.3], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 4}, "east": {"uv": [0, 0, 16, 16], "texture": 4}, "south": {"uv": [0, 0, 16, 16], "texture": 4}, "west": {"uv": [0, 0, 16, 16], "texture": 4}, "up": {"uv": [0, 0, 16, 16], "texture": 4}, "down": {"uv": [0, 0, 16, 16], "texture": 4}}, "type": "cube", "uuid": "b33cc416-863d-55c1-83a5-6f6b3240e6d5", "rotation": [-20.0, 0, 0]},
+    {"name": "ハンドルの軸", "box_uv": false, "rescale": false, "locked": false, "from": [11.9, 7.3, 3.4], "to": [12.5, 7.9, 4.2], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 3}, "east": {"uv": [0, 0, 16, 16], "texture": 3}, "south": {"uv": [0, 0, 16, 16], "texture": 3}, "west": {"uv": [0, 0, 16, 16], "texture": 3}, "up": {"uv": [0, 0, 16, 16], "texture": 3}, "down": {"uv": [0, 0, 16, 16], "texture": 3}}, "type": "cube", "uuid": "159092de-7c0b-5db1-9a87-6bd70b824594", "rotation": [-20.0, 0, 0]},
+    {"name": "座面", "box_uv": false, "rescale": false, "locked": false, "from": [10.1, 1.9, 8.2], "to": [14.3, 2.2, 13.4], "autouv": 0, "color": 0, "origin": [12.2, 2.05, 10.8], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 5}, "east": {"uv": [0, 0, 16, 16], "texture": 5}, "south": {"uv": [0, 0, 16, 16], "texture": 5}, "west": {"uv": [0, 0, 16, 16], "texture": 5}, "up": {"uv": [0, 0, 16, 16], "texture": 5}, "down": {"uv": [0, 0, 16, 16], "texture": 5}}, "type": "cube", "uuid": "be12f5f4-a092-527f-afa2-225b560775ce"},
+    {"name": "背もたれ", "box_uv": false, "rescale": false, "locked": false, "from": [10.2, 2.2, 13.0], "to": [14.2, 8.8, 14.0], "autouv": 0, "color": 0, "origin": [12.2, 2.2, 13.5], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 5}, "east": {"uv": [0, 0, 16, 16], "texture": 5}, "south": {"uv": [0, 0, 16, 16], "texture": 5}, "west": {"uv": [0, 0, 16, 16], "texture": 5}, "up": {"uv": [0, 0, 16, 16], "texture": 5}, "down": {"uv": [0, 0, 16, 16], "texture": 5}}, "type": "cube", "uuid": "7988a41b-9892-5a39-89b8-8e2f15ce0e22", "rotation": [10.0, 0, 0]},
+    {"name": "枕", "box_uv": false, "rescale": false, "locked": false, "from": [11.0, 9.0, 14.4], "to": [13.4, 10.4, 15.2], "autouv": 0, "color": 0, "origin": [12.2, 9.7, 14.8], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 5}, "east": {"uv": [0, 0, 16, 16], "texture": 5}, "south": {"uv": [0, 0, 16, 16], "texture": 5}, "west": {"uv": [0, 0, 16, 16], "texture": 5}, "up": {"uv": [0, 0, 16, 16], "texture": 5}, "down": {"uv": [0, 0, 16, 16], "texture": 5}}, "type": "cube", "uuid": "19cad564-ed3b-53af-b575-93fdfd919180"},
+    {"name": "フロントガラス", "box_uv": false, "rescale": false, "locked": false, "from": [0.6, 8.15, 2.0], "to": [15.4, 8.3, 9.5293], "autouv": 0, "color": 0, "origin": [8, 8.3, 2.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 6}, "east": {"uv": [0, 0, 16, 16], "texture": 6}, "south": {"uv": [0, 0, 16, 16], "texture": 6}, "west": {"uv": [0, 0, 16, 16], "texture": 6}, "up": {"uv": [0, 0, 16, 16], "texture": 6}, "down": {"uv": [0, 0, 16, 16], "texture": 6}}, "type": "cube", "uuid": "16e23c4f-a7c0-52c2-a92e-f15eeb973e1f", "rotation": [-30.3112, 0, 0]},
+    {"name": "リアガラス", "box_uv": false, "rescale": false, "locked": false, "from": [0.6, 11.95, 16.0], "to": [15.4, 12.1, 26.6977], "autouv": 0, "color": 0, "origin": [8, 12.1, 16.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 6}, "east": {"uv": [0, 0, 16, 16], "texture": 6}, "south": {"uv": [0, 0, 16, 16], "texture": 6}, "west": {"uv": [0, 0, 16, 16], "texture": 6}, "up": {"uv": [0, 0, 16, 16], "texture": 6}, "down": {"uv": [0, 0, 16, 16], "texture": 6}}, "type": "cube", "uuid": "73975a96-9e0d-56f7-85a5-6287d259127b", "rotation": [20.8068, 0, 0]},
+    {"name": "横の窓 前", "box_uv": false, "rescale": false, "locked": false, "from": [16.0, 8.4, 7.3026], "to": [16.1, 11.5, 11.6], "autouv": 0, "color": 0, "origin": [16.05, 9.95, 9.4513], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 6}, "east": {"uv": [0, 0, 16, 16], "texture": 6}, "south": {"uv": [0, 0, 16, 16], "texture": 6}, "west": {"uv": [0, 0, 16, 16], "texture": 6}, "up": {"uv": [0, 0, 16, 16], "texture": 6}, "down": {"uv": [0, 0, 16, 16], "texture": 6}}, "type": "cube", "uuid": "7c4ab587-4124-539c-aad5-d3220e6ac57d"},
+    {"name": "横の窓 後ろ", "box_uv": false, "rescale": false, "locked": false, "from": [16.0, 8.4, 12.4], "to": [16.1, 11.5, 17.8421], "autouv": 0, "color": 0, "origin": [16.05, 9.95, 15.1211], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 6}, "east": {"uv": [0, 0, 16, 16], "texture": 6}, "south": {"uv": [0, 0, 16, 16], "texture": 6}, "west": {"uv": [0, 0, 16, 16], "texture": 6}, "up": {"uv": [0, 0, 16, 16], "texture": 6}, "down": {"uv": [0, 0, 16, 16], "texture": 6}}, "type": "cube", "uuid": "4576dd70-3266-5b54-8ee8-7be7fe82f581"},
+    {"name": "横の窓 前の段 1", "box_uv": false, "rescale": false, "locked": false, "from": [16.0, 8.4, 3.7675], "to": [16.1, 9.3133, 5.5351], "autouv": 0, "color": 0, "origin": [16.05, 8.8567, 4.6513], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 6}, "east": {"uv": [0, 0, 16, 16], "texture": 6}, "south": {"uv": [0, 0, 16, 16], "texture": 6}, "west": {"uv": [0, 0, 16, 16], "texture": 6}, "up": {"uv": [0, 0, 16, 16], "texture": 6}, "down": {"uv": [0, 0, 16, 16], "texture": 6}}, "type": "cube", "uuid": "8cb7ac2c-7c3e-5cb0-ba16-0751e24c4c42"},
+    {"name": "横の窓 前の段 2", "box_uv": false, "rescale": false, "locked": false, "from": [16.0, 8.4, 5.5351], "to": [16.1, 10.3467, 7.3026], "autouv": 0, "color": 0, "origin": [16.05, 9.3733, 6.4189], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 6}, "east": {"uv": [0, 0, 16, 16], "texture": 6}, "south": {"uv": [0, 0, 16, 16], "texture": 6}, "west": {"uv": [0, 0, 16, 16], "texture": 6}, "up": {"uv": [0, 0, 16, 16], "texture": 6}, "down": {"uv": [0, 0, 16, 16], "texture": 6}}, "type": "cube", "uuid": "75e1f619-d119-5191-8e17-be57da044d12"},
+    {"name": "横の窓 後ろの段 1", "box_uv": false, "rescale": false, "locked": false, "from": [16.0, 8.4, 20.5614], "to": [16.1, 9.2333, 23.2807], "autouv": 0, "color": 0, "origin": [16.05, 8.8167, 21.9211], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 6}, "east": {"uv": [0, 0, 16, 16], "texture": 6}, "south": {"uv": [0, 0, 16, 16], "texture": 6}, "west": {"uv": [0, 0, 16, 16], "texture": 6}, "up": {"uv": [0, 0, 16, 16], "texture": 6}, "down": {"uv": [0, 0, 16, 16], "texture": 6}}, "type": "cube", "uuid": "c5d0734b-109f-5cad-b274-34852ceb4d0b"},
+    {"name": "横の窓 後ろの段 2", "box_uv": false, "rescale": false, "locked": false, "from": [16.0, 8.4, 17.8421], "to": [16.1, 10.2667, 20.5614], "autouv": 0, "color": 0, "origin": [16.05, 9.3333, 19.2018], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 6}, "east": {"uv": [0, 0, 16, 16], "texture": 6}, "south": {"uv": [0, 0, 16, 16], "texture": 6}, "west": {"uv": [0, 0, 16, 16], "texture": 6}, "up": {"uv": [0, 0, 16, 16], "texture": 6}, "down": {"uv": [0, 0, 16, 16], "texture": 6}}, "type": "cube", "uuid": "1bc4b3db-b28e-5d18-a09b-89584827786c"},
+    {"name": "ゴム 1", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, -7.9424], "to": [17.3, 3.5853, -2.0576], "autouv": 0, "color": 1, "origin": [16.2, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "75a69e85-03ab-519b-abe9-e928336b311d"},
+    {"name": "ゴム 2", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, -7.9424], "to": [17.3, 3.5853, -2.0576], "autouv": 0, "color": 1, "origin": [16.2, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "144c781a-6bf0-54a0-a7a8-799707e3b33f", "rotation": [22.5, 0, 0]},
+    {"name": "ゴム 3", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, -7.9424], "to": [17.3, 3.5853, -2.0576], "autouv": 0, "color": 1, "origin": [16.2, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "bc9bb75f-84a1-58b4-9747-12b52787bb86", "rotation": [45, 0, 0]},
+    {"name": "ゴム 4", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, -7.9424], "to": [17.3, 3.5853, -2.0576], "autouv": 0, "color": 1, "origin": [16.2, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "657c8346-2f93-5eca-bbe4-cb9d49525d66", "rotation": [-22.5, 0, 0]},
+    {"name": "ゴム 5", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, -7.9424], "to": [17.3, 3.5853, -2.0576], "autouv": 0, "color": 1, "origin": [16.2, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "d3c7c65d-1afa-598a-a08f-b33d58f6173d", "rotation": [-45, 0, 0]},
+    {"name": "ゴム 6", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 0.0576, -5.5853], "to": [17.3, 5.9424, -4.4147], "autouv": 0, "color": 1, "origin": [16.2, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "95a1bf41-1295-5c90-8a9c-9a07e5de85af"},
+    {"name": "ゴム 7", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 0.0576, -5.5853], "to": [17.3, 5.9424, -4.4147], "autouv": 0, "color": 1, "origin": [16.2, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "13001a4d-5484-51d8-8bb7-1f8d24a0251f", "rotation": [22.5, 0, 0]},
+    {"name": "ゴム 8", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 0.0576, -5.5853], "to": [17.3, 5.9424, -4.4147], "autouv": 0, "color": 1, "origin": [16.2, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "fb675b22-4002-5bdb-8791-5b87a23e1583", "rotation": [-22.5, 0, 0]},
+    {"name": "リム", "box_uv": false, "rescale": false, "locked": false, "from": [17.3, 0.66, -7.34], "to": [17.42, 5.34, -2.66], "autouv": 0, "color": 1, "origin": [17.36, 3.0, -5.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": null}, "east": {"uv": [0, 0, 16, 16], "texture": 11}, "south": {"uv": [0, 0, 16, 16], "texture": null}, "west": {"uv": [0, 0, 16, 16], "texture": null}, "up": {"uv": [0, 0, 16, 16], "texture": null}, "down": {"uv": [0, 0, 16, 16], "texture": null}}, "type": "cube", "uuid": "e30abb51-63f3-5c9a-89db-c8795a04f322"},
+    {"name": "ゴム 1", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, 18.0576], "to": [17.3, 3.5853, 23.9424], "autouv": 0, "color": 1, "origin": [16.2, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "7f7384c3-8e83-50ec-bec5-d86c37b82413"},
+    {"name": "ゴム 2", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, 18.0576], "to": [17.3, 3.5853, 23.9424], "autouv": 0, "color": 1, "origin": [16.2, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "e5bd1fcb-4d83-5f83-908c-9762c456ea7a", "rotation": [22.5, 0, 0]},
+    {"name": "ゴム 3", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, 18.0576], "to": [17.3, 3.5853, 23.9424], "autouv": 0, "color": 1, "origin": [16.2, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "da2e3917-d545-5418-9262-f400ea2a3eae", "rotation": [45, 0, 0]},
+    {"name": "ゴム 4", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, 18.0576], "to": [17.3, 3.5853, 23.9424], "autouv": 0, "color": 1, "origin": [16.2, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "d1ad9080-acdd-5fb8-b27b-0cfeb4bdc3de", "rotation": [-22.5, 0, 0]},
+    {"name": "ゴム 5", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 2.4147, 18.0576], "to": [17.3, 3.5853, 23.9424], "autouv": 0, "color": 1, "origin": [16.2, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "e2b04c5f-b245-5777-be42-3aed80194ac8", "rotation": [-45, 0, 0]},
+    {"name": "ゴム 6", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 0.0576, 20.4147], "to": [17.3, 5.9424, 21.5853], "autouv": 0, "color": 1, "origin": [16.2, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "a135be64-145b-5d33-bd72-ec4b5a518f1d"},
+    {"name": "ゴム 7", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 0.0576, 20.4147], "to": [17.3, 5.9424, 21.5853], "autouv": 0, "color": 1, "origin": [16.2, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "22f1edc4-f54a-53d8-9eae-5bd9f7afe6b6", "rotation": [22.5, 0, 0]},
+    {"name": "ゴム 8", "box_uv": false, "rescale": false, "locked": false, "from": [15.1, 0.0576, 20.4147], "to": [17.3, 5.9424, 21.5853], "autouv": 0, "color": 1, "origin": [16.2, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 9}, "east": {"uv": [0, 0, 16, 16], "texture": 9}, "south": {"uv": [0, 0, 16, 16], "texture": 9}, "west": {"uv": [0, 0, 16, 16], "texture": 9}, "up": {"uv": [0, 0, 16, 16], "texture": 9}, "down": {"uv": [0, 0, 16, 16], "texture": 9}}, "type": "cube", "uuid": "dd23ee36-f56b-562e-94c6-41dad9717619", "rotation": [-22.5, 0, 0]},
+    {"name": "リム", "box_uv": false, "rescale": false, "locked": false, "from": [17.3, 0.66, 18.66], "to": [17.42, 5.34, 23.34], "autouv": 0, "color": 1, "origin": [17.36, 3.0, 21.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": null}, "east": {"uv": [0, 0, 16, 16], "texture": 11}, "south": {"uv": [0, 0, 16, 16], "texture": null}, "west": {"uv": [0, 0, 16, 16], "texture": null}, "up": {"uv": [0, 0, 16, 16], "texture": null}, "down": {"uv": [0, 0, 16, 16], "texture": null}}, "type": "cube", "uuid": "3ae6f1a9-7251-5bd4-8729-14fa9613222a"},
+    {"name": "体", "box_uv": false, "rescale": false, "locked": false, "from": [10.4375, 2.0, 10.1225], "to": [13.9625, 8.0, 11.8775], "autouv": 0, "color": 2, "origin": [12.2, 5.0, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "f90284b8-6337-506a-94e3-7a09090ab58d"},
+    {"name": "頭", "box_uv": false, "rescale": false, "locked": false, "from": [10.4375, 8.0, 9.2375], "to": [13.9625, 11.525, 12.7625], "autouv": 0, "color": 2, "origin": [12.2, 9.7625, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "04ce8705-5753-51e5-a104-05369babb025"},
+    {"name": "足", "box_uv": false, "rescale": false, "locked": false, "from": [10.4375, 2.0, 5.0], "to": [13.9625, 3.7625, 10.1225], "autouv": 0, "color": 2, "origin": [12.2, 2.8813, 7.5613], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "740eb06b-cde6-50a3-8b72-0a5de286c7df"},
+    {"name": "腕 右", "box_uv": false, "rescale": false, "locked": false, "from": [13.9625, 2.75, 10.1225], "to": [15.725, 8.0, 11.8775], "autouv": 0, "color": 2, "origin": [14.8438, 5.375, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "2a84f512-8053-529c-b81a-8076174d2d9c"},
+    {"name": "腕 左", "box_uv": false, "rescale": false, "locked": false, "from": [8.675, 2.75, 10.1225], "to": [10.4375, 8.0, 11.8775], "autouv": 0, "color": 2, "origin": [9.5562, 5.375, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "baa1a827-9127-5c52-9f01-6cff4b0bf2a6"},
+    {"name": "体", "box_uv": false, "rescale": false, "locked": false, "from": [2.0375, 2.0, 10.1225], "to": [5.5625, 8.0, 11.8775], "autouv": 0, "color": 2, "origin": [3.8, 5.0, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "a295a4d9-3f01-57c8-ba4b-a39d5d312b7a"},
+    {"name": "頭", "box_uv": false, "rescale": false, "locked": false, "from": [2.0375, 8.0, 9.2375], "to": [5.5625, 11.525, 12.7625], "autouv": 0, "color": 2, "origin": [3.8, 9.7625, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "9039db91-a6aa-56fb-96b1-af5bb57a200a"},
+    {"name": "足", "box_uv": false, "rescale": false, "locked": false, "from": [2.0375, 2.0, 5.0], "to": [5.5625, 3.7625, 10.1225], "autouv": 0, "color": 2, "origin": [3.8, 2.8813, 7.5613], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "1fbe9f3c-8372-54c8-94da-0ab62cecd6a4"},
+    {"name": "腕 右", "box_uv": false, "rescale": false, "locked": false, "from": [5.5625, 2.75, 10.1225], "to": [7.325, 8.0, 11.8775], "autouv": 0, "color": 2, "origin": [6.4437, 5.375, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "7a4bbd91-e36e-5285-bdd5-f8a1354154ea"},
+    {"name": "腕 左", "box_uv": false, "rescale": false, "locked": false, "from": [0.275, 2.75, 10.1225], "to": [2.0375, 8.0, 11.8775], "autouv": 0, "color": 2, "origin": [1.1562, 5.375, 11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 10}, "east": {"uv": [0, 0, 16, 16], "texture": 10}, "south": {"uv": [0, 0, 16, 16], "texture": 10}, "west": {"uv": [0, 0, 16, 16], "texture": 10}, "up": {"uv": [0, 0, 16, 16], "texture": 10}, "down": {"uv": [0, 0, 16, 16], "texture": 10}}, "type": "cube", "uuid": "7f5c846f-f769-5a02-94ea-ae94f17ee85e"},
+    {"name": "支え", "box_uv": false, "rescale": false, "locked": false, "from": [13.0, 8.4, 26.9], "to": [13.5, 10.2, 28.3], "autouv": 0, "color": 0, "origin": [13.25, 9.3, 27.6], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "ce100e80-75d0-5f66-b861-78429f94f505", "visibility": false},
+    {"name": "羽", "box_uv": false, "rescale": false, "locked": false, "from": [-1.0, 10.1, 26.2], "to": [17.0, 10.5, 29.4249], "autouv": 0, "color": 0, "origin": [8, 10.5, 26.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "0c0110ee-e753-59c2-a602-49003d214e36", "rotation": [-7.125, 0, 0], "visibility": false},
+    {"name": "支え", "box_uv": false, "rescale": false, "locked": false, "from": [12.4, 8.4, 26.8], "to": [12.9, 13.1, 28.4], "autouv": 0, "color": 0, "origin": [12.65, 10.75, 27.6], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "3ddfd666-7628-5da6-8057-3269678f65e0", "visibility": false},
+    {"name": "羽", "box_uv": false, "rescale": false, "locked": false, "from": [-2.0, 12.75, 26.0], "to": [18.0, 13.2, 30.0447], "autouv": 0, "color": 0, "origin": [8, 13.2, 26.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 0}, "east": {"uv": [0, 0, 16, 16], "texture": 0}, "south": {"uv": [0, 0, 16, 16], "texture": 0}, "west": {"uv": [0, 0, 16, 16], "texture": 0}, "up": {"uv": [0, 0, 16, 16], "texture": 0}, "down": {"uv": [0, 0, 16, 16], "texture": 0}}, "type": "cube", "uuid": "ac3294e6-7d23-5676-bb90-4d84be618ee5", "rotation": [-8.5308, 0, 0], "visibility": false},
+    {"name": "端の板", "box_uv": false, "rescale": false, "locked": false, "from": [18.0, 11.9, 25.7], "to": [18.3, 14.6, 30.4], "autouv": 0, "color": 0, "origin": [18.15, 13.25, 28.05], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "a48f7f4b-39f2-58c5-a0bf-6a8166b65f52", "visibility": false}
+  ],
+  "textures": [
+    {"name": "塗装", "id": "0", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": true, "visible": true, "internal": true, "saved": true, "uuid": "1cf159e3-8cf5-5945-89e8-cea319038542", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mO4oKD1nxLMMGrAqAGjBgwXAwDAbhkfrTNDKQAAAABJRU5ErkJggg=="},
+    {"name": "サブ塗装", "id": "1", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "30293110-c2c2-550a-b654-978d5f41c00b", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGklEQVR42mP48OHDf0oww6gBowaMGjBcDAAA2ZTPLi9MF0sAAAAASUVORK5CYII="},
+    {"name": "黒", "id": "2", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "ef2a79f7-fba4-56ff-b19b-92c67cf04f4b", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mMQE5P4TwlmGDVg1IBRA4aLAQDj4kMQwgphygAAAABJRU5ErkJggg=="},
+    {"name": "濃い灰", "id": "3", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "3aa2ab55-d94a-55a7-ac89-22f70dbaf964", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mMws7D5TwlmGDVg1IBRA4aLAQBPEqkQm7EY4AAAAABJRU5ErkJggg=="},
+    {"name": "銀", "id": "4", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "1dde2ac8-77a7-517d-86ca-1ca54497fc6d", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGklEQVR42mPYtffwf0oww6gBowaMGjBcDAAAw7U5LgDpsw0AAAAASUVORK5CYII="},
+    {"name": "シート", "id": "5", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "526c89c1-c2bc-5b2f-9249-cfff958b0824", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mOIUVP6TwlmGDVg1IBRA4aLAQBbXqMQ7Td07gAAAABJRU5ErkJggg=="},
+    {"name": "ガラス", "id": "6", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "0c90d8d5-8717-5d27-aae8-6b50e7b5b656", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mOQ0zBJoAQzjBowasCoAcPFAACE9toBoGatwgAAAABJRU5ErkJggg=="},
+    {"name": "ヘッドライト", "id": "7", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "c471e9cb-948a-5a12-a52c-0fb974c218f7", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGklEQVR42mM4d/nGf0oww6gBowaMGjBcDAAA4bV4LukuTPcAAAAASUVORK5CYII="},
+    {"name": "ブレーキランプ", "id": "8", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "e3b62bff-d97b-544f-aec0-f3f5f5bb101e", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mMo4BP4TwlmGDVg1IBRA4aLAQDDu40Qxpb6IAAAAABJRU5ErkJggg=="},
+    {"name": "タイヤ", "id": "9", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "b95709b6-128e-57ac-84a5-217dd589f268", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mOQkJD4TwlmGDVg1IBRA4aLAQAIaUcQ45GF0wAAAABJRU5ErkJggg=="},
+    {"name": "人形", "id": "10", "width": 16, "height": 16, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "e3123f74-8d3d-5c67-8ea1-ed0ed9204347", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mOoONHznxLMMGrAqAGjBgwXAwAEpMsfuQEpZgAAAABJRU5ErkJggg=="},
+    {"name": "リム five 5本スポーク", "id": "11", "width": 32, "height": 32, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "13721c3c-f26c-5234-8c3f-aeb7fab6a1ad", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAyUlEQVR42t2XWxKAIAhFXYf7X4Z7o59qmETgagmTM35l3iMoj0JEBZmtNdImuh8k6h0IDCxca+3mCogqbglbABwEAuDimrAlzr+PIJbEPQAWhGr2VfNL654QpvjM5bPWcwg3gLQpCnD90wEgb1zyLQrAIaYAUEtpVrhc0D2brwHOUe7TI4FlFYBbQQR4C8QTIVUACwJNUlMAIxAhDf8UINQFYZdw6zMMD0QpQnF4MgpPxykKkvCSLEVRmqIsT9GYpGjNUjSnO9rzA0SDW/lK5owFAAAAAElFTkSuQmCC"},
+    {"name": "リム mesh メッシュ", "id": "12", "width": 32, "height": 32, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "5e28beda-efcc-57a7-ba02-d2a77b90b4af", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAzElEQVR42uWX3Q3AIAiEncP9x3A3+koKyF3/IKmJSWOr96EUYYjIYPpaS3adXY8SRRsDQwvPObedBdmKR8IeiPeNBqEAtHhkJTKmQSIIyvI7ABFEajkqlo1FENC2I86HAp0hDMAVAXaeAcicLvJy5F22C8Z6FAJ5juYbAPRfZwDBGDHSs4/gvJbN83wBdj694A6ACdkUQBLrYeHHAJxr+GcAnx9BmRO+/huWB6IWobj8Miq/jlskJOUpWYuktEVa3qIwaVGatShOvyjPDzc5wkRnUu7LAAAAAElFTkSuQmCC"},
+    {"name": "リム dish ディッシュ", "id": "13", "width": 32, "height": 32, "uv_width": 16, "uv_height": 16, "particle": false, "visible": true, "internal": true, "saved": true, "uuid": "b799f5d3-c7c3-5c23-88a4-73b162245e4e", "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAy0lEQVR42s2XYQ6AIAiFPYf3P4Z3o7+k8uBlBWxurZbvE1GgiUhjxhhD0GDno0SjxsDQwr13OFgQKG4JW4ZAKAAtjkSZbxbEsfgpBBRHFgHYzTVDuOKWgAcwv7cgFgD9I7NKD04/LwDe6t8AsLywrJ6J9AiEFQ83gGjgvWGTRtvu/dcA2gvQ/cSd/8gLJkAk8DZZMHw9Q4BI5INUHD6SdQHStyA1CFOOYfpFVOIqTk9G6em4REGSXpKVKEpLlOUlGpMSrVmJ5vSP9vwCdQW95ZUG7AgAAAAASUVORK5CYII="}
+  ]
+}

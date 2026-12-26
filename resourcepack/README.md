@@ -7,8 +7,10 @@ config.yml に最初から入っている車種を描くためのリソースパ
 | `sample/` | `sample`（17） | 車モデルを作る人向けの見本。オリジナルの車 1 台と、ホイール 3 種類・エアロ 3 種類だけが入っている |
 | `pack/` | `chiron`（18）、`cybertruck`（19） | Man10 のリソースパックにある車のモデルを、色やパーツを変えられる形に作り直したもの |
 
-新しい車種を作るときは `sample/` を見本にします。モデルの決まりと置き場所は
+新しい車種は、`blockbench/` のテンプレートとプラグインで作ります。使い方は
+[docs/車をテンプレートから作る.md](../docs/車をテンプレートから作る.md)、書き出されるファイルの決まりは
 [docs/車モデルの作り方.md](../docs/車モデルの作り方.md) にあります。
+テンプレートは `tools/template.py` が `tools/sample.py` の車から作ります。`tools/sample.py` を変えたら、これも実行し直します。
 `pack/` の 2 車種は実在の車を元にしたモデルなので、新しい車種の見本にはしません。
 
 置き場所と登録の方式は、Man10 のリソースパックに合わせています。車体は金のシャベル（`items/golden_shovel.json`）、
@@ -20,7 +22,7 @@ config.yml に最初から入っている車種を描くためのリソースパ
 - 試すとき: `./gradlew samplePack` で `build/resourcepack/Man10Vehicle-sample-pack.zip` ができます（3 車種すべて入り）。
   サーバーリソースパックとして配るか、クライアントの resourcepacks フォルダに入れます。
 - 車モデルを作る人に渡すとき: `./gradlew sampleCarPack` で `build/resourcepack/Man10Vehicle-sample-car-pack.zip` ができます。
-  `sample/` だけのリソースパックに、作り方の説明（README.md）を添えたものです。
+  `sample/` だけのリソースパックに、Blockbench のテンプレートとプラグイン、作り方の説明（README.md・TEMPLATE.md）を添えたものです。
 - Man10 のリソースパックに入れるとき: 車種のモデルとテクスチャのフォルダ（`models/man10/vehicle/<車種>/` と
   `textures/man10/vehicle/<車種>/`）をコピーし、`items/golden_shovel.json` と `items/air.json` には、その車種の項目だけを書き足します。
   この 2 ファイルをファイルごと上書きすると、ほかの乗り物の登録が消えます。番号は、空いているものに付け替えます。
