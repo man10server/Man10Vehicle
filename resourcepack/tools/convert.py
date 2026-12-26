@@ -110,7 +110,7 @@ STICKERS = ["number", "star"]
 BEACONS = {"red": 0xFF2A2A, "blue": 0x2A6BFF, "amber": 0xFFB000}
 
 # タイヤを車体とは別に表示するとき、プラグインが車体に立てるフラグ。ランプのフラグの次の番号。
-WHEELS_APART = 2
+WHEELS_APART = registration.WHEELS_APART
 
 
 # --- 幾何計算 ---------------------------------------------------------------------------------
@@ -865,10 +865,9 @@ def convert(name, spec, source_root, pack):
         lamps = [e for e in rest if any(moved(l, shift) == e for l in lamps)]
         parts.append(flagged(flag, shown(part(f"lamp_{lamp}", {"lamp": f"{texture}/lamp_{lamp}"}, lamp_part(lamps)))))
 
-    # 窓の向こうに見えるものが先に描かれるよう、最後に置く。
     part("glass", {"glass": f"{texture}/glass/{WINDOWS[0]}"}, glass_part(windows))
     panes = [(w, shown(variant("glass", f"glass_{w}", {"glass": f"{texture}/glass/{w}"}))) for w in WINDOWS]
-    parts += choice("window", panes[1:], panes[0][1]) or [panes[0][1]]
+    glass = (choice("window", panes[1:], panes[0][1]) or [panes[0][1]])[0]
 
     blocks = [round(v / 16, 2) for v in size]
     print(f"{name}: {len(elements)} body elements, {len(patterned)} under a pattern, {len(windows)} of glass, {len(wheels)} wheel elements replaced")
@@ -877,7 +876,7 @@ def convert(name, spec, source_root, pack):
     print(f"  wheels of radius {round(spec['wheels']['radius'] / 16, 3)}, {round(track / 16, 3)} to either side")
     for z in axles:
         print(f"  axle {round((8 - z) / 16, 3)} blocks ahead of the middle")
-    return {registration.BODY: {"type": "minecraft:composite", "models": parts}, registration.WHEEL: wheel}
+    return {registration.BODY: registration.body(parts, glass), registration.WHEEL: wheel}
 
 
 def sample_car(here, item):
