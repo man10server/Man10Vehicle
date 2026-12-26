@@ -97,6 +97,33 @@ class Workshop(
     }
 
     /**
+     * [key] の車の [upgrade] を 1 レベル下げ、その費用を [player] から取る。
+     * 成否が決まったら [done] に伝える。
+     */
+    fun downgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit) {
+        purchase(key, done) { finish ->
+            lookup.lookUp(player, key) { record ->
+                val model = record?.let { lookup.modelOf(player, it) }
+                if (record == null || model == null) return@lookUp finish(false)
+                val level = record.tuning.level(upgrade)
+                val cost = settings.downgradeCost(model, upgrade, level.coerceAtLeast(1))
+                val refusal = if (level <= 0) Messages.warn("${upgrade.displayName}は強化していません。") else payments.shortfall(player, cost)
+                if (refusal != null) {
+                    player.sendMessage(refusal)
+                    return@lookUp finish(false)
+                }
+                // 同じ強化が同時に変えられてレベルがすでに変わっていたら、lower は false を返す。
+                payAndSave(player, cost, "車 ${record.id} の強化の取り消し", "ダウングレード", finish, { repository.lower(record.id, upgrade, level) }) {
+                    val tuning = record.tuning.with(upgrade, level - 1)
+                    vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
+                    if (!settings.keyGlints(tuning)) keys.glint(player, key, on = false)
+                    player.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level - 1} に下げました。"))
+                }
+            }
+        }
+    }
+
+    /**
      * [key] の車のダメージをすべて直し、修理の費用を [player] から取る。廃車になった車も、廃車の修理の費用で直せる。
      * 成否が決まったら [done] に伝える。
      */

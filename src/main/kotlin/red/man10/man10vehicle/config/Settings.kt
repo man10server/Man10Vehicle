@@ -46,6 +46,8 @@ data class Settings(
     /** 販売する車種。config.yml での名前をキーにして、config.yml に書かれた順に並べる。 */
     val models: Map<String, VehicleModel>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
+    /** 強化のレベルを下げる費用。そのレベルに上げたときの費用に対する割合で表す。 */
+    val downgradeRate: Double,
     /** 何かにぶつかった車がダメージを受ける速さの下限。その車の最高速度に対する割合で表す。 */
     val crashSpeed: Double,
     /** 着地で車がダメージを受ける、最小の落下距離（ブロック）。 */
@@ -76,6 +78,12 @@ data class Settings(
     /** [model] の車の [upgrade] を、[level] から次のレベルに上げる費用。 */
     fun upgradeCost(model: VehicleModel, upgrade: Upgrade, level: Int): Cost =
         upgrade(upgrade).costAfter(level) * model.priceMultiplier
+
+    /**
+     * [model] の車の [upgrade] を、[level] から 1 つ下のレベルに下げる費用。そのレベルに上げたときの費用に
+     * [downgradeRate] を掛けた額で、端数は切り上げる。
+     */
+    fun downgradeCost(model: VehicleModel, upgrade: Upgrade, level: Int): Cost = upgradeCost(model, upgrade, level - 1) * downgradeRate
 
     /** [model] の車に [tuning] の強化をしたときの走行性能。 */
     fun performance(model: VehicleModel, tuning: Tuning): Performance {
@@ -141,6 +149,9 @@ data class Settings(
                 }
                 UpgradeSpec(effects, costs)
             }
+            // 項目のない config.yml（この設定ができる前のもの）では、上げたときの 1 割。
+            val downgradeRate = config.getDouble("upgrades.downgrade_rate", 0.1)
+            require(downgradeRate >= 0.0) { "upgrades.downgrade_rate は 0 以上にしてください（現在の値: $downgradeRate）" }
             val crashSpeed = config.getDouble("crash.damage_speed")
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed は 0 より大きく 1 以下にしてください（現在の値: $crashSpeed）" }
             val fallHeight = config.getDouble("crash.fall_height")
@@ -192,6 +203,7 @@ data class Settings(
                 config.getBoolean("turn_view", true),
                 models,
                 upgrades,
+                downgradeRate,
                 crashSpeed,
                 fallHeight,
                 sinkDepth,

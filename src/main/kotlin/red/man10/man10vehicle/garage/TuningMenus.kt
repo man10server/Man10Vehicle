@@ -123,7 +123,10 @@ class TuningMenus(
         drawDurability(menu, player, record, model, left)
     }
 
-    /** 強化 1 種類分の列。上の行に [upgrade] のメーター、その下に次のレベルを買うボタンを置く。 */
+    /**
+     * 強化 1 種類分の列。上の行に [upgrade] のメーター、その下に次のレベルを買うボタンを置く。
+     * メーターのいちばん上の点いているランプを押すと、レベルを 1 つ下げる。
+     */
     private fun drawUpgrade(menu: Menu, player: Player, record: VehicleRecord, model: VehicleModel, upgrade: Upgrade, column: Int) {
         val spec = settings.upgrade(upgrade)
         val level = record.tuning.level(upgrade)
@@ -131,7 +134,18 @@ class TuningMenus(
             val step = index + 1
             val light = when {
                 step > spec.maxLevel -> Menu.PANEL
-                step <= level -> item(
+                // いちばん上の点いているランプが、レベルを 1 つ下げるボタンを兼ねる。
+                step == level -> item(
+                    lit,
+                    Component.text("${upgrade.displayName} Lv$step", NamedTextColor.WHITE),
+                    listOf(
+                        Component.text("強化済み", NamedTextColor.GREEN),
+                        labelled("下げる費用", Messages.price(payments.describe(settings.downgradeCost(model, upgrade, level)))),
+                        Component.empty(),
+                        Component.text("クリックで Lv${level - 1} に下げる", NamedTextColor.YELLOW),
+                    ),
+                )
+                step < level -> item(
                     lit,
                     Component.text("${upgrade.displayName} Lv$step", NamedTextColor.WHITE),
                     listOf(Component.text("強化済み", NamedTextColor.GREEN)),
@@ -142,7 +156,13 @@ class TuningMenus(
                     listOf(Component.text("未強化", NamedTextColor.DARK_GRAY)),
                 )
             }
-            menu.inventory.setItem(slot(METER_BOTTOM_ROW - index, column), light)
+            val at = slot(METER_BOTTOM_ROW - index, column)
+            menu.inventory.setItem(at, light)
+            if (step == level) {
+                menu.buttons[at] = {
+                    menu.buy(player, keys, { done -> workshop.downgrade(player, menu.key, upgrade, done) }) { refresh(menu, player) }
+                }
+            }
         }
 
         val lore = ArrayList<Component>()
