@@ -253,7 +253,7 @@ class VehicleModel(
                 riderScale = positive("rider_scale"),
                 performance = performance,
                 durability = durability,
-                priceMultiplier = positive("price_multiplier"),
+                priceMultiplier = if (section.isSet("price_multiplier")) positive("price_multiplier") else 1.0,
                 price = Cost.parse(price.getValues(false), "$path.price"),
                 colors = colors,
                 options = options,
