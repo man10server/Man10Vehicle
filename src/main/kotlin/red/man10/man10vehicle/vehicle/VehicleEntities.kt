@@ -449,6 +449,10 @@ internal class VehicleEntities private constructor(
 
     fun seatOn(carrier: Entity): Seat? = seats.find { it.carrier == carrier }
 
+    /** いま座席に座らせている途中の人。座らせていなければ null。 */
+    var seating: Player? = null
+        private set
+
     /**
      * [player] を、空いている座席のうち一番近いものに座らせて、その座席を返す。座れる席がなければ null。
      * [mayDrive] でなければ、運転席には座らせない。
@@ -464,7 +468,12 @@ internal class VehicleEntities private constructor(
             moveSeat(seat)
             moveSteering()
         }
-        return if (seat.carrier.addPassenger(player)) seat else null
+        seating = player
+        try {
+            return if (seat.carrier.addPassenger(player)) seat else null
+        } finally {
+            seating = null
+        }
     }
 
     /**
