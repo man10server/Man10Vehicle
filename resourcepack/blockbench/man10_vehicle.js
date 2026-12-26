@@ -361,21 +361,58 @@
 
 	// --- 面を整理する ---------------------------------------------------------------------------
 
-	const isSolid = box => !box.rotation && SIDES.every(side => box.faces[side] && !box.faces[side].material.glass);
+	/** 箱の回転 [rotation] を、点 [point] に掛けた位置。[back] なら、回転を戻した位置。回転がなければ、そのまま。 */
+	function turned(point, rotation, back = false) {
+		if (!rotation) return point;
+		const { axis, origin } = rotation, [a, b] = [(axis + 1) % 3, (axis + 2) % 3];
+		const angle = (back ? -rotation.angle : rotation.angle) * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+		const [p, q] = [point[a] - origin[a], point[b] - origin[b]], result = point.slice();
+		result[a] = origin[a] + p * cos - q * sin;
+		result[b] = origin[b] + p * sin + q * cos;
+		return result;
+	}
 
-	/** ほかの箱の中に完全に隠れていて、どこからも見えない面を除く。[boxes] を書き換える。 */
+	/**
+	 * どこからも見えない面を除く。[boxes] を書き換える。除くのは、次の 2 つ。
+	 *   - 面積のない面（厚みのない板の、縁の面）。
+	 *   - ほかの箱の中に隠れている面。面の四隅がその箱の中（表面を含む）にあり、面のすぐ外側もその箱の中にあるもの。
+	 *     表面が揃っているだけの面（すぐ外側が箱の外）は、見えるので残す。
+	 * 隠す側になれるのは、6 面すべてに不透明な絵を貼った箱だけ。箱は回っていてもよい。
+	 */
 	function removeHidden(boxes) {
-		const solids = boxes.filter(isSolid);
+		const EDGE = 1e-4, BEYOND = 0.01, opaque = new Map();
+		const isOpaque = texture => {
+			if (!opaque.has(texture)) {
+				const { data } = pixelsOf(texture).image;
+				let clear = false;
+				for (let at = 3; at < data.length && !clear; at += 4) clear = data[at] < 255;
+				opaque.set(texture, !clear);
+			}
+			return opaque.get(texture);
+		};
+		const solids = boxes.filter(box => SIDES.every(side => box.faces[side] && !box.faces[side].material.glass && isOpaque(box.faces[side].material.texture)));
+		const within = (point, box, margin) => {
+			const local = turned(point, box.rotation, true);
+			return [0, 1, 2].every(axis => box.from[axis] - margin <= local[axis] && local[axis] <= box.to[axis] + margin);
+		};
 		for (const box of boxes) {
-			if (box.rotation) continue;
 			for (const side of Object.keys(box.faces)) {
-				const [axis, positive] = NORMAL[side];
+				const [axis, positive] = NORMAL[side], [b, c] = [(axis + 1) % 3, (axis + 2) % 3];
+				if (box.to[b] - box.from[b] < EDGE || box.to[c] - box.from[c] < EDGE) {
+					delete box.faces[side];
+					continue;
+				}
 				const at = (positive ? box.to : box.from)[axis];
-				// 面のすぐ外側まで埋まっていれば見えない。
-				const outside = at + (positive ? 0.01 : -0.01);
-				const hidden = solids.some(other => other !== box && [0, 1, 2].every(along => along === axis
-					? other.from[along] <= outside && outside <= other.to[along] && other.from[along] <= at && at <= other.to[along]
-					: other.from[along] <= box.from[along] && box.to[along] <= other.to[along]));
+				const point = (along, u, v) => {
+					const result = [];
+					result[axis] = along;
+					result[b] = u;
+					result[c] = v;
+					return turned(result, box.rotation);
+				};
+				const corners = [box.from, box.to].flatMap(low => [box.from, box.to].map(high => point(at, low[b], high[c])));
+				const beyond = point(at + (positive ? BEYOND : -BEYOND), (box.from[b] + box.to[b]) / 2, (box.from[c] + box.to[c]) / 2);
+				const hidden = solids.some(other => other !== box && within(beyond, other, -EDGE) && corners.every(corner => within(corner, other, EDGE)));
 				if (hidden) delete box.faces[side];
 			}
 		}
@@ -620,18 +657,40 @@
 		/** 中心が [centre] にあるタイヤ 1 本分の [boxes] を、モデルの中心に置いたもの（lone）と、車の 4 か所に置いたもの（placed）。 */
 		const laid = (boxes, centre) => {
 			const lone = [], placed = [];
+			// 見えない面は、1 本だけのタイヤと、車に付いたタイヤとで違う。面の一覧を、箱ごとに持たせる。
+			const own = box => ({ ...box, faces: { ...box.faces } });
+			/** [twin] が、[box] とまったく同じ位置・同じ見た目の箱か。 */
+			const coincides = (twin, box) => {
+				const near = (one, other) => one.every((value, axis) => Math.abs(value - other[axis]) < 1e-4);
+				const turn = box.rotation, other = twin.rotation;
+				// x 軸のまわりの回転は、左右に写しても変わらない。回転の中心の x は、結果に関わらない。
+				const turnedAlike = !turn && !other || turn && other && turn.axis === 0 && other.axis === 0
+					&& Math.abs(turn.angle - other.angle) < 1e-4 && near(turn.origin.slice(1), other.origin.slice(1));
+				return near(twin.from, box.from) && near(twin.to, box.to) && turnedAlike && SIDES.every(side => {
+					const [face, mine] = [twin.faces[side], box.faces[side]];
+					if (!face || !mine) return !face && !mine;
+					return face.material.texture === mine.material.texture
+						&& (isPlain(face.material.texture) || face.rotation === mine.rotation && near(face.uv, mine.uv));
+				});
+			};
 			for (const box of boxes) {
-				const middle = move(box, centre.map(value => 8 - value));
+				const middle = own(move(box, centre.map(value => 8 - value)));
 				lone.push(middle);
 				// 1 本だけのタイヤは左右どちらにも付くので、外側の部品（リム）を内側にも付ける。
-				if (!usesMaterial(box, material => material.file === 'tire')) lone.push(mirrored(middle));
+				// 左右対称の箱は、写しても同じ箱になるので、足さない。
+				if (!usesMaterial(box, material => material.file === 'tire')) {
+					const twin = mirrored(middle);
+					if (!coincides(twin, middle)) lone.push(twin);
+				}
 			}
 			for (const wheel of wheels) {
 				for (const box of boxes) {
-					const there = move(box, wheel.centre.map((value, axis) => value - centre[axis] + (axis === 2 ? shift : 0)));
+					const there = own(move(box, wheel.centre.map((value, axis) => value - centre[axis] + (axis === 2 ? shift : 0))));
 					placed.push(there, mirrored(there));
 				}
 			}
+			removeHidden(lone);
+			removeHidden(placed);
 			return { lone, placed };
 		};
 		for (const wheel of wheels) {
