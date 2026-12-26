@@ -59,6 +59,23 @@ def body(parts, glass=None, steering=None):
     return car
 
 
+def in_hand(width, length):
+    """幅 [width]・長さ [length]（モデルの単位）の車を、手に持ったときの表示設定（display）。
+
+    ミニカーの大きさに縮める。ほかの人からは、前を向けて水平に持って見える。自分の視点では、画面の右下に、
+    後ろ斜め上から見た車が出る。左手は、ゲームが右手の設定を左右反対にして使う。
+    """
+    held, seen = (round(size / max(width, length), 4) for size in (HELD_SIZE, SEEN_SIZE))
+    return {
+        "thirdperson_righthand": {"rotation": [90, 0, 0], "translation": [0, 0, round(8 * held, 4)], "scale": [held] * 3},
+        "firstperson_righthand": {"rotation": [0, -45, 0], "translation": [0, round(2.7 + 8 * seen, 4), 0], "scale": [seen] * 3},
+    }
+
+
+# 手に持ったときの、車の長いほうの辺の大きさ（モデルの単位。16 で 1 ブロック）。ほかの人から見たときと、自分の視点で見たとき。
+HELD_SIZE = 9
+SEEN_SIZE = 6.5
+
 # 登録のない番号で表示するもの。ゲームの元の見た目と同じにする。
 UNREGISTERED = {
     BODY: {"type": "minecraft:model", "model": "minecraft:item/golden_shovel"},

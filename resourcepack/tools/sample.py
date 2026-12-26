@@ -570,6 +570,7 @@ def main():
                 "gui": {"rotation": [24, 135, 0], "translation": [0, (8 - ROOF / 2) * icon, 0], "scale": [icon] * 3},
                 "ground": {"scale": [0.3, 0.3, 0.3]},
                 "fixed": {"translation": [0, 8 - ROOF / 2, 0], "scale": [0.6, 0.6, 0.6]},
+                **registration.in_hand(width, length),
             },
         },
     )

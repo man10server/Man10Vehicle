@@ -805,6 +805,7 @@ def convert(name, spec, source_root, pack):
                 "gui": {"rotation": [24, 135, 0], "translation": [0, (8 - hi[1] / 2) * icon, 0], "scale": [icon] * 3},
                 "ground": {"scale": [0.3, 0.3, 0.3]},
                 "fixed": {"translation": [0, 8 - hi[1] / 2, 0], "scale": [0.6, 0.6, 0.6]},
+                **registration.in_hand(size[0], size[2]),
             },
         },
     )
