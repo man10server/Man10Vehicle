@@ -753,7 +753,7 @@ def constant(colour):
 
 
 def convert(name, spec, source_root, pack):
-    """[name] の車のモデルとテクスチャを書き出し、車体とタイヤ 1 本を描くアイテムモデルを返す。"""
+    """[name] の車のモデルとテクスチャを書き出し、その車を描くアイテムモデルを返す。"""
     model = json.load(open(os.path.join(source_root, "models/man10/vehicle", spec["source"] + ".json")))
     # タイヤの上のフェンダーは、タイヤと同じくらい車軸に近く、1 つ目の塗装のテクスチャでできている。
     wheels = [e for e in model["elements"] if is_wheel(model, e, spec["wheels"], spec["paint"][0][1])]
@@ -865,12 +865,12 @@ def convert(name, spec, source_root, pack):
     print(f"  wheels of radius {round(spec['wheels']['radius'] / 16, 3)}, {round(track / 16, 3)} to either side")
     for z in axles:
         print(f"  axle {round((8 - z) / 16, 3)} blocks ahead of the middle")
-    return {registration.BODY: registration.body(parts, glass), registration.WHEEL: wheel}
+    return registration.car(parts, glass, wheel=wheel)
 
 
-def sample_car(here, item):
-    """見本パック（../sample）が [item] に登録している、見本の車のモデル。"""
-    with open(os.path.join(here, "..", "sample", "assets/minecraft/items", item + ".json")) as file:
+def sample_car(here):
+    """見本パック（../sample）が登録している、見本の車。"""
+    with open(os.path.join(here, "..", "sample", "assets/minecraft/items", registration.ITEM + ".json")) as file:
         entries = json.load(file)["model"]["entries"]
     return next(entry["model"] for entry in entries if entry["threshold"] == sample.NUMBER)
 
@@ -906,12 +906,10 @@ def main():
         pattern_texture(os.path.join(textures_dir, "pattern", name + ".png"), shade)
     for rim in RIMS:
         rim_texture(os.path.join(textures_dir, "rim", rim + ".png"), rim)
-    registered = {item: {sample.NUMBER: sample_car(here, item)} for item in (registration.BODY, registration.WHEEL)}
+    registered = {sample.NUMBER: sample_car(here)}
     for name, spec in CARS.items():
-        for item, model in convert(name, spec, source_root, pack).items():
-            registered[item][spec["number"]] = model
-    for item, models in registered.items():
-        write_json(os.path.join(pack, "assets/minecraft/items", item + ".json"), registration.definition(item, models))
+        registered[spec["number"]] = convert(name, spec, source_root, pack)
+    write_json(os.path.join(pack, "assets/minecraft/items", registration.ITEM + ".json"), registration.definition(registered))
 
 
 main()
