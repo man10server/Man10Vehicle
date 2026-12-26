@@ -87,8 +87,8 @@ class Vehicle private constructor(
     /** 運転席にだれもいない間、車を動かす操作。null なら、惰性で止まる。 */
     var autopilot: Controls? = null
 
-    /** クラクションの音。ゲームかリソースパックにある音の名前。クラクションのない車は null。 */
-    var horn: String? = null
+    /** クラクション。クラクションのない車は null。 */
+    var horn: VehicleModel.Horn? = null
 
     /** ヘッドライトが点いているかどうか。運転手が切り替える。 */
     var headlights = false
