@@ -36,9 +36,10 @@ class Vehicle private constructor(
     /**
      * 1 tick の間に車がぶつかったもの。[speed] は行く手の何かに当たったときの速さ（最高速度に対する割合）、
      * [fall] は着地するまでに落ちた高さ（ブロック）。当たっていない・落ちていないほうは 0。
-     * [vehicle] は、行く手を塞いだのがほかの車だったかどうか。
+     * [vehicle] は、行く手を塞いだのがほかの車だったかどうか。[struck] は、その車が走れる車なら、その車
+     * （展示している車に塞がれたときは null）。
      */
-    class Impact(val speed: Double, val fall: Double, val vehicle: Boolean)
+    class Impact(val speed: Double, val fall: Double, val vehicle: Boolean, val struck: Vehicle?)
 
     private val footprint = Footprint(model)
 
@@ -57,8 +58,9 @@ class Vehicle private constructor(
 
     private var braking = false
 
-    // この tick に行く手を塞いだのが、ほかの車だったかどうか。
+    // この tick に行く手を塞いだのが、ほかの車だったかどうかと、それが走れる車なら、その車。
     private var struckVehicle = false
+    private var struck: Vehicle? = null
 
     // この tick の前進で、最後に進んだ先の地面が、進む前と同じ高さにあったかどうか。
     private var onLevelGround = false
@@ -102,7 +104,7 @@ class Vehicle private constructor(
     val location: Location get() = entities.location
 
     /** 車がいま占めている範囲。 */
-    internal fun outline(): Outline = Outline(entities.world, x, z, heading, model, y)
+    internal fun outline(): Outline = Outline(entities.world, x, z, heading, model, y, this)
 
     /** 底面の中心が、([x], [z]) から水平に [range] ブロック以内にあるかどうか。 */
     internal fun isWithin(world: World, x: Double, z: Double, range: Double): Boolean {
@@ -192,7 +194,7 @@ class Vehicle private constructor(
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
         entities.light(braking, headlights)
         entities.animate(speed, steer, now = false)
-        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall, struckVehicle) else null
+        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall, struckVehicle, struck) else null
     }
 
     /** 運転席に座っている人が、いま押しているキー。運転席にだれもいなければ null。 */
@@ -220,6 +222,7 @@ class Vehicle private constructor(
      */
     private fun advance(world: World, carried: Double, previousHeading: Float): Double {
         struckVehicle = false
+        struck = null
         onLevelGround = false
         if (speed == 0.0) return 0.0
         val fromX = x
@@ -229,18 +232,18 @@ class Vehicle private constructor(
         var pose = if (others.isEmpty()) null else Outline(world, x, z, previousHeading, model, y)
 
         /**
-         * 底面の中心を ([toX], [toZ]) に進めると、ほかの車に重なるかどうか。
+         * 底面の中心を ([toX], [toZ]) に進めると重なる、ほかの車の範囲。重ならなければ null。
          * すでに重なっている車からは、離れていく動きだけを通す。そうしないと、重なった車が二度と動けなくなる。
          */
-        fun entersVehicle(toX: Double, toZ: Double): Boolean {
-            val now = pose ?: return false
+        fun blocker(toX: Double, toZ: Double): Outline? {
+            val now = pose ?: return null
             val next = Outline(world, toX, toZ, heading, model, y)
-            return others.any { it.overlaps(next) && !(it.overlaps(now) && next.distanceSquared(it) > now.distanceSquared(it)) }
+            return others.firstOrNull { it.overlaps(next) && !(it.overlaps(now) && next.distanceSquared(it) > now.distanceSquared(it)) }
         }
 
         /** 底面の中心を ([toX], [toZ]) に進めたときの地面の高さ。ほかの車や地形に塞がれて進めなければ null。 */
         fun groundAt(toX: Double, toZ: Double): Double? =
-            if (entersVehicle(toX, toZ)) null else footprint.ground(world, toX, y, toZ, heading, 0.0)
+            if (blocker(toX, toZ) != null) null else footprint.ground(world, toX, y, toZ, heading, 0.0)
 
         // 速い車は、短い歩幅に分けて進める。一度に進むと、歩幅より薄い壁を飛び越えてしまう。
         val steps = ceil(abs(speed) / MAX_STRIDE).toInt()
@@ -251,7 +254,9 @@ class Vehicle private constructor(
             val ground = groundAt(x + strideX, z + strideZ)
             if (ground == null) {
                 onLevelGround = false
-                struckVehicle = entersVehicle(x + strideX, z + strideZ)
+                val blocking = blocker(x + strideX, z + strideZ)
+                struckVehicle = blocking != null
+                struck = blocking?.vehicle
                 // ぶつかった強さは、実際に出ていた速さで測る。この tick に入る前の速度か、その後ブレーキで落ちた速度の小さいほう。
                 // この tick で加速した分は、まだその速さで走っていない。それも数えると、壁に押し付けられた車が、
                 // 加速の強さしだいで毎 tick「衝突」してしまう。

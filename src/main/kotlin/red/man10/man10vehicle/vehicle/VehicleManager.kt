@@ -46,6 +46,10 @@ internal class ActiveVehicle(
     // 出してから、衝突でダメージが入ることを乗っている人に伝えたかどうか。
     var warned = false
 
+    // 最後に、ほかの車との衝突を数えた tick。まだなければ null。
+    // 同じ衝突を、ぶつかった側とぶつけられた側の両方で数えないために覚えておく。
+    var collidedAt: Int? = null
+
     // 最後にクラクションを鳴らしたサーバー tick。
     var honked = 0
 
@@ -243,7 +247,7 @@ class VehicleManager(
     private fun tick() {
         val settings = settings.current
         // 走らせている途中で一覧を書き換えないように、廃車にする車は集めておいて、最後にまとめて消す。
-        val wrecked = ArrayList<ActiveVehicle>()
+        val wrecked = LinkedHashSet<ActiveVehicle>()
         val sunk = ArrayList<Pair<ActiveVehicle, Vehicle.Liquid>>()
         // 止まっている車は、水や溶岩のほうが後から来ることがある。こちらは 1 秒ごとに確かめる。
         val everyone = ticks % 20 == 0
@@ -254,12 +258,14 @@ class VehicleManager(
             val liquid = if (depth > 0.0 && (everyone || !vehicle.isStopped)) vehicle.sunkIn(depth) else null
             when {
                 liquid != null -> sunk += active to liquid
-                impact != null && collide(active, impact, settings) -> wrecked += active
+                impact != null -> collide(active, impact, settings, wrecked)
             }
             vehicle.glow(settings.lampGlow)
         }
         wrecked.forEach { scrap(it, Sound.ENTITY_ITEM_BREAK, "車が壊れて廃車になった！") }
         for ((active, liquid) in sunk) {
+            // 同じ tick に、ほかの車にぶつけられて廃車になっていることがある。
+            if (active in wrecked) continue
             when (liquid) {
                 Vehicle.Liquid.WATER -> scrap(active, Sound.ENTITY_GENERIC_SPLASH, "車が水没して廃車になった！")
                 Vehicle.Liquid.LAVA -> scrap(active, Sound.BLOCK_LAVA_EXTINGUISH, "車が溶岩に沈んで廃車になった！")
@@ -271,23 +277,46 @@ class VehicleManager(
 
     /**
      * [active] が [impact] の強さで何かにぶつかった。強さに応じて、ダメージを与えるか、音だけ鳴らす。
-     * このダメージで耐久力が尽きたら true を返す。
+     * このダメージで耐久力が尽きた車は、[wrecked] に足す。呼び出した側が廃車にする。
+     *
+     * ほかの車にぶつかったときは、ぶつかっていった車も、ぶつけられた車も、人が乗っていればダメージを受ける。
+     * だれも乗っていない車は、どちらの側でもダメージを受けない。運転手が降りた後にひとりでに転がって当たった車や、
+     * 停めてあるだけの車が、それで壊されないようにするため。展示している車と負荷測定用の車も、ダメージを受けない。
      */
-    private fun collide(active: ActiveVehicle, impact: Vehicle.Impact, settings: Settings): Boolean {
-        // ほかの車にぶつかってダメージを受けるのは、人が乗っている車だけ。運転手が降りた後、ひとりでに転がって
-        // ほかの車に当たった車は、音がするだけで済む。
-        val harmless = impact.vehicle && !active.vehicle.hasRiders
+    private fun collide(active: ActiveVehicle, impact: Vehicle.Impact, settings: Settings, wrecked: MutableSet<ActiveVehicle>) {
+        val hard = impact.speed >= settings.crashSpeed
         when {
-            impact.speed >= settings.crashSpeed && !harmless ->
-                return crashed(active, if (impact.vehicle) "ほかの車にぶつかって車体にダメージが入った！" else "ぶつかって車体にダメージが入った！")
-            impact.fall >= settings.fallHeight -> return crashed(active, "落下の衝撃で車体にダメージが入った！")
+            hard && impact.vehicle -> {
+                val other = impact.struck?.let { byEntity[it.hitbox.uniqueId] }
+                // 正面からぶつかった 2 台は、どちらも「ぶつかっていった側」になり、同じ衝突が 2 回届く。1 回だけ数える。
+                val counted = justCollided(active) || (other != null && justCollided(other))
+                active.collidedAt = ticks
+                other?.collidedAt = ticks
+                val at = active.vehicle.location
+                when {
+                    counted -> Unit
+                    active.vehicle.hasRiders || other?.vehicle?.hasRiders == true -> {
+                        if (active.vehicle.hasRiders && crashed(active, "ほかの車にぶつかって車体にダメージが入った！")) wrecked += active
+                        if (other != null && other.bringer != STRESS && other.vehicle.hasRiders &&
+                            crashed(other, "ほかの車にぶつけられて車体にダメージが入った！")
+                        ) {
+                            wrecked += other
+                        }
+                    }
+                    else -> at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
+                }
+            }
+            hard -> if (crashed(active, "ぶつかって車体にダメージが入った！")) wrecked += active
+            impact.fall >= settings.fallHeight -> if (crashed(active, "落下の衝撃で車体にダメージが入った！")) wrecked += active
             impact.speed >= BUMP_SPEED || impact.fall >= BUMP_FALL -> {
                 val at = active.vehicle.location
                 at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
             }
         }
-        return false
     }
+
+    /** [active] が、ついさっき、ほかの車との衝突を数えたばかりかどうか。 */
+    private fun justCollided(active: ActiveVehicle): Boolean = active.collidedAt?.let { ticks - it < COLLISION_TICKS } ?: false
 
     /**
      * [active] が、ダメージを受けるほど強くぶつかった。衝突の音を鳴らし、今回 toughness で防げなければ車体にダメージを与える。
@@ -418,6 +447,9 @@ class VehicleManager(
         // 負荷測定用の車を、中心からどれだけ離れた範囲に出すか（ブロック）と、場所を決める乱数の種。
         private const val STRESS_SPREAD = 15.0
         private const val STRESS_SEED = 611
+
+        // ほかの車との衝突を、同じ 1 回の衝突として数える時間（tick）。
+        private const val COLLISION_TICKS = 10
 
         // 衝突の知らせを読ませておく時間（tick）。
         private const val NOTICE_TICKS = 40

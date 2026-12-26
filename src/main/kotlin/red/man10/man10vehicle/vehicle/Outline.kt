@@ -10,8 +10,17 @@ import kotlin.math.sin
 /**
  * 車 1 台が占める範囲。車同士の当たり判定に使う。
  * 上から見ると、底面の中心が ([x], [z])、前が [heading] を向いた長方形で、高さは [bottom] から屋根まで。
+ * [vehicle] は、この範囲を占めている、走れる車。展示している車の範囲なら null。
  */
-internal class Outline(val world: World, val x: Double, val z: Double, heading: Float, model: VehicleModel, val bottom: Double) {
+internal class Outline(
+    val world: World,
+    val x: Double,
+    val z: Double,
+    heading: Float,
+    model: VehicleModel,
+    val bottom: Double,
+    val vehicle: Vehicle? = null,
+) {
     private val halfWidth = model.width / 2
     private val halfLength = model.length / 2
     private val top = bottom + model.height
