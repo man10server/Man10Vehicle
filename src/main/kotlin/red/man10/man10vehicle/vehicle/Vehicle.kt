@@ -56,6 +56,9 @@ class Vehicle private constructor(
 
     private var braking = false
 
+    // だれも操作しないまま止まっている tick 数。足元の地面を確かめる間隔を数える。
+    private var idleTicks = 0
+
     /** 出してから走った水平方向の距離（ブロック）。後退も数える。 */
     var drivenDistance = 0.0
         private set
@@ -130,6 +133,9 @@ class Vehicle private constructor(
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
             // だれも操作していない車が止まっている。位置は変わらないので、見た目だけを落ち着かせる。
             braking = false
+            // 足元の地面は、後からなくなることがある（ブロックを壊された、空中に出された）。ときどき確かめて、
+            // なくなっていれば落とし始める。落ち始めた車は、次の tick から、着地するまで毎 tick 進める。
+            if (idleTicks++ % GROUND_CHECK_TICKS == 0) settle(entities.world)
             // 位置は同じでも呼んでおく。走っている間に置いていかれた空席が、ここで正しい位置に戻る。
             entities.moveTo(x, y, z, heading)
             entities.light(braking, headlights)
@@ -137,6 +143,7 @@ class Vehicle private constructor(
             entities.animate(speed, steer = 0, now = true)
             return null
         }
+        idleTicks = 0
         // 「止まろうとしている」のは、ブレーキをかけているときと、進行方向と逆に入力しているとき。
         braking = controls != null && (controls.brake || controls.throttle * speed < 0)
         val throttle = if (controls == null || immobile) 0 else controls.throttle
@@ -246,6 +253,9 @@ class Vehicle private constructor(
     companion object {
         // 落下の加速度（ブロック/tick²）。
         private const val GRAVITY = 0.08
+
+        // だれも操作しないまま止まっている車の、足元の地面を確かめる間隔（tick）。
+        private const val GROUND_CHECK_TICKS = 10
 
         // 行く手を調べ直すまでに進む距離の上限（ブロック）。
         private const val MAX_STRIDE = 0.4
