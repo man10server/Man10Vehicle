@@ -58,7 +58,7 @@ class Man10Vehicle : JavaPlugin() {
         val locks = VehicleLocks(this, repository, background, vehicles).also { locks = it }
         val history = HistoryRecorder(this, repository, background, vehicles).also { history = it }
         val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, history, settings).also { parking = it }
-        val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, settings)
+        val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, payments, settings)
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, history, parking, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, history)

@@ -49,11 +49,12 @@ class Workshop(
             }
             val durability = model.durability
             val health = Messages.info("耐久力 ${(durability - record.damage).coerceAtLeast(0)}/$durability")
+            val repair = Messages.price(payments.describe(settings.repairCost(model, record.damage)))
             player.sendMessage(
-                if (record.damage == 0) {
-                    health
-                } else {
-                    health.append(Messages.note("  修理: ")).append(Messages.price(payments.describe(settings.repairCost)))
+                when {
+                    record.damage == 0 -> health
+                    record.damage >= durability -> health.append(Messages.note("  廃車  修理: ")).append(repair)
+                    else -> health.append(Messages.note("  修理: ")).append(repair)
                 },
             )
             for (upgrade in Upgrade.entries) {
@@ -96,14 +97,16 @@ class Workshop(
     }
 
     /**
-     * [key] の車のダメージをすべて直し、修理の費用を [player] から取る。
+     * [key] の車のダメージをすべて直し、修理の費用を [player] から取る。廃車になった車も、廃車の修理の費用で直せる。
      * 成否が決まったら [done] に伝える。
      */
     fun repair(player: Player, key: KeyData, done: (Boolean) -> Unit) {
         purchase(key, done) { finish ->
             lookup.lookUp(player, key) { record ->
-                if (record == null) return@lookUp finish(false)
-                val cost = settings.repairCost
+                val model = record?.let { lookup.modelOf(player, it) }
+                if (record == null || model == null) return@lookUp finish(false)
+                val scrapped = record.damage >= model.durability
+                val cost = settings.repairCost(model, record.damage)
                 val refusal = if (record.damage == 0) Messages.warn("この車は傷んでいません。") else payments.shortfall(player, cost)
                 if (refusal != null) {
                     player.sendMessage(refusal)
@@ -111,7 +114,9 @@ class Workshop(
                 }
                 payAndSave(player, cost, "車 ${record.id} の修理", "修理", finish, { repository.setDamage(record.id, 0); true }) {
                     vehicles.repair(record.id)
-                    player.sendMessage(Messages.success("「${record.name}」を修理しました。"))
+                    player.sendMessage(
+                        Messages.success(if (scrapped) "廃車になった「${record.name}」を修理しました。鍵を使うと、また出せます。" else "「${record.name}」を修理しました。"),
+                    )
                 }
             }
         }

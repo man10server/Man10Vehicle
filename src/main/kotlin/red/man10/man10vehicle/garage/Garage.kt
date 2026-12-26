@@ -19,6 +19,7 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
+import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -41,6 +42,7 @@ class Garage(
     private val vehicles: VehicleManager,
     private val locks: VehicleLocks,
     private val parking: Parking,
+    private val payments: Payments,
     private val store: SettingsStore,
 ) : Listener {
 
@@ -164,7 +166,9 @@ class Garage(
             if (model != null && found.damage >= model.durability) {
                 loading.remove(key.vehicleId)
                 player.sendMessage(Messages.error("この車は廃車になっています。"))
-                player.sendMessage(Messages.detail(VehicleManager.BROKEN_HELP))
+                player.sendMessage(
+                    Messages.detail("${VehicleManager.BROKEN_HELP} 修理代: ").append(Messages.price(payments.describe(settings.repairCost(model, found.damage)))),
+                )
                 return@lookUp
             }
             val ground = clicked ?: player.location

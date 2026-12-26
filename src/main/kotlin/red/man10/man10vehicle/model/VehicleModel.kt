@@ -44,6 +44,8 @@ class VehicleModel(
     val priceMultiplier: Double,
     /** 1 台買う費用。 */
     val price: Cost,
+    /** 廃車になったこの車種の車を修理する費用。決めていなければ null で、車の価格から計算する。 */
+    val scrapRepair: Cost?,
     /** 塗装できる色の枠。アイテムモデルが色を受け取る順に並べる。 */
     val colors: List<ColorSlot>,
     /** 付け替えられるパーツ。アイテムモデルが選択肢を受け取る順に並べる。 */
@@ -255,6 +257,10 @@ class VehicleModel(
                 durability = durability,
                 priceMultiplier = if (section.isSet("price_multiplier")) positive("price_multiplier") else 1.0,
                 price = Cost.parse(price.getValues(false), "$path.price"),
+                scrapRepair = section.get("scrap_repair")?.let {
+                    require(it is ConfigurationSection) { "$path.scrap_repair は、price と同じ書き方で書いてください" }
+                    Cost.parse(it.getValues(false), "$path.scrap_repair")
+                },
                 colors = colors,
                 options = options,
                 wheels = wheels,
