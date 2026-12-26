@@ -62,9 +62,9 @@ seats:
 rider_scale: 0.7
 performance:
   max_speed_kmh: 43.2
-  zero_to_100_seconds: 0.35
-  turning_radius: 8.6
-  braking_distance: 9.6
+  zero_to_100_seconds: 8.5
+  turning_radius: 4.8
+  braking_distance: 45
 durability: 15
 price_multiplier: 1.0
 price: { ticket: 3 }
