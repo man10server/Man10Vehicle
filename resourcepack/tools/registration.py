@@ -4,6 +4,10 @@ Man10 のリソースパックと同じ方式で、置き場所もそれに合�
 タイヤを minecraft:air のアイテムモデルで表示し、どの車種かを custom_model_data の最初の数で伝える。
 どちらもゲームに元からあるアイテムモデルなので、リソースパックを入れていない人には、車体が金のシャベルに見え、
 タイヤは見えない。
+
+ワールドでは、プラグインは窓を車体とは別に表示する。ゲームは、車体（ブロックのアイテムに持たせてある）を
+半透明の窓より必ず先に描くので、窓越しの車体が消えずに見える。そのために、車体の登録は
+「窓を外した車体」と「窓だけ」のどちらも描けるようにしておく（body）。
 """
 
 # モデルとテクスチャの置き場所。assets/minecraft/models と assets/minecraft/textures の下で、この後ろに車種の名前が続く。
@@ -11,6 +15,35 @@ CATEGORY = "man10/vehicle"
 
 BODY = "golden_shovel"
 WHEEL = "air"
+
+# プラグインが立てるフラグ（custom_model_data の flags の番号）。
+BRAKING = 0
+HEADLIGHTS = 1
+# 立っていると、車体のモデルからタイヤ・窓を外す。プラグインが、それを別に表示している。
+WHEELS_APART = 2
+GLASS_APART = 3
+# 立っていると、窓だけを描く。
+GLASS_ONLY = 4
+
+EMPTY = {"type": "minecraft:empty"}
+
+
+def flagged(index, on, off=EMPTY):
+    """custom_model_data.flags の [index] 番目が立っていれば [on]、立っていなければ [off] を表示する。"""
+    return {"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": index, "on_true": on, "on_false": off}
+
+
+def body(parts, glass=None):
+    """車体の登録。[parts] は窓以外の部品、[glass] は窓（なければ None）。
+
+    フラグのないアイテム（画面のスロットに表示するもの）は、窓まで含めた車全体を描く。
+    窓は、向こうに見える部品が先に描かれるよう、最後に置く。
+    """
+    if glass is None:
+        return {"type": "minecraft:composite", "models": parts}
+    whole = {"type": "minecraft:composite", "models": parts + [flagged(GLASS_APART, EMPTY, glass)]}
+    return flagged(GLASS_ONLY, glass, whole)
+
 
 # 登録のない番号で表示するもの。ゲームの元の見た目と同じにする。
 UNREGISTERED = {

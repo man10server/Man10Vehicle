@@ -110,9 +110,9 @@ RIM_COLOUR = (1, 0xC0C0C0)
 RIM_OPTION = 0
 AERO_OPTION = 1
 # プラグインが車体に立てるフラグ（custom_model_data の flags の番号）。
-BRAKING = 0
-HEADLIGHTS = 1
-WHEELS_APART = 2
+BRAKING = registration.BRAKING
+HEADLIGHTS = registration.HEADLIGHTS
+WHEELS_APART = registration.WHEELS_APART
 
 SIDES = ("north", "east", "south", "west", "up", "down")
 # 車の前面・後面に付ける部品の面。車体の中に隠れる裏側の面は作らない。
@@ -509,9 +509,7 @@ def chosen(index, cases, fallback={"type": "minecraft:empty"}):
     }
 
 
-def flagged(index, on, off={"type": "minecraft:empty"}):
-    """custom_model_data.flags の [index] 番目が立っていれば [on]、立っていなければ [off] を表示する。"""
-    return {"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": index, "on_true": on, "on_false": off}
+flagged = registration.flagged
 
 
 def main():
@@ -584,12 +582,10 @@ def main():
     for flag, lamp in ((BRAKING, "brake"), (HEADLIGHTS, "head")):
         parts.append(flagged(flag, shown(part(f"lamp_{lamp}", lamp_part(lamp), {"lamp": f"lamp_{lamp}_on"}))))
 
-    # 窓の向こうに見えるものが先に描かれるよう、最後に置く。
     glass = glass_part()
-    parts.append(shown(part("glass", glass, {"glass": "glass"})))
 
     # 車体は金のシャベルの、タイヤ 1 本は minecraft:air の、この車種の番号に登録する。
-    registered = {registration.BODY: {"type": "minecraft:composite", "models": parts}, registration.WHEEL: wheel}
+    registered = {registration.BODY: registration.body(parts, shown(part("glass", glass, {"glass": "glass"}))), registration.WHEEL: wheel}
     for item, model in registered.items():
         write_json(os.path.join(assets, "items", item + ".json"), registration.definition(item, {NUMBER: model}))
 

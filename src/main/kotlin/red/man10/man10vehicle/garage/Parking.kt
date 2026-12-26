@@ -10,11 +10,11 @@ import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
-import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
+import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.ParkResult
 import red.man10.man10vehicle.storage.ParkingSpot
@@ -155,9 +155,9 @@ class Parking(
         player.sendMessage(Messages.line(Messages.button("展示をやめる", "クリックすると、また鍵で車を出せるようになります", unparkButton)))
     }
 
-    /** 車 [id] を展示していれば、見た目を [item] に変える。 */
-    fun restyle(id: UUID, item: ItemStack) {
-        entries[id]?.display?.restyle(item)
+    /** 車 [id] を展示していれば、見た目を [look] に変える。 */
+    fun restyle(id: UUID, look: VehicleModel.Look) {
+        entries[id]?.display?.restyle(look)
     }
 
     /** プラグインの無効化時に使う。展示の記録は残し、表示だけを消す。 */
@@ -272,7 +272,7 @@ class Parking(
             val repainted = existing.record.appearance.encodedColors != record.appearance.encodedColors ||
                 existing.record.appearance.encodedChoices != record.appearance.encodedChoices
             existing.record = record
-            if (repainted) settings.model(record.model)?.let { existing.display?.restyle(it.item(record.appearance)) }
+            if (repainted) settings.model(record.model)?.let { existing.display?.restyle(it.look(record.appearance)) }
             return
         }
         remove(record.id)
@@ -293,7 +293,7 @@ class Parking(
         val shouldShow = at != null && model != null && settings.parking.allows(at.world) && isReady(at)
         if (entry.display?.isValid == false || !shouldShow) removeDisplay(entry)
         if (entry.display != null || !shouldShow || at == null || model == null) return
-        val display = ParkedVehicle.spawn(model, model.item(entry.record.appearance), at, entry.spot.yaw)
+        val display = ParkedVehicle.spawn(model, model.look(entry.record.appearance), at, entry.spot.yaw)
         entry.display = display
         byHitbox[display.hitbox.uniqueId] = entry.record.id
     }

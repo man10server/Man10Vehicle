@@ -40,6 +40,8 @@ class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
  *   エンティティの回転で向きを表すと、旋回をやめて走り続けた車が、向きのずれたまま描かれてしまう。
  * - タイヤを別表示にする車種では、タイヤも車体に乗せた表示エンティティにして、
  *   車体の下のどこにあるか・どれだけ転がったか・どちらに切れているかを transformation で伝える。
+ * - 窓のある車種では、窓も車体に乗せた表示エンティティにして、車体と同じ向きに回す。
+ *   車体と別にする理由は [VehicleModel] にある。
  *
  * どのエンティティもワールドには保存しない。
  */
@@ -49,6 +51,7 @@ internal class VehicleEntities private constructor(
     val hitbox: Interaction,
     val seats: List<Seat>,
     private val wheels: List<Wheel>,
+    private val glass: ItemDisplay?,
     // 車体とタイヤを描き直す間隔（tick）。
     private val stanceTicks: Int,
     // ランプがすべて消えているときの車体のアイテム。
@@ -300,13 +303,16 @@ internal class VehicleEntities private constructor(
         }
     }
 
-    /** 車体を、[ticks] tick かけて [to] の向きまで回す。 */
+    /** 車体と窓を、[ticks] tick かけて [to] の向きまで回す。 */
     private fun turnBody(to: Float, ticks: Int) {
         aimed = to
-        body.interpolationDuration = ticks
-        // 前の動きの途中でも、いまからすぐ動かし始める。指定しないと、前の動きが終わるまで待ってしまう。
-        body.interpolationDelay = 0
-        body.transformation = bodyTransformation(model, to)
+        val transformation = bodyTransformation(model, to)
+        for (display in listOfNotNull(body, glass)) {
+            display.interpolationDuration = ticks
+            // 前の動きの途中でも、いまからすぐ動かし始める。指定しないと、前の動きが終わるまで待ってしまう。
+            display.interpolationDelay = 0
+            display.transformation = transformation
+        }
     }
 
     /** 見た目を [look] に変える。点いているランプは点いたままにする。 */
@@ -314,6 +320,7 @@ internal class VehicleEntities private constructor(
         this.look = look.body
         body.setItemStack(flagged(look.body, flags))
         wheels.forEach { it.display.setItemStack(look.wheel) }
+        glass?.setItemStack(look.glass)
     }
 
     fun seatOn(carrier: Entity): Seat? = seats.find { it.carrier == carrier }
@@ -361,13 +368,14 @@ internal class VehicleEntities private constructor(
         seats.forEach(::unseat)
         seats.forEach { it.carrier.remove() }
         wheels.forEach { it.display.remove() }
+        glass?.remove()
         hitbox.remove()
         body.remove()
     }
 
-    // タイヤを別表示にしているかどうかは、車を出している間は変わらない。
+    // タイヤと窓を別表示にしているかどうかは、車を出している間は変わらない。
     private fun flagsOf(braking: Boolean, headlights: Boolean): List<Boolean> =
-        listOf(braking, headlights, wheels.isNotEmpty())
+        bodyFlags(braking, headlights, wheels.isNotEmpty(), glass != null)
 
     companion object {
         /**
@@ -444,11 +452,14 @@ internal class VehicleEntities private constructor(
             }
             val world = base.world
             val stanceTicks = if (model.wheels == null) HEADING_TICKS else wheelTicks
-            // 出した直後は、ランプは点いていない。伝えるのは、タイヤを別表示にしているかどうかだけ。
-            val body = spawnBody(model, flagged(look.body, listOf(false, false, model.wheels != null)), base, heading)
+            // 出した直後は、ランプは点いていない。伝えるのは、タイヤと窓を別表示にしているかどうかだけ。
+            val flags = bodyFlags(braking = false, headlights = false, wheelsApart = model.wheels != null, glassApart = look.glass != null)
+            val body = spawnBody(model, flagged(look.body, flags), base, heading)
             body.interpolationDuration = stanceTicks
             body.teleportDuration = GLIDE_TICKS
             val hitbox = spawnHitbox(model, body)
+            val glass = look.glass?.let { spawnGlass(model, body, it, heading) }
+            glass?.interpolationDuration = stanceTicks
             val seats = model.seats.map { seat ->
                 val carrier = world.spawn(seatLocation(base, seat, heading), BlockDisplay::class.java) { carrier ->
                     carrier.teleportDuration = GLIDE_TICKS
@@ -471,7 +482,7 @@ internal class VehicleEntities private constructor(
                 body.addPassenger(display)
                 Wheel(place, display)
             }
-            return VehicleEntities(model, body, hitbox, seats, wheels, stanceTicks, look.body, heading)
+            return VehicleEntities(model, body, hitbox, seats, wheels, glass, stanceTicks, look.body, heading)
         }
 
         /** [model] の車体を、アイテム [item] で [ground] に出す。前は [heading] を向く。 */
@@ -485,6 +496,34 @@ internal class VehicleEntities private constructor(
                 body.displayHeight = (model.height + CULLING_MARGIN).toFloat()
                 body.isPersistent = false
             }
+        }
+
+        /** [model] の車の窓を、アイテム [item] で車体 [body] に乗せる。車体と同じく、前は [heading] を向く。 */
+        fun spawnGlass(model: VehicleModel, body: ItemDisplay, item: ItemStack, heading: Float): ItemDisplay {
+            val glass = body.world.spawn(body.location, ItemDisplay::class.java) { glass ->
+                glass.setItemStack(item)
+                glass.transformation = bodyTransformation(model, heading)
+                // 窓は車体の位置を基準に描かれるので、描画範囲は車体と同じにする。
+                glass.displayWidth = body.displayWidth
+                glass.displayHeight = body.displayHeight
+                glass.isPersistent = false
+            }
+            body.addPassenger(glass)
+            return glass
+        }
+
+        /** 走らせずに置いておく車の、車体のアイテム。見た目は [look]。タイヤは車体のモデルが描く。 */
+        fun parkedBody(look: VehicleModel.Look): ItemStack =
+            flagged(look.body, bodyFlags(braking = false, headlights = false, wheelsApart = false, glassApart = look.glass != null))
+
+        /** 車体のアイテムモデルに渡すフラグ。並びは [VehicleModel.BRAKING] などの番号のとおり。 */
+        private fun bodyFlags(braking: Boolean, headlights: Boolean, wheelsApart: Boolean, glassApart: Boolean): List<Boolean> {
+            val flags = MutableList(VehicleModel.GLASS_APART + 1) { false }
+            flags[VehicleModel.BRAKING] = braking
+            flags[VehicleModel.HEADLIGHTS] = headlights
+            flags[VehicleModel.WHEELS_APART] = wheelsApart
+            flags[VehicleModel.GLASS_APART] = glassApart
+            return flags
         }
 
         /** [model] の車の当たり判定を出して、車体 [body] に乗せる。車と一緒に回転できないので、幅を車の長さに合わせる。 */
@@ -506,8 +545,7 @@ internal class VehicleEntities private constructor(
 
         /**
          * 車体のアイテム [look] に、[flags] を付けたものを返す。
-         * フラグは custom_model_data の flags に入り、アイテムモデルがそれを読む。順に、ブレーキランプ、ヘッドライト
-         * （立っているものを描く）、タイヤの別表示（立っていると、車体のモデルからタイヤを外す）。
+         * フラグは custom_model_data の flags に入り、アイテムモデルがそれを読む。
          */
         private fun flagged(look: ItemStack, flags: List<Boolean>): ItemStack {
             val item = look.clone()
