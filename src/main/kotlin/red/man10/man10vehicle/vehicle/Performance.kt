@@ -12,18 +12,23 @@ data class Performance(
     val turnRate: Double,
     /** ブレーキをかけている間、または進行方向と逆に入力している間の減速の強さ。 */
     val braking: Double,
+    /** 運転手がアクセルもブレーキも踏んでいない間の減速の強さ（エンジンブレーキ）。 */
+    val coasting: Double,
 ) {
     /**
      * いまの速度が [speed] のとき、1 tick 後の速度を返す。
-     * [throttle] は前進が 1、後退が -1、入力なしが 0。[brake] はブレーキ。
+     * [throttle] は前進が 1、後退が -1、入力なしが 0。[brake] はブレーキ。[driven] は、操作している人（か自動運転）がいるか。
      */
-    fun speedAfter(speed: Double, throttle: Int, brake: Boolean): Double {
-        val slowed = if (speed > 0) max(speed - braking, 0.0) else min(speed + braking, 0.0)
+    fun speedAfter(speed: Double, throttle: Int, brake: Boolean, driven: Boolean): Double {
+        fun slowedBy(amount: Double) = if (speed > 0) max(speed - amount, 0.0) else min(speed + amount, 0.0)
         return when {
-            brake -> slowed
+            brake -> slowedBy(braking)
             // 進行方向と逆の入力は、まずブレーキとして働く。
-            throttle > 0 -> if (speed < 0) slowed else min(speed + acceleration, maxSpeed)
-            throttle < 0 -> if (speed > 0) slowed else max(speed - acceleration, -maxSpeed * REVERSE_RATIO)
+            throttle > 0 -> if (speed < 0) slowedBy(braking) else min(speed + acceleration, maxSpeed)
+            throttle < 0 -> if (speed > 0) slowedBy(braking) else max(speed - acceleration, -maxSpeed * REVERSE_RATIO)
+            // アクセルを離しただけなら、実車のように、ゆっくり減速する。
+            driven -> slowedBy(coasting)
+            // だれも乗っていない車は、遠くまで転がっていかないよう、すぐに止める。
             abs(speed) < STOP_SPEED -> 0.0
             else -> speed * FRICTION
         }
@@ -33,10 +38,11 @@ data class Performance(
         /**
          * 車の諸元表と同じ見方で書いた値から、走行性能を作る。1 ブロックを 1 m として換算する。
          * [maxSpeedKmh] は最高速度（km/h）、[zeroTo100Seconds] は 0→100 km/h にかかる秒数、
-         * [turningRadius] は最小回転半径（m）、[brakingDistance] は 100 km/h から止まるまでの距離（m）。
+         * [turningRadius] は最小回転半径（m）、[brakingDistance] は 100 km/h から止まるまでの距離（m）、
+         * [engineBraking] はアクセルを離したときの減速（m/s²）。
          * 加速とブレーキは、最高速度が 100 km/h に届かない車でも、同じ強さとして読む。
          */
-        fun ofCatalog(maxSpeedKmh: Double, zeroTo100Seconds: Double, turningRadius: Double, brakingDistance: Double): Performance {
+        fun ofCatalog(maxSpeedKmh: Double, zeroTo100Seconds: Double, turningRadius: Double, brakingDistance: Double, engineBraking: Double): Performance {
             val maxSpeed = maxSpeedKmh / KMH_PER_SPEED
             return Performance(
                 maxSpeed = maxSpeed,
@@ -45,6 +51,7 @@ data class Performance(
                 turnRate = Math.toDegrees(maxSpeed / turningRadius),
                 // 一定の強さで減速して、v² ÷ (2 × 距離) の減速度。
                 braking = HUNDRED * HUNDRED / (2 * brakingDistance),
+                coasting = engineBraking / (TICKS_PER_SECOND * TICKS_PER_SECOND),
             )
         }
 
@@ -59,7 +66,7 @@ data class Performance(
         // 後退の最高速度。前進の最高速度に対する割合。
         private const val REVERSE_RATIO = 0.375
 
-        // だれも操作していない間、1 tick ごとに残る速度の割合。
+        // だれも乗っていない車が走っている間、1 tick ごとに残る速度の割合。
         private const val FRICTION = 0.9
 
         // これより遅くなったら止まったことにする速度（ブロック/tick）。
