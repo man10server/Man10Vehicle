@@ -70,52 +70,52 @@ ticket:
 upgrades:
   # 最高速度
   speed:
-    effects: [1.0, 1.1, 1.2, 1.3]
+    effects: [1.0, 1.1, 1.2, 1.5]
     costs:
-      - { money: 10000 }
-      - { money: 30000 }
       - { money: 100000 }
+      - { money: 300000 }
+      - { money: 1000000 }
   # 加速性能
   acceleration:
     effects: [1.0, 1.3, 1.8, 2.0]
     costs:
-      - { money: 10000 }
-      - { money: 30000 }
       - { money: 100000 }
+      - { money: 500000 }
+      - { money: 1000000 }
   # まがりやすさ
   handling:
     effects: [1.0, 1.2, 1.5, 2.0]
     costs:
-      - { money: 10000 }
-      - { money: 30000 }
       - { money: 100000 }
+      - { money: 100000 }
+      - { money: 200000 }
   # 止まりやすさ
   braking:
     effects: [1.0, 1.3, 1.8, 2.5]
     costs:
-      - { money: 10000 }
-      - { money: 30000 }
       - { money: 100000 }
+      - { money: 250000 }
+      - { money: 500000 }
   # 壊れにくさ。effects は倍率ではなく、衝突してもダメージを受けない確率（0〜1）です。
   toughness:
-    effects: [0.0, 0.25, 0.5, 0.75]
+    effects: [0.0, 0.25, 0.5, 0.9]
     costs:
-      - { money: 10000 }
-      - { money: 30000 }
-      - { money: 100000 }
+      - { ticket: 2 }
+      - { ticket: 3 }
+      - { ticket: 5 }
   # 鍵のエフェクト。性能は変わらず、見た目だけのカスタマイズです。
   # effects が 0 より大きいレベルになると、車の鍵がエンチャントされたアイテムのように光ります。
   key_glint:
     effects: [0.0, 1.0]
     costs:
-      - { ticket: 4 }
+      - { ticket: 64 }
 
 # 塗装。車の色は、カスタマイズ画面でここにある色から選びます（28 色まで）。
 #   cost:   1 か所を塗り替える費用。書き方はカスタマイズの costs と同じです。
 #   colors: 選べる色。name が表示名、color が色（'#RRGGBB'）です。
 #           # 以降は YAML のコメントになってしまうので、色は必ず引用符で囲みます。
 paint:
-  cost: { money: 5000 }
+  cost: { money: 10000 }
   colors:
     - { name: ホワイト, color: '#FFFFFF' }
     - { name: シルバー, color: '#C0C0C0' }
@@ -163,7 +163,7 @@ lamp_glow:
 
 # 修理の費用。どれだけ傷んでいても一定で、耐久力が全回復します。書き方はカスタマイズの costs と同じです。
 repair:
-  cost: { ticket: 2 }
+  cost: { ticket: 1 }
 
 # 車種。リソースパックの 3D モデル 1 つが、1 つの車種になります。
 # 車種の名前（chiron など）は、半角の英小文字・数字・_ で付けます。
