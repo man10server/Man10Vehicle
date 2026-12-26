@@ -15,13 +15,13 @@
 #                     最初の 1 つが運転席で、書いた数が乗れる人数になります。
 #   rider_scale:      乗っている間のプレイヤーの大きさ。1 で元のままです。降りると元に戻ります。
 #                     車高の低い車は、小さくしないと頭が屋根を突き抜けます。
-#   performance:      走行性能。
-#     max_speed:      最高速度（ブロック/tick）。0.4 で秒速 8 ブロックです。
-#     acceleration:   前進キーを押している間、1 tick ごとに増える速度。
-#     turn_rate:      最高速度で走っているときに、1 tick で曲がる角度（度）。
-#                     回転半径（ブロック）は「max_speed ÷ (turn_rate × 3.1416 ÷ 180)」で、速度によらず一定です。
-#                     まがりやすさを強化すると、その倍率の分だけ小さくなります。
-#     braking:        ブレーキをかけている間、1 tick ごとに減る速度。
+#   performance:      走行性能。車の諸元表と同じ見方で書きます。1 ブロックを 1 m として換算します。
+#     max_speed_kmh:        最高速度（km/h）。
+#     zero_to_100_seconds:  止まった状態から 100 km/h になるまでの秒数。小さいほど加速が強くなります。
+#                           最高速度が 100 km/h に届かない車でも、同じ強さで加速します。
+#     turning_radius:       最小回転半径（m）。小さいほど小回りが利きます。速度によらず一定です。
+#                           最高速度を強化するとその倍率の分だけ大きくなり、まがりやすさを強化するとその倍率の分だけ小さくなります。
+#     braking_distance:     100 km/h から、ブレーキで止まるまでの距離（m）。小さいほどブレーキが強くなります。
 #   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
 #   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
 #   price:            車の価格。書き方は upgrades の costs と同じです。
@@ -61,10 +61,10 @@ seats:
   - { right: -0.37, up: 0.24, forward: -0.11 }
 rider_scale: 0.7
 performance:
-  max_speed: 0.6
-  acceleration: 0.2
-  turn_rate: 4
-  braking: 0.1
+  max_speed_kmh: 43.2
+  zero_to_100_seconds: 0.35
+  turning_radius: 8.6
+  braking_distance: 9.6
 durability: 15
 price_multiplier: 1.0
 price: { ticket: 3 }

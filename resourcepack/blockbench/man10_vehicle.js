@@ -97,12 +97,21 @@
 
 	const DEFAULTS = {
 		id: '', name: '', number: 20, scale: 1.6, rider_scale: 0.75,
-		max_speed: 0.6, acceleration: 0.2, turn_rate: 4, durability: 15, price: 3,
+		// 走行性能は、車の諸元表と同じ見方で持つ: 最高速度（km/h）、0→100 km/h の秒数、最小回転半径（m）、100 km/h からの制動距離（m）。
+		max_speed_kmh: 43.2, zero_to_100_seconds: 0.35, turning_radius: 8.6, braking_distance: 9.6, durability: 15, price: 3,
 		exported_to: '',
 	};
 
 	const round = (value, digits = 4) => Number(value.toFixed(digits)) + 0;
-	const settingsOf = project => Object.assign({}, DEFAULTS, project && project[ID]);
+	/** 以前の形（ブロック/tick の単位）で保存された走行性能を、いまの単位に直した設定。 */
+	function modernized(settings) {
+		const { max_speed: speed, acceleration, turn_rate: turn, ...rest } = settings;
+		if (speed > 0) rest.max_speed_kmh = round(speed * 72, 1);
+		if (acceleration > 0) rest.zero_to_100_seconds = round(100 / 72 / acceleration / 20, 2);
+		if (speed > 0 && turn > 0) rest.turning_radius = round(speed / (turn * Math.PI / 180), 1);
+		return rest;
+	}
+	const settingsOf = project => modernized(Object.assign({}, DEFAULTS, project && project[ID]));
 	/** モデルの 1 単位が、ワールドで何ブロックになるか。 */
 	const unitOf = settings => settings.scale / 16;
 	const isCar = () => !!Project && Format.id === 'java_block' && (Project[ID]?.scale > 0 || Group.all.some(group => group.name === '車体'));
@@ -840,10 +849,10 @@
 			...seats.map(seat => `  - { right: ${number(seat.right)}, up: ${number(seat.up)}, forward: ${number(seat.forward)} }`),
 			`rider_scale: ${settings.rider_scale}`,
 			'performance:',
-			`  max_speed: ${settings.max_speed}`,
-			`  acceleration: ${settings.acceleration}`,
-			`  turn_rate: ${settings.turn_rate}`,
-			'  braking: 0.1',
+			`  max_speed_kmh: ${settings.max_speed_kmh}`,
+			`  zero_to_100_seconds: ${settings.zero_to_100_seconds}`,
+			`  turning_radius: ${settings.turning_radius}`,
+			`  braking_distance: ${settings.braking_distance}`,
 			`durability: ${settings.durability}`,
 			'price_multiplier: 1.0',
 			`price: { ticket: ${settings.price} }`,
@@ -1372,9 +1381,10 @@
 				} : {}),
 				rider_scale: { type: 'number', label: '乗る人の大きさ', value: before.rider_scale, min: 0.1, max: 2, step: 0.05, description: '1 で元の大きさ。車高の低い車では小さくします' },
 				_performance: '_',
-				max_speed: { type: 'number', label: '最高速度', value: before.max_speed, min: 0.05, max: 3, step: 0.05, description: '0.6 で時速 43 km' },
-				acceleration: { type: 'number', label: '加速', value: before.acceleration, min: 0.01, max: 1, step: 0.01 },
-				turn_rate: { type: 'number', label: '曲がりやすさ', value: before.turn_rate, min: 0.5, max: 20, step: 0.5 },
+				max_speed_kmh: { type: 'number', label: '最高速度（km/h）', value: before.max_speed_kmh, min: 1, max: 400, step: 1 },
+				zero_to_100_seconds: { type: 'number', label: '0→100 km/h（秒）', value: before.zero_to_100_seconds, min: 0.05, max: 60, step: 0.05, description: '小さいほど加速が強い。最高速度が 100 km/h に届かない車でも、同じ強さで加速します' },
+				turning_radius: { type: 'number', label: '最小回転半径（m）', value: before.turning_radius, min: 1, max: 100, step: 0.1, description: '小さいほど小回りが利く。1 ブロック = 1 m' },
+				braking_distance: { type: 'number', label: '制動距離（m）', value: before.braking_distance, min: 1, max: 500, step: 0.1, description: '100 km/h から止まるまでの距離。小さいほどブレーキが強い' },
 				durability: { type: 'number', label: '耐久力', value: before.durability, min: 1, step: 1 },
 				price: { type: 'number', label: '値段（カーチケット）', value: before.price, min: 0, step: 1 },
 			},

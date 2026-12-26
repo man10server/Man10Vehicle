@@ -60,9 +60,10 @@ SETTINGS = {
     "number": 20,
     "scale": SCALE,
     "rider_scale": RIDER_SCALE,
-    "max_speed": 0.6,
-    "acceleration": 0.2,
-    "turn_rate": 4,
+    "max_speed_kmh": 43.2,
+    "zero_to_100_seconds": 0.35,
+    "turning_radius": 8.6,
+    "braking_distance": 9.6,
     "durability": 15,
     "price": 3,
 }
