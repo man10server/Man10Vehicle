@@ -4,7 +4,6 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import org.bukkit.plugin.java.JavaPlugin
 import red.man10.man10vehicle.command.VehicleCommand
 import red.man10.man10vehicle.config.MysqlSettings
-import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.AppearanceMenus
 import red.man10.man10vehicle.garage.Dealer
@@ -38,11 +37,10 @@ class Man10Vehicle : JavaPlugin() {
     private var parking: Parking? = null
 
     override fun onEnable() {
-        saveDefaultConfig()
         val initial = try {
-            Settings.parse(config)
+            SettingsStore.read(this)
         } catch (e: IllegalArgumentException) {
-            logger.severe("config.yml に誤りがあるため、プラグインを無効にします: ${e.message}")
+            logger.severe("設定に誤りがあるため、プラグインを無効にします: ${e.message}")
             server.pluginManager.disablePlugin(this)
             return
         }

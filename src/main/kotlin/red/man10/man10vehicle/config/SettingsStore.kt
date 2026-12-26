@@ -8,8 +8,10 @@ import java.io.IOException
 import java.io.InputStreamReader
 
 /**
- * 今使っている設定。再起動せずに config.yml を読み直せるように、設定が必要な処理は
+ * 今使っている設定。再起動せずに設定のファイルを読み直せるように、設定が必要な処理は
  * 起動時に 1 度だけ読むのではなく、必要になるたびにここから読む。
+ *
+ * 設定のファイルは、全体の設定を書く config.yml と、車種を 1 つずつ書く [VEHICLES] フォルダのファイル（車種の名前.yml）。
  */
 class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
 
@@ -20,25 +22,10 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
         private set
 
     /**
-     * config.yml を読み直し、その内容を使い始める。ファイルを読めないときや内容が使えないときは、
+     * 設定のファイルを読み直し、その内容を使い始める。ファイルを読めないときや内容が使えないときは、
      * 設定を前のままにして、理由の分かる [IllegalArgumentException] を投げる。
      */
-    fun reload(): Settings {
-        plugin.saveDefaultConfig()
-        // JavaPlugin.reloadConfig は、解析できないファイルの代わりに同梱のデフォルトを返してしまうので使わない。
-        val config = YamlConfiguration()
-        try {
-            config.load(file)
-        } catch (e: IOException) {
-            throw IllegalArgumentException(e.message, e)
-        } catch (e: InvalidConfigurationException) {
-            throw IllegalArgumentException(e.message, e)
-        }
-        plugin.getResource("config.yml")?.let { bundled ->
-            config.setDefaults(YamlConfiguration.loadConfiguration(InputStreamReader(bundled, Charsets.UTF_8)))
-        }
-        return Settings.parse(config).also { current = it }
-    }
+    fun reload(): Settings = read(plugin).also { current = it }
 
     /**
      * 車を使えるワールドを [worlds] にする。config.yml に書き込んでから、そのファイルを使い始める。
@@ -62,6 +49,54 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
     private val file: File get() = File(plugin.dataFolder, "config.yml")
 
     companion object {
+        /** 車種のファイルを置くフォルダ。プラグインのフォルダの中にある。 */
+        const val VEHICLES = "vehicles"
+
+        // プラグインに同梱の車種。フォルダの中身は一覧できないので、ここに並べる。
+        private val BUNDLED = listOf("tofu", "chiron", "cybertruck")
+
+        /**
+         * [plugin] の設定のファイルを読む。ファイルがなければ、同梱のものを置いてから読む。
+         * ファイルを読めないときや内容が使えないときは、理由の分かる [IllegalArgumentException] を投げる。
+         */
+        fun read(plugin: JavaPlugin): Settings {
+            plugin.saveDefaultConfig()
+            // JavaPlugin.reloadConfig は、解析できないファイルの代わりに同梱のデフォルトを返してしまうので使わない。
+            val config = load(File(plugin.dataFolder, "config.yml"), "config.yml")
+            plugin.getResource("config.yml")?.let { bundled ->
+                config.setDefaults(YamlConfiguration.loadConfiguration(InputStreamReader(bundled, Charsets.UTF_8)))
+            }
+            if (config.isSet("models")) {
+                plugin.logger.warning("config.yml の models は使われません。車種は $VEHICLES フォルダに、車種ごとのファイル（車種の名前.yml）で書いてください。")
+            }
+            val folder = File(plugin.dataFolder, VEHICLES)
+            // フォルダがないのは、初めて動かしたとき。空のフォルダは、車種をすべて外した状態として、そのままにする。
+            if (!folder.exists()) {
+                for (id in BUNDLED) plugin.saveResource("$VEHICLES/$id.yml", false)
+            }
+            val files = folder.listFiles { file -> file.isFile && file.extension == "yml" }.orEmpty().sortedBy { it.name }
+            val vehicles = files.associateTo(LinkedHashMap()) { file -> file.nameWithoutExtension to load(file, "$VEHICLES/${file.name}") }
+            return try {
+                Settings.parse(config, vehicles)
+            } catch (e: IllegalArgumentException) {
+                // 車種の誤りは、どのファイルのことか分かるようにする。
+                val id = vehicles.keys.find { e.message?.startsWith(it) == true }
+                throw if (id == null) e else IllegalArgumentException("$VEHICLES/$id.yml: ${e.message}", e)
+            }
+        }
+
+        private fun load(file: File, name: String): YamlConfiguration {
+            val loaded = YamlConfiguration()
+            try {
+                loaded.load(file)
+            } catch (e: IOException) {
+                throw IllegalArgumentException("$name: ${e.message}", e)
+            } catch (e: InvalidConfigurationException) {
+                throw IllegalArgumentException("$name: ${e.message}", e)
+            }
+            return loaded
+        }
+
         /**
          * config.yml の中身 [text] の、最上位の [key] の下のリストを [items] にしたもの。ほかの行は書かれたまま残す。
          * Bukkit を通して保存すると、ファイル全体が書き直されてしまうため。[key] がなければ追加する。

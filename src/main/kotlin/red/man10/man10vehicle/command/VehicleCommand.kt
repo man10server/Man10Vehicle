@@ -231,16 +231,16 @@ class VehicleCommand(
         return Command.SINGLE_SUCCESS
     }
 
-    /** config.yml を読み直す。コンソールからも実行できる。 */
+    /** config.yml と車種のファイルを読み直す。コンソールからも実行できる。 */
     private fun reload(context: CommandContext<CommandSourceStack>): Int {
         val sender = context.source.sender
         val after = try {
             store.reload()
         } catch (e: IllegalArgumentException) {
-            sender.sendMessage(Messages.error("config.yml を読み込めませんでした。設定は前のままです: ${e.message}"))
+            sender.sendMessage(Messages.error("設定を読み込めませんでした。設定は前のままです: ${e.message}"))
             return 0
         }
-        sender.sendMessage(Messages.success("config.yml を読み込み直しました。"))
+        sender.sendMessage(Messages.success("config.yml と車種のファイルを読み込み直しました。"))
         sender.sendMessage(Messages.detail("すでに出ている車には、しまって出し直すと反映されます。"))
         // データベースへの接続は、プラグインの有効化時に 1 度だけ開く。
         if (after.mysql != store.atStartup.mysql) {
