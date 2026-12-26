@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""車を作り始めるための、Blockbench のテンプレート（../blockbench/*.bbmodel）を作る。
+"""車を作り始めるための、Blockbench の土台のテンプレート（../blockbench/chassis_template.bbmodel）を作る。
 
 usage: template.py
 
-  chassis_template.bbmodel  土台（床・タイヤ・座席の人形）だけ。寸法を決めてから、車体と内装を作っていく。
-  car_template.bbmodel      完成した車。形は見本の車（sample.py）と同じ。
+入っているのは、土台（床・タイヤ・座席の人形・ハンドル）だけ。寸法を決めてから、車体と内装を作っていく。
+完成した車の見本（../blockbench/car_template.bbmodel）は、Blockbench で作ったファイルで、このスクリプトは作らない。
 
-作る人が形を変えやすいよう、どちらも次のように並べている。
+作る人が形を変えやすいよう、次のように並べている。
 
   - 部品を場所ごとのグループに分け、日本語の名前を付ける。
   - 左右対称の部品は、右側だけを「右側（左は自動）」のグループに入れる。左側は、
@@ -25,7 +25,7 @@ import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import png  # noqa: E402
-import sample  # noqa: E402
+import parts  # noqa: E402
 
 RIGHT = "右側（左は自動）"
 
@@ -34,82 +34,23 @@ RIGHT = "右側（左は自動）"
 MATERIALS = [
     ("塗装", "paint", (208, 32, 42, 255)),
     ("サブ塗装", "paint2", (240, 240, 240, 255)),
-    ("黒", "black", sample.material_colour("black")),
-    ("濃い灰", "dark", sample.material_colour("dark")),
-    ("銀", "silver", sample.material_colour("silver")),
-    ("シート", "seat", sample.material_colour("seat")),
-    ("ガラス", "glass", sample.material_colour("glass")),
-    ("ヘッドライト", "lamp_head", sample.material_colour("lamp_head")),
-    ("ブレーキランプ", "lamp_brake", sample.material_colour("lamp_brake")),
-    ("タイヤ", "tire", sample.material_colour("tire")),
+    ("黒", "black", parts.material_colour("black")),
+    ("濃い灰", "dark", parts.material_colour("dark")),
+    ("銀", "silver", parts.material_colour("silver")),
+    ("シート", "seat", parts.material_colour("seat")),
+    ("ガラス", "glass", parts.material_colour("glass")),
+    ("ヘッドライト", "lamp_head", parts.material_colour("lamp_head")),
+    ("ブレーキランプ", "lamp_brake", parts.material_colour("lamp_brake")),
+    ("タイヤ", "tire", parts.material_colour("tire")),
     ("人形", "dummy", (120, 200, 140, 255)),
 ]
 RIM_NAMES = {"five": "5本スポーク", "mesh": "メッシュ", "dish": "ディッシュ"}
 
-FRONT, SIDE, CABIN, REAR, INTERIOR, SEATS, UNDER = "前", "横", "屋根と窓", "後ろ", "室内", "シート", "床下"
-AREAS = [FRONT, SIDE, CABIN, REAR, INTERIOR, SEATS, UNDER]
-# 見本の車の部品の名前から、入れるグループと、日本語の名前への対応。
-PARTS = {
-    "hood": (FRONT, "ボンネット"),
-    "hood_bulge": (FRONT, "ボンネットのふくらみ"),
-    "nose": (FRONT, "先端"),
-    "grille": (FRONT, "グリル"),
-    "valance_front": (FRONT, "バンパーの下"),
-    "intake": (FRONT, "吸気口"),
-    "headlight": (FRONT, "ヘッドライト"),
-    "fender_front": (FRONT, "フェンダー タイヤの前"),
-    "fender_front_top": (FRONT, "フェンダー タイヤの上"),
-    "fender_front_rear": (FRONT, "フェンダー タイヤの後ろ"),
-    "arch_front_a": (FRONT, "タイヤハウスの角 前"),
-    "arch_front_b": (FRONT, "タイヤハウスの角 後ろ"),
-    "door": (SIDE, "ドア"),
-    "panel_rear": (SIDE, "ドアの後ろの板"),
-    "seam_front": (SIDE, "ドアの継ぎ目 前"),
-    "seam_rear": (SIDE, "ドアの継ぎ目 後ろ"),
-    "sill": (SIDE, "ドアの下"),
-    "handle": (SIDE, "ドアノブ"),
-    "mirror": (SIDE, "ミラー"),
-    "mirror_stalk": (SIDE, "ミラーの軸"),
-    "roof": (CABIN, "屋根"),
-    "pillar_a": (CABIN, "柱 前"),
-    "pillar_b": (CABIN, "柱 中央"),
-    "pillar_c": (CABIN, "柱 後ろ"),
-    "windshield": (CABIN, "フロントガラス"),
-    "rear_window": (CABIN, "リアガラス"),
-    "side_door": (CABIN, "横の窓 前"),
-    "side_quarter": (CABIN, "横の窓 後ろ"),
-    **{f"side_front_{n}": (CABIN, f"横の窓 前の段 {n}") for n in (1, 2)},
-    **{f"side_rear_{n}": (CABIN, f"横の窓 後ろの段 {n}") for n in (1, 2)},
-    "deck": (REAR, "トランクの上面"),
-    "tail": (REAR, "後ろの面"),
-    "taillight": (REAR, "ブレーキランプ"),
-    "valance_rear": (REAR, "バンパーの下"),
-    "exhaust": (REAR, "マフラー"),
-    "fender_rear_top": (REAR, "フェンダー タイヤの上"),
-    "quarter": (REAR, "フェンダー タイヤの後ろ"),
-    "arch_rear_a": (REAR, "タイヤハウスの角 前"),
-    "arch_rear_b": (REAR, "タイヤハウスの角 後ろ"),
-    "firewall": (INTERIOR, "前の壁"),
-    "dash": (INTERIOR, "ダッシュボード"),
-    "meter_hood": (INTERIOR, "メーター"),
-    "console": (INTERIOR, "中央の台"),
-    "bulkhead": (INTERIOR, "後ろの壁"),
-    "shelf": (INTERIOR, "後ろの棚"),
-    "steering_column": (INTERIOR, "ハンドルの軸"),
-    "seat_cushion": (SEATS, "座面"),
-    "seat_back": (SEATS, "背もたれ"),
-    "seat_headrest": (SEATS, "枕"),
-    "tub_front": (UNDER, "床下 前"),
-    "tub_front_rear": (UNDER, "床下 前タイヤの後ろ"),
-    "tub_rear": (UNDER, "床下 後ろ"),
-    "floor": (UNDER, "床"),
-}
-WING_PARTS = {"wing_blade": "羽", "wing_stay": "支え", "wing_endplate": "端の板"}
 # 回るハンドルを入れるグループ。プラグインは、この名前のグループの箱を、前輪と一緒に回るハンドルとして書き出す。
 STEERING = "ハンドル"
 STEERING_PARTS = {"steering_top": "上", "steering_bottom": "下", "steering_right": "右", "steering_left": "左", "steering_spoke": "中央"}
 
-# 見本の車の config.yml と同じ値。
+# 車の設定の、最初の値。
 SCALE = 1.6
 RIDER_SCALE = 0.75
 SEAT = (0.42, 0.2, -0.3)
@@ -165,9 +106,9 @@ class Template:
         children.append(group)
         return group
 
-    def cube(self, group, name, element, texture_of, colour=0, visible=True):
+    def cube(self, group, name, element, texture_of, colour=0):
         faces = {}
-        for side in sample.SIDES:
+        for side in parts.SIDES:
             face = element["faces"].get(side)
             faces[side] = {"uv": face["uv"], "texture": self.textures[texture_of(face["texture"][1:])]} if face else {"uv": [0, 0, 16, 16], "texture": None}
         rotation = element.get("rotation")
@@ -187,21 +128,8 @@ class Template:
         }
         if rotation:
             cube["rotation"] = [rotation["angle"] if axis == rotation["axis"] else 0 for axis in "xyz"]
-        if not visible:
-            cube["visibility"] = False
         self.elements.append(cube)
         group["children"].append(cube["uuid"])
-
-
-def right_only(elements):
-    """左右対称の部品の左側を除く。(左右の印を取った名前, 右側だけの部品かどうか, 要素) を順に返す。"""
-    names = {element["name"] for element in elements}
-    for element in elements:
-        name = element["name"]
-        if name.endswith("_l") and name[:-2] + "_r" in names:
-            continue
-        paired = name.endswith("_r") and name[:-2] + "_l" in names
-        yield (name[:-2] if paired else name), paired, element
 
 
 def add_textures(template):
@@ -211,12 +139,12 @@ def add_textures(template):
         images = []
         for name, key, colour in MATERIALS:
             path = os.path.join(folder, key + ".png")
-            sample.solid(path, colour)
+            parts.solid(path, colour)
             images.append((name, key, path, 16))
-        for rim in sample.RIMS:
+        for rim in parts.RIMS:
             path = os.path.join(folder, f"rim_{rim}.png")
-            sample.rim_texture(path, rim)
-            images.append((f"リム {rim} {RIM_NAMES[rim]}", f"rim_{rim}", path, sample.RIM_SIZE))
+            parts.rim_texture(path, rim)
+            images.append((f"リム {rim} {RIM_NAMES[rim]}", f"rim_{rim}", path, parts.RIM_SIZE))
         for index, (name, key, path, size) in enumerate(images):
             template.textures[key] = index
             with open(path, "rb") as image:
@@ -231,48 +159,14 @@ def same(key):
 
 def plain(low, high, texture):
     """1 つの素材だけを貼った箱。"""
-    return {"from": list(low), "to": list(high), "faces": {side: {"uv": [0, 0, 16, 16], "texture": "#" + texture} for side in sample.SIDES}}
-
-
-def add_car(template):
-    """見本の車の車体と、付け替えられるパーツの例。"""
-    body = template.group(None, "車体", isOpen=True)
-    for area in AREAS:
-        template.group(body, area)
-    # シートの部品は、右の席の分だけを、左右対称の部品として使う。
-    parts = sample.body_part().elements + sample.glass_part().elements
-    for element in parts:
-        for side in ("r", "l"):
-            prefix = f"seat_{side}_"
-            if element["name"].startswith(prefix):
-                element["name"] = f"seat_{element['name'][len(prefix):]}_{side}"
-    for key, paired, element in right_only(parts):
-        # 窓の端の段には、柱に隠れて厚みがなくなったものがある。
-        if element["from"][1] >= element["to"][1]:
-            continue
-        area, name = PARTS[key]
-        group = template.group(body, area)
-        template.cube(template.group(group, RIGHT) if paired else group, name, element, same)
-    add_steering(template, template.group(body, INTERIOR))
+    return {"from": list(low), "to": list(high), "faces": {side: {"uv": [0, 0, 16, 16], "texture": "#" + texture} for side in parts.SIDES}}
 
 
 def add_steering(template, interior):
     """回るハンドル。[interior] のグループの中に、それだけのグループを作って入れる。"""
     group = template.group(interior, STEERING)
-    for element in sample.steering_part().elements:
+    for element in parts.steering_part().elements:
         template.cube(group, STEERING_PARTS[element["name"]], element, same)
-
-
-def add_wings(template):
-    # 重なって見えないよう、最初は隠しておく。
-    options = template.group(None, "オプション")
-    wing = template.group(options, "リアウイング")
-    for style, name in (("sport", "sport スポーツ"), ("race", "gt GT")):
-        choice = template.group(wing, name, visibility=False)
-        for key, paired, element in right_only(sample.aero_part(style).elements):
-            if key in WING_PARTS:
-                group = template.group(choice, RIGHT, visibility=False) if paired else choice
-                template.cube(group, WING_PARTS[key], element, same, visible=False)
 
 
 def add_chassis(template):
@@ -288,22 +182,22 @@ def add_chassis(template):
     front = 8 - (FRONT + WHEELBASE + REAR) * unit / 2
     rear = 8 + (FRONT + WHEELBASE + REAR) * unit / 2
     axles = (front + FRONT * unit, rear - REAR * unit)
-    centre = half - WHEEL_INSET - sample.WHEEL_WIDTH / 2
-    tub = centre - sample.WHEEL_WIDTH / 2 - WHEEL_GAP
-    gap = sample.WHEEL_RADIUS + WHEEL_GAP
+    centre = half - WHEEL_INSET - parts.WHEEL_WIDTH / 2
+    tub = centre - parts.WHEEL_WIDTH / 2 - WHEEL_GAP
+    gap = parts.WHEEL_RADIUS + WHEEL_GAP
     ends = (front, axles[0] - gap, axles[0] + gap, axles[1] - gap, axles[1] + gap, rear)
     names = ("床 前端", "床 前輪の間", "床 中央", "床 後輪の間", "床 後端")
     for index, name in enumerate(names):
         wide = tub if index % 2 else half
         low, high = FLOOR * unit, FLOOR * unit + FLOOR_THICKNESS
         template.cube(chassis, name, plain((8 - wide, low, ends[index]), (8 + wide, high, ends[index + 1]), "dark"), same)
-    right = centre - (sample.WHEEL_OUTER - sample.WHEEL_WIDTH / 2)
-    return [(right, axle - 8 - before) for axle, before in zip(axles, sample.AXLES)]
+    right = centre - (parts.WHEEL_OUTER - parts.WHEEL_WIDTH / 2)
+    return [(right, axle - 8 - before) for axle, before in zip(axles, parts.AXLES)]
 
 
-def add_wheels(template, moves=((0, 0), (0, 0))):
-    """タイヤは右の前後だけ。どちらも同じ形にする。[moves] は、見本の車の位置からの (右, 前後) の移動量。"""
-    wheels = sample.wheels_part().elements
+def add_wheels(template, moves):
+    """タイヤは右の前後だけ。どちらも同じ形にする。[moves] は、部品（parts.py）の位置からの (右, 前後) の移動量。"""
+    wheels = parts.wheels_part().elements
     for (axle, name), (right, along) in zip((("front", "前輪（左は自動）"), ("rear", "後輪（左は自動）")), moves):
         group = template.group(None, name)
         prefix = f"{axle}_right_"
@@ -334,17 +228,11 @@ def add_seats(template):
             template.cube(group, part, plain(low, high, "dummy"), same, colour=2)
 
 
-def build(chassis_only):
+def build():
     template = Template()
     textures = add_textures(template)
-    if chassis_only:
-        add_wheels(template, add_chassis(template))
-        add_seats(template)
-    else:
-        add_car(template)
-        add_wheels(template)
-        add_seats(template)
-        add_wings(template)
+    add_wheels(template, add_chassis(template))
+    add_seats(template)
 
     def strip(group):
         del group["path"]
@@ -357,10 +245,10 @@ def build(chassis_only):
     return {
         "meta": {"format_version": "4.10", "model_format": "java_block", "box_uv": False},
         "name": "",
-        "java_block_version": sample.FORMAT_VERSION,
+        "java_block_version": parts.FORMAT_VERSION,
         "man10_vehicle": SETTINGS,
         "resolution": {"width": 16, "height": 16},
-        "elements": sample.tidy(template.elements),
+        "elements": parts.tidy(template.elements),
         "outliner": template.outliner,
         "textures": textures,
     }
@@ -381,8 +269,7 @@ def write(name, model):
 
 
 def main():
-    write("chassis_template.bbmodel", build(chassis_only=True))
-    write("car_template.bbmodel", build(chassis_only=False))
+    write("chassis_template.bbmodel", build())
 
 
 if __name__ == "__main__":

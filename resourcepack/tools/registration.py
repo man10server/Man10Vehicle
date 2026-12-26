@@ -15,6 +15,8 @@ CATEGORY = "man10/vehicle"
 
 # 車を登録するアイテム。
 ITEM = "golden_shovel"
+# 見本の車（../sample）を登録する番号。Man10 のリソースパックでは、金のシャベルの 1〜16 番がほかの乗り物に使われている。
+SAMPLE_NUMBER = 17
 
 # プラグインが立てるフラグ（custom_model_data の flags の番号）。
 BRAKING = 0
