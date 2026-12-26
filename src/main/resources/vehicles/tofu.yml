@@ -89,7 +89,7 @@ options:
     icon: MUSIC_DISC_STAL
     choices:
       - { id: spoke, name: スポーク }
-      - { id: drift, name: ドリフト, cost: { money: 200000 } }
+      - { id: drift, name: ドリフト, cost: { money: 250000 } }
       - { id: five, name: ファイブ, cost: { money: 500000 } }
   - name: クラクション
     icon: GOAT_HORN
