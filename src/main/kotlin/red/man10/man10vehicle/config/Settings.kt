@@ -50,6 +50,8 @@ data class Settings(
     val crashSpeed: Double,
     /** 着地で車がダメージを受ける、最小の落下距離（ブロック）。 */
     val fallHeight: Double,
+    /** 車が一度で廃車になる、水や溶岩の深さ（ブロック）。0 なら、浸かっても廃車にならない。 */
+    val sinkDepth: Double,
     /** 点灯したランプが周りを照らす明るさ。 */
     val lampGlow: LampGlowSpec,
     /** ダメージを受けた車を修理する費用。ダメージの大きさによらず一定。 */
@@ -134,6 +136,9 @@ data class Settings(
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed は 0 より大きく 1 以下にしてください（現在の値: $crashSpeed）" }
             val fallHeight = config.getDouble("crash.fall_height")
             require(fallHeight > 0.0) { "crash.fall_height は 0 より大きくしてください（現在の値: $fallHeight）" }
+            // 項目のない config.yml（この設定ができる前のもの）では、1 ブロック。
+            val sinkDepth = config.getDouble("crash.sink_depth", 1.0)
+            require(sinkDepth >= 0.0) { "crash.sink_depth は 0 以上にしてください（現在の値: $sinkDepth）" }
             val lampGlow = LampGlowSpec(
                 headlights = config.getInt("lamp_glow.headlights"),
                 brake = config.getInt("lamp_glow.brake"),
@@ -177,6 +182,7 @@ data class Settings(
                 upgrades,
                 crashSpeed,
                 fallHeight,
+                sinkDepth,
                 lampGlow,
                 repairCost,
                 ticket,

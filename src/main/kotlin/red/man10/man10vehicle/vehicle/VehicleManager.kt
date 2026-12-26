@@ -60,6 +60,7 @@ internal class ActiveVehicle(
  * ワールドに出ている車をまとめて管理する。車を出す・しまう、毎 tick 進める、衝突のダメージを与える、
  * だれも乗らないまま時間が経った車をしまう、までを受け持つ。
  * 設定で決めた速さ以上で何かにぶつかった車と、決めた高さ以上から落ちた車は、ダメージを受ける。
+ * 設定で決めた深さ以上の水や溶岩に浸かった車は、一度で廃車になる。
  * プレイヤーの操作（乗る、クラクションなど）は [VehicleListener] が受け取る。
  */
 class VehicleManager(
@@ -77,7 +78,7 @@ class VehicleManager(
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 
-    /** 登録された車が、壊れて廃車になるたびに、その ID を伝える先。 */
+    /** 登録された車が、壊れるか、水や溶岩に沈んで廃車になるたびに、その ID を伝える先。 */
     var onScrapped: (UUID) -> Unit = {}
 
     // 出ている車。出した順に並び、1 台を外すのに全体を探さなくて済む。
@@ -198,12 +199,27 @@ class VehicleManager(
         val settings = settings.current
         // 走らせている途中で一覧を書き換えないように、廃車にする車は集めておいて、最後にまとめて消す。
         val wrecked = ArrayList<ActiveVehicle>()
+        val sunk = ArrayList<Pair<ActiveVehicle, Vehicle.Liquid>>()
+        // 止まっている車は、水や溶岩のほうが後から来ることがある。こちらは 1 秒ごとに確かめる。
+        val everyone = ticks % 20 == 0
+        val depth = settings.sinkDepth
         for (active in entries) {
-            val impact = active.vehicle.tick(settings.turnView)
-            if (impact != null && collide(active, impact, settings)) wrecked += active
-            active.vehicle.glow(settings.lampGlow)
+            val vehicle = active.vehicle
+            val impact = vehicle.tick(settings.turnView)
+            val liquid = if (depth > 0.0 && (everyone || !vehicle.isStopped)) vehicle.sunkIn(depth) else null
+            when {
+                liquid != null -> sunk += active to liquid
+                impact != null && collide(active, impact, settings) -> wrecked += active
+            }
+            vehicle.glow(settings.lampGlow)
         }
-        wrecked.forEach(::scrap)
+        wrecked.forEach { scrap(it, Sound.ENTITY_ITEM_BREAK, "車が壊れて廃車になった！") }
+        for ((active, liquid) in sunk) {
+            when (liquid) {
+                Vehicle.Liquid.WATER -> scrap(active, Sound.ENTITY_GENERIC_SPLASH, "車が水没して廃車になった！")
+                Vehicle.Liquid.LAVA -> scrap(active, Sound.BLOCK_LAVA_EXTINGUISH, "車が溶岩に沈んで廃車になった！")
+            }
+        }
         if (++ticks % 20 == 0) sweep()
         if (ticks % Speedometer.INTERVAL_TICKS == 0) entries.forEach(Speedometer::show)
     }
@@ -258,15 +274,16 @@ class VehicleManager(
     }
 
     /**
-     * 耐久力が尽きた [active] を廃車にする。乗っている人を降ろし、車をワールドから消して、登録を消すよう伝える。
+     * 耐久力が尽きたか、水や溶岩に沈んだ [active] を廃車にする。[sound] を鳴らし、乗っている人を降ろし、車をワールドから消して、
+     * 登録を消すよう伝える。乗っていた人と出した人には、[headline] で理由を知らせる。
      */
-    private fun scrap(active: ActiveVehicle) {
+    private fun scrap(active: ActiveVehicle, sound: Sound, headline: String) {
         val vehicle = active.vehicle
         val at = vehicle.location
         val riders = vehicle.seats.mapNotNull { it.rider }
-        at.world.playSound(at, Sound.ENTITY_ITEM_BREAK, CRASH_VOLUME, BREAK_PITCH)
+        at.world.playSound(at, sound, CRASH_VOLUME, BREAK_PITCH)
         remove(active, scrapped = true)
-        val news = Messages.error("車が壊れて廃車になった！").append(Messages.note(" この車は登録から消え、鍵も使えなくなります。"))
+        val news = Messages.error(headline).append(Messages.note(" この車は登録から消え、鍵も使えなくなります。"))
         riders.forEach { it.sendMessage(news) }
         // 出した人が乗っていなければ、その人にも知らせる。
         val bringer = plugin.server.getPlayer(active.bringer)
