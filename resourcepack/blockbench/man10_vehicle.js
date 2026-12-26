@@ -83,8 +83,14 @@
 
 	// --- モデルを読む ---------------------------------------------------------------------------
 
+	/**
+	 * テクスチャの名前。Mac でファイルに保存した絵は、名前の濁点が別の文字に分かれて（NFD）戻ってくるので、
+	 * 1 文字にまとめ直す。
+	 */
+	const nameOf = texture => texture.name.normalize('NFC').replace(/\.png$/i, '').trim();
+
 	function materialOf(texture) {
-		const name = texture.name.replace(/\.png$/i, '').trim();
+		const name = nameOf(texture);
 		if (Object.hasOwn(MATERIALS, name)) return { name, texture, ...MATERIALS[name] };
 		const rim = name.match(/^リム\s+([a-z0-9_]+)(?:\s+(.+))?$/);
 		if (rim) return { name, texture, file: 'rim_' + rim[1], slot: SLOT.rim, rim: { id: rim[1], name: rim[2] || rim[1] } };
@@ -1197,7 +1203,7 @@
 			wheel: !wheels.length ? 'タイヤがありません' : off === undefined ? `外径 ${length(wheels[0].radius * 2)} ブロック・地面に付いています`
 				: `地面${off > 0 ? 'から' : 'に'} ${Math.abs(Math.round(off * 100))} cm ${off > 0 ? '浮いています' : '埋まっています'}`,
 			faces: body.reduce((sum, box) => sum + Object.keys(box.faces).length, 0),
-			materials: Texture.all.map(texture => ({ uuid: texture.uuid, name: texture.name.replace(/\.png$/i, '').replace(/^リム\s+[a-z0-9_]+\s+/, 'リム '), source: texture.source })).filter(material => material.name !== '人形'),
+			materials: Texture.all.map(texture => ({ uuid: texture.uuid, name: nameOf(texture).replace(/^リム\s+[a-z0-9_]+\s+/, 'リム '), source: texture.source })).filter(material => material.name !== '人形'),
 		};
 	}
 
