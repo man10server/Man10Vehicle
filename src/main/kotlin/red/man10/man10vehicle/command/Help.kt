@@ -21,13 +21,15 @@ class Help(private val tickets: Tickets) {
                 "buy <車種> [名前]" to "車を購入する",
             )
         }
-        section(
-            sender,
-            "車を使う (鍵を手に持って実行)",
-            "tune" to "強化・修理・カスタムの画面を開く",
-            "status" to "車の状態を見る",
-            "park" to "停めた車を自分の土地に展示する",
-        )
+        if (sender.hasPermission(Permissions.USER)) {
+            section(
+                sender,
+                "車を使う (鍵を手に持って実行)",
+                "tune" to "強化・修理・カスタムの画面を開く",
+                "status" to "車の状態を見る",
+                "park" to "停めた車を自分の土地に展示する",
+            )
+        }
         if (sender.hasPermission(Permissions.ADMIN)) {
             section(
                 sender,
