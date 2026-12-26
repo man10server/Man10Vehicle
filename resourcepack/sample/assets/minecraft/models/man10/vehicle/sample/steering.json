@@ -1,0 +1,18 @@
+{
+  "format_version": "1.21.6",
+  "parent": "man10/vehicle/sample/base",
+  "textures": {
+    "black": "man10/vehicle/sample/black",
+    "silver": "man10/vehicle/sample/silver"
+  },
+  "elements": [
+    {"name": "steering_top", "from": [11.0, 8.4, 4.05], "to": [13.4, 8.7, 4.35], "rotation": {"angle": -20.0, "axis": "x", "origin": [12.2, 7.6, 4.2]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#black"}, "east": {"uv": [0, 0, 16, 16], "texture": "#black"}, "south": {"uv": [0, 0, 16, 16], "texture": "#black"}, "west": {"uv": [0, 0, 16, 16], "texture": "#black"}, "up": {"uv": [0, 0, 16, 16], "texture": "#black"}, "down": {"uv": [0, 0, 16, 16], "texture": "#black"}}},
+    {"name": "steering_bottom", "from": [11.0, 6.5, 4.05], "to": [13.4, 6.8, 4.35], "rotation": {"angle": -20.0, "axis": "x", "origin": [12.2, 7.6, 4.2]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#black"}, "east": {"uv": [0, 0, 16, 16], "texture": "#black"}, "south": {"uv": [0, 0, 16, 16], "texture": "#black"}, "west": {"uv": [0, 0, 16, 16], "texture": "#black"}, "up": {"uv": [0, 0, 16, 16], "texture": "#black"}, "down": {"uv": [0, 0, 16, 16], "texture": "#black"}}},
+    {"name": "steering_right", "from": [13.1, 6.8, 4.05], "to": [13.4, 8.4, 4.35], "rotation": {"angle": -20.0, "axis": "x", "origin": [12.2, 7.6, 4.2]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#black"}, "east": {"uv": [0, 0, 16, 16], "texture": "#black"}, "south": {"uv": [0, 0, 16, 16], "texture": "#black"}, "west": {"uv": [0, 0, 16, 16], "texture": "#black"}, "up": {"uv": [0, 0, 16, 16], "texture": "#black"}, "down": {"uv": [0, 0, 16, 16], "texture": "#black"}}},
+    {"name": "steering_left", "from": [11.0, 6.8, 4.05], "to": [11.3, 8.4, 4.35], "rotation": {"angle": -20.0, "axis": "x", "origin": [12.2, 7.6, 4.2]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#black"}, "east": {"uv": [0, 0, 16, 16], "texture": "#black"}, "south": {"uv": [0, 0, 16, 16], "texture": "#black"}, "west": {"uv": [0, 0, 16, 16], "texture": "#black"}, "up": {"uv": [0, 0, 16, 16], "texture": "#black"}, "down": {"uv": [0, 0, 16, 16], "texture": "#black"}}},
+    {"name": "steering_spoke", "from": [11.3, 7.45, 4.1], "to": [13.1, 7.75, 4.3], "rotation": {"angle": -20.0, "axis": "x", "origin": [12.2, 7.6, 4.2]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#silver"}, "east": {"uv": [0, 0, 16, 16], "texture": "#silver"}, "south": {"uv": [0, 0, 16, 16], "texture": "#silver"}, "west": {"uv": [0, 0, 16, 16], "texture": "#silver"}, "up": {"uv": [0, 0, 16, 16], "texture": "#silver"}, "down": {"uv": [0, 0, 16, 16], "texture": "#silver"}}}
+  ],
+  "groups": [
+    {"name": "steering", "origin": [8, 8, 8], "color": 0, "children": [0, 1, 2, 3, 4]}
+  ]
+}
