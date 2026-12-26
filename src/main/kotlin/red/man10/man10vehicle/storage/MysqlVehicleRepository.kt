@@ -160,15 +160,17 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkResult = db.inTransaction { connection ->
-        val count = connection.prepareStatement("SELECT COUNT(*) FROM vehicle_parking WHERE parked_by = ?").use { statement ->
-            statement.setString(1, spot.parkedBy.toString())
-            statement.executeQuery().use { rows ->
-                rows.next()
-                rows.getInt(1)
+    override fun park(id: UUID, spot: ParkingSpot, limit: Int?): ParkResult = db.inTransaction { connection ->
+        if (limit != null) {
+            val count = connection.prepareStatement("SELECT COUNT(*) FROM vehicle_parking WHERE parked_by = ?").use { statement ->
+                statement.setString(1, spot.parkedBy.toString())
+                statement.executeQuery().use { rows ->
+                    rows.next()
+                    rows.getInt(1)
+                }
             }
+            if (count >= limit) return@inTransaction ParkResult.LIMIT
         }
-        if (count >= limit) return@inTransaction ParkResult.LIMIT
         val parked = connection.prepareStatement(PARK).use { statement ->
             statement.setString(1, spot.serverId.toString())
             statement.setString(2, spot.world)

@@ -12,6 +12,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
@@ -111,7 +112,8 @@ class Parking(
             return
         }
         if (!saving.add(player.uniqueId)) return
-        val limit = settings.parking.limit
+        // 運営は、台数の上限を受けない。
+        val limit = settings.parking.limit.takeUnless { player.hasPermission(Permissions.ADMIN) }
         val spot = ParkingSpot(
             locks.serverId, at.world.name, at.x, at.y, at.z, vehicle.heading, player.uniqueId,
             // データベースには秒までしか入らない。

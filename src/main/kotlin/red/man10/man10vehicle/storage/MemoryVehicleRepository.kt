@@ -91,8 +91,8 @@ class MemoryVehicleRepository : VehicleRepository {
     override fun unlock(id: UUID, server: UUID) = Unit
 
     @Synchronized
-    override fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkResult {
-        if (entries.values.count { it.record.parkingSpot?.parkedBy == spot.parkedBy } >= limit) return ParkResult.LIMIT
+    override fun park(id: UUID, spot: ParkingSpot, limit: Int?): ParkResult {
+        if (limit != null && entries.values.count { it.record.parkingSpot?.parkedBy == spot.parkedBy } >= limit) return ParkResult.LIMIT
         val entry = entries[id] ?: return ParkResult.NOT_ACTIVE
         entry.record = entry.record.with(parkingSpot = spot)
         return ParkResult.PARKED
