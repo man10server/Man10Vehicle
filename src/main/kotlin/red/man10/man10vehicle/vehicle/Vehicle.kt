@@ -149,7 +149,7 @@ class Vehicle private constructor(
         val throttle = if (controls == null || immobile) 0 else controls.throttle
         val steer = controls?.steer ?: 0
         val carried = speed
-        speed = performance.speedAfter(speed, throttle, brake = controls?.brake == true, driven = controls != null)
+        speed = performance.speedAfter(speed, throttle, brake = controls?.brake == true)
 
         val world = entities.world
         val previousHeading = heading
