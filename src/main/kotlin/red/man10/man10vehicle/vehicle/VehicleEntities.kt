@@ -15,9 +15,11 @@ import org.bukkit.util.Transformation
 import org.joml.Quaternionf
 import org.joml.Vector3f
 import red.man10.man10vehicle.model.VehicleModel
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /** 座席 1 つ。[carrier] は、座った人を乗せる見えないエンティティ。車の最初の座席が運転席。 */
@@ -55,6 +57,18 @@ internal class VehicleEntities private constructor(
 ) {
     /** 別表示のタイヤ 1 本。 */
     private class Wheel(val spec: VehicleModel.Wheel, val display: ItemDisplay)
+
+    /**
+     * 車体を、先の向きまでまとめて回す計画。1 tick に回す角度（度）、伝えた tick とその時刻（ナノ秒）、
+     * 伝え直す tick、伝えたときに見えていた人数。
+     */
+    private class Sweep(val rate: Float, val from: Int, val fromNanos: Long, val renewAt: Int, val viewers: Int) {
+        /**
+         * 伝えてから、tick [tick]（時刻 [nanos]）までに、クライアントがサーバーより何 tick 分多く回したか。
+         * サーバーの tick が遅れると増え、遅れを取り戻そうと詰めて進むと減る。
+         */
+        fun ahead(tick: Int, nanos: Long): Double = (nanos - fromNanos) / NANOS_PER_TICK - (tick - from)
+    }
 
     /** 車の姿勢。向き、タイヤが転がった角度、前輪が切れている角度。 */
     private data class Stance(val heading: Float, val roll: Double, val lock: Double)
@@ -99,6 +113,21 @@ internal class VehicleEntities private constructor(
     // 最後に描いた姿勢と、動かし始めてからの tick 数。
     private var shown = Stance(heading, 0.0, 0.0)
     private var ticks = 0
+
+    // 車体に最後に伝えた向きと、1 つ前の tick の車の向き・その tick に曲がった角度（度）。
+    private var aimed = heading
+    private var headingBefore = heading
+    private var turnBefore = 0f
+
+    // 先の向きまでまとめて回している間の、その計画。していなければ null。
+    private var sweep: Sweep? = null
+
+    // 車体の向きを伝え直してよくなる tick。直前に伝えた向きまで回り切るのを待つ。
+    private var settledAt = 0
+
+    // 前の tick の時刻（ナノ秒）と、tick が 50 ms おきに続いた回数。
+    private var tickNanos = System.nanoTime()
+    private var calm = 0
 
     // 車を動かした回数と、空席のエンティティを古い位置に置いたままにしているかどうか。
     private var moves = 0
@@ -191,23 +220,20 @@ internal class VehicleEntities private constructor(
 
     /**
      * タイヤを 1 tick 分転がし、前輪を [steer]（-1・0・1）の向きへ少し切ってから、車体とタイヤをいまの姿勢で描き直す。
-     * [speed] は車の速度。描き直すのは [stanceTicks] tick ごとで、[now] ならすぐに描き直す。
-     * 車体とタイヤを同じ tick に描き直し、同じ時間をかけて動かすので、旋回中もタイヤが車体の下からずれない。
+     * [speed] は車の速度。タイヤを描き直すのは [stanceTicks] tick ごとで、[now] ならすぐに描き直す。
+     * 車体の向きは [aimBody] が決める。
      */
     fun animate(speed: Double, steer: Int, now: Boolean) {
         model.wheels?.let { spec ->
             roll = (roll + (speed / spec.radius).coerceIn(-MAX_ROLL, MAX_ROLL)) % (Math.PI * 2)
             lock += (steer * MAX_LOCK - lock).coerceIn(-LOCK_RATE, LOCK_RATE)
         }
-        if (!now && ++ticks % stanceTicks != 0) return
+        val due = now || ++ticks % stanceTicks == 0
+        aimBody(due, now)
+        if (!due) return
         val stance = Stance(heading, roll, lock)
         if (stance == shown) return
         val turned = stance.heading != shown.heading
-        if (turned) {
-            // 前の動きの途中でも、いまからすぐ動かし始める。指定しないと、前の動きが終わるまで待ってしまう。
-            body.interpolationDelay = 0
-            body.transformation = bodyTransformation(model, heading)
-        }
         if (wheels.isNotEmpty()) {
             // 向きも転がりも変わっていなければ、変わったのは前輪の切れ角だけ。そのときは後輪を描き直さない。
             // 行き先が変わっていないのに「動かし始めろ」とだけ伝えると、クライアントは直前の動きをもう一度再生してしまう。
@@ -220,6 +246,67 @@ internal class VehicleEntities private constructor(
             }
         }
         shown = stance
+    }
+
+    /**
+     * 車体を、車のいまの向きに合わせて回す。毎 tick 呼ぶ。[due] は描き直す間隔が来た tick かどうか、
+     * [now] はすぐにいまの向きへ合わせるかどうか。
+     *
+     * クライアントは、向きを伝え直されるたびに、最後に描いた角度から回し直す。その間に進んでいたはずの
+     * 1 フレーム分の回転が消えるので、伝え直すたびに車体の回転が一瞬止まる。乗っている人の視線は止まらずに
+     * 回るため、短い間隔で伝え直すと、旋回中の車体が視線に対して細かく震えて見える。
+     *
+     * そこで、同じ速さで曲がり続けている間は、最長 [SWEEP_TICKS] tick 先の向きまでを 1 回で伝えて、伝え直す回数を減らす。
+     * 曲がる速さが変わったら、すぐにいまの向きを伝え直す。車体はいつも [stanceTicks] tick 前の向きを描いているので、
+     * 通信の遅れがそれより短ければ、伝え直しが届く前に車体が回りすぎることはない。
+     *
+     * クライアントは自分の時計で回し続けるので、サーバーの tick の間隔が乱れると、車体は実際の向きから
+     * ずれていく。ずれが [MAX_AHEAD] tick 分を超えたら、いまの向きを伝え直し、tick の間隔が落ち着くまでは
+     * まとめて回さない。
+     */
+    private fun aimBody(due: Boolean, now: Boolean) {
+        val turn = Location.normalizeYaw(heading - headingBefore)
+        val steady = turn != 0f && abs(turn - turnBefore) < STEADY_TURN
+        headingBefore = heading
+        turnBefore = turn
+        val nanos = System.nanoTime()
+        calm = if (abs((nanos - tickNanos) / NANOS_PER_TICK - 1) < TICK_JITTER) calm + 1 else 0
+        tickNanos = nanos
+
+        val sweeping = sweep
+        if (sweeping != null) {
+            // 途中から見え始めた人には、先の向きがそのまま描かれている。いまの向きを伝え直して、合わせる。
+            val broken = now || abs(turn - sweeping.rate) >= STEADY_TURN ||
+                abs(sweeping.ahead(ticks, nanos)) >= MAX_AHEAD || body.trackedBy.size != sweeping.viewers
+            if (!broken && ticks < sweeping.renewAt) return
+            if (broken || !steady) {
+                sweep = null
+                settledAt = ticks + stanceTicks
+                turnBody(heading, stanceTicks)
+                return
+            }
+        } else if (!due || (!now && ticks < settledAt)) {
+            return
+        }
+
+        // 回す角度が半回転に近いと、クライアントは近いほう（逆回り）でつないでしまう。
+        val length = min(SWEEP_TICKS, (MAX_SWEEP / abs(turn)).toInt())
+        if (steady && calm >= CALM_TICKS && length >= (stanceTicks + RENEW_MARGIN) * 2) {
+            // 回り切って止まる前に、次を伝える。
+            sweep = Sweep(turn, ticks, nanos, ticks + length - stanceTicks - RENEW_MARGIN, body.trackedBy.size)
+            turnBody(heading + turn * (length - stanceTicks), length)
+        } else if (aimed != heading) {
+            turnBody(heading, stanceTicks)
+        }
+    }
+
+    /** 車体を、[ticks] tick かけて [to] の向きまで回す。 */
+    private fun turnBody(to: Float, ticks: Int) {
+        aimed = to
+        body.interpolationDuration = ticks
+        // 前の動きの途中でも、いまからすぐ動かし始める。指定しないと、前の動きが終わるまで待ってしまう。
+        body.interpolationDelay = 0
+        body.transformation = bodyTransformation(model, to)
     }
 
     /** 見た目を [look] に変える。点いているランプは点いたままにする。 */
@@ -296,6 +383,24 @@ internal class VehicleEntities private constructor(
         // タイヤを別表示にしない車の、車体を描き直す間隔（tick）。クライアントが車体を回すのにかける時間でもある。
         // 「次の描き直しまでの時間」と「回すのにかける時間」が同じなら、毎 tick 送るのと変わらない滑らかさになる。
         private const val HEADING_TICKS = 2
+
+        // 同じ速さで曲がり続けている車体を、最長で何 tick 先の向きまでまとめて回すか。
+        private const val SWEEP_TICKS = 40
+
+        // まとめて回す角度の上限（度）と、曲がる速さが同じとみなす差（度/tick）。
+        private const val MAX_SWEEP = 150f
+        private const val STEADY_TURN = 0.001f
+
+        // まとめて回している車体が回り切る何 tick 前に、次を伝えるか。通信が遅れても、車体が止まって待たないようにする。
+        private const val RENEW_MARGIN = 2
+
+        // まとめて回している車体が、サーバーの tick の間隔の乱れで、実際の向きから何 tick 分までずれてよいか。
+        private const val MAX_AHEAD = 1.0
+        private const val NANOS_PER_TICK = 50_000_000.0
+
+        // tick の間隔が 50 ms からこの割合までの違いなら、乱れていないとみなす。これが [CALM_TICKS] 回続いたら、まとめて回し始める。
+        private const val TICK_JITTER = 0.3
+        private const val CALM_TICKS = 3
 
         // タイヤが 1 tick に転がって見える角度の上限（ラジアン）。速い車のタイヤは実際にはもっと回るが、
         // 2 つの姿勢が半回転以上離れると、クライアントは近いほう（逆回り）でつないでしまう。
