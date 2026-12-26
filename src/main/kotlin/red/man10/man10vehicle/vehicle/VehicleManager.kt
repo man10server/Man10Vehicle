@@ -171,7 +171,7 @@ class VehicleManager(
         key: KeyData,
         model: VehicleModel,
         look: VehicleModel.Look,
-        horn: String?,
+        horn: VehicleModel.Horn?,
         performance: Performance,
         condition: Condition,
         ground: Location,
@@ -223,7 +223,7 @@ class VehicleManager(
     }
 
     /** 車 [id] が出ていれば、見た目を [look] に、クラクションの音を [horn] に変える。 */
-    fun restyle(id: UUID, look: VehicleModel.Look, horn: String?) {
+    fun restyle(id: UUID, look: VehicleModel.Look, horn: VehicleModel.Horn?) {
         val vehicle = byId[id]?.vehicle ?: return
         vehicle.restyle(look)
         vehicle.horn = horn

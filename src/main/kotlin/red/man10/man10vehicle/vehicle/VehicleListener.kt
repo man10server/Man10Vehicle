@@ -166,7 +166,7 @@ internal class VehicleListener(
         if (now - active.honked < HORN_COOLDOWN_TICKS) return true
         active.honked = now
         val at = active.vehicle.location
-        at.world.playSound(at, horn, SoundCategory.PLAYERS, HORN_VOLUME, 1f)
+        at.world.playSound(at, horn.sound, SoundCategory.PLAYERS, horn.volume, 1f)
         return true
     }
 
@@ -203,8 +203,7 @@ internal class VehicleListener(
         // 操作の案内を読ませておく時間（tick）。
         const val HELP_TICKS = 60
 
-        // クラクションは 30 ブロックほど先まで聞こえる音量にして、鳴らせるのは 1 秒に 2 回まで。
-        const val HORN_VOLUME = 2.0f
+        // クラクションを鳴らせるのは、1 秒に 2 回まで。
         const val HORN_COOLDOWN_TICKS = 10
 
         const val SWITCH_VOLUME = 0.6f

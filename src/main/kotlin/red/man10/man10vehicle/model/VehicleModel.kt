@@ -69,12 +69,18 @@ class VehicleModel(
 
     /**
      * [Option] の選択肢の 1 つ。アイテムモデルは [id] でこれを見分け、これに付け替える費用は [cost]。
-     * [sound] のある選択肢はクラクションで、[sound] はその音。ゲームかリソースパックにある音を、そこでの名前で書く。
+     * [horn] のある選択肢はクラクションで、[horn] はその音。
      */
-    class Choice(val id: String, val name: String, val cost: Cost, val sound: String?)
+    class Choice(val id: String, val name: String, val cost: Cost, val horn: Horn?)
 
-    /** 見た目が [appearance] の車のクラクションの音。クラクションがなければ null。 */
-    fun hornOf(appearance: Appearance): String? = options.indices.firstNotNullOfOrNull { choiceOf(appearance, it).sound }
+    /**
+     * クラクションの音。[sound] は、ゲームかリソースパックにある音の、そこでの名前。
+     * [volume] は音の大きさ。1 までは近くで聞こえる大きさが変わり、1 を超えると、その分だけ遠くまで聞こえる。
+     */
+    class Horn(val sound: String, val volume: Float)
+
+    /** 見た目が [appearance] の車のクラクション。クラクションがなければ null。 */
+    fun hornOf(appearance: Appearance): Horn? = options.indices.firstNotNullOfOrNull { choiceOf(appearance, it).horn }
 
     /** 見た目が [appearance] の車の、色の枠 [slot] の色（RGB）。 */
     fun colorOf(appearance: Appearance, slot: Int): Int = appearance.color(slot) ?: colors[slot].default
@@ -202,7 +208,14 @@ class VehicleModel(
                     val id = text(choice["id"], "$here.id")
                     require(ID.matches(id)) { "$here.id: 選択肢の id は、半角の a-z・0-9・_ で $MAX_ID_LENGTH 文字までにしてください" }
                     val cost = choice["cost"]?.let { Cost.parse(requireNotNull(it as? Map<*, *>) { "$here.cost には費用を書いてください" }, "$here.cost") }
-                    Choice(id, text(choice["name"], "$here.name"), cost ?: Cost.FREE, choice["sound"]?.toString())
+                    val sound = choice["sound"]?.toString()
+                    val volume = choice["volume"]
+                    require(volume == null || sound != null) { "$here.volume は、sound を書いた選択肢にだけ書けます" }
+                    require(volume == null || (volume is Number && volume.toDouble() > 0.0 && volume.toDouble() <= MAX_HORN_VOLUME)) {
+                        "$here.volume は、0 より大きく $MAX_HORN_VOLUME 以下の数にしてください（現在の値: $volume）"
+                    }
+                    val horn = sound?.let { Horn(it, (volume as? Number)?.toFloat() ?: DEFAULT_HORN_VOLUME) }
+                    Choice(id, text(choice["name"], "$here.name"), cost ?: Cost.FREE, horn)
                 }
                 require(choices.size in 1..PaintSpec.MAX_COLORS) {
                     "$at.choices の選択肢は 1〜${PaintSpec.MAX_COLORS} 個にしてください（最初の 1 つが、買ったときの状態です）"
@@ -277,6 +290,10 @@ class VehicleModel(
 
         // データベースに入る長さまで。
         private const val MAX_ID_LENGTH = 32
+
+        // クラクションの音の大きさ。書かなかったときの値と、書ける上限。
+        private const val DEFAULT_HORN_VOLUME = 0.4f
+        private const val MAX_HORN_VOLUME = 10.0
         private val ID = Regex("[a-z0-9_]{1,$MAX_ID_LENGTH}")
 
         // 車体は、このアイテム自身のアイテムモデルが描く。Man10 のリソースパックでは、金のシャベルが乗り物の分類になっている。

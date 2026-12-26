@@ -123,7 +123,7 @@ class AppearanceMenus(
             part.choices.zip(GRID).forEach { (choice, at) ->
                 val name = Component.text(choice.name, NamedTextColor.WHITE, TextDecoration.BOLD)
                 // クラクションは見た目に表れないので、選択肢は名前だけで見分ける。
-                val look = if (choice.sound != null) ItemStack(part.icon) else model.item(record.appearance.withChoice(option, choice.id))
+                val look = if (choice.horn != null) ItemStack(part.icon) else model.item(record.appearance.withChoice(option, choice.id))
                 if (choice === current) {
                     menu.inventory.setItem(at, described(look, name, listOf(Component.text("装着中", NamedTextColor.GOLD))))
                 } else {
