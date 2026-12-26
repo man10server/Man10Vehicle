@@ -78,7 +78,7 @@ wheels:
     - { right: 0.69, forward: -1.17 }
     - { right: -0.69, forward: -1.17 }
 glass: true
-steering: { right: 0.37, up: 0.63, forward: 0.45, tilt: 0 }
+steering: { right: 0.37, up: 0.64, forward: 0.45, tilt: 0 }
 colors:
   - { name: ボディ, default: '#A7A7A7' }
   - { name: ホイール, default: '#C0C0C0' }
