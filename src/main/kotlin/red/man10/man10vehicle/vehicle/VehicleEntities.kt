@@ -21,6 +21,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** 座席 1 つ。[carrier] は、座った人を乗せる見えないエンティティ。車の最初の座席が運転席。 */
 class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
@@ -66,10 +67,23 @@ internal class VehicleEntities private constructor(
     private class Wheel(val spec: VehicleModel.Wheel, val display: ItemDisplay)
 
     /**
-     * 車体を、先の向きまでまとめて回す計画。1 tick に回す角度（度）、伝えた tick とその時刻（ナノ秒）、
-     * 伝え直す tick、伝えたときに見えていた人数。
+     * 車体を、先の向きまでまとめて回す計画。伝えた tick の車の向きと、その tick に曲がった角度（度）、
+     * 曲がる角度が 1 tick ごとに変わっていく量（度）、伝えた tick とその時刻（ナノ秒）、伝え直す tick、伝えたときに見えていた人数。
+     * [guessed] は、曲がり方が変わった直後で、変わっていく量をまだ確かめられないまま立てた計画かどうか。
      */
-    private class Sweep(val rate: Float, val from: Int, val fromNanos: Long, val renewAt: Int, val viewers: Int) {
+    private class Sweep(
+        val start: Float,
+        val rate: Float,
+        val change: Float,
+        val guessed: Boolean,
+        val from: Int,
+        val fromNanos: Long,
+        val renewAt: Int,
+        val viewers: Int,
+    ) {
+        /** 計画どおりに曲がり続けたとき、tick [tick] に車が向いている向き（度）。 */
+        fun headingAt(tick: Int): Float = start + swept(rate, change, tick - from)
+
         /**
          * 伝えてから、tick [tick]（時刻 [nanos]）までに、クライアントがサーバーより何 tick 分多く回したか。
          * サーバーの tick が遅れると増え、遅れを取り戻そうと詰めて進むと減る。
@@ -145,6 +159,9 @@ internal class VehicleEntities private constructor(
     private var aimed = heading
     private var headingBefore = heading
     private var turnBefore = 0f
+
+    // 1 つ前の tick に、曲がる角度が変わった量（度）。
+    private var changeBefore = 0f
 
     // 1 つ前の tick の前輪の切れ角と、ハンドルに最後に伝えた切れ角（度）。
     private var lockBefore = 0.0
@@ -308,8 +325,12 @@ internal class VehicleEntities private constructor(
      * 1 フレーム分の回転が消えるので、伝え直すたびに車体の回転が一瞬止まる。乗っている人の視線は止まらずに
      * 回るため、短い間隔で伝え直すと、旋回中の車体が視線に対して細かく震えて見える。
      *
-     * そこで、同じ速さで曲がり続けている間は、最長 [SWEEP_TICKS] tick 先の向きまでを 1 回で伝えて、伝え直す回数を減らす。
-     * 曲がる速さが変わったら、すぐにいまの向きを伝え直す。車体はいつも [stanceTicks] tick 前の向きを描いているので、
+     * そこで、同じ調子で曲がり続けている間は、最長 [SWEEP_TICKS] tick 先の向きまでを 1 回で伝えて、伝え直す回数を減らす。
+     * 「同じ調子」には、曲がる速さが一定の割合で変わり続けている間も含める。曲がる角度は車の速度に比例するので、
+     * 加速している間も、アクセルを離して減速している間も、曲がる速さは毎 tick 同じだけ変わる。
+     * クライアントは伝えた向きまで一定の速さで回すので、その間は、途中の向きが少しずれる。
+     * ずれが [MAX_BEND] 度までに収まる長さで区切って伝える。
+     * 計画から外れたら、すぐにいまの向きを伝え直す。車体はいつも [stanceTicks] tick 前の向きを描いているので、
      * 通信の遅れがそれより短ければ、伝え直しが届く前に車体が回りすぎることはない。
      *
      * クライアントは自分の時計で回し続けるので、サーバーの tick の間隔が乱れると、車体は実際の向きから
@@ -321,21 +342,31 @@ internal class VehicleEntities private constructor(
     private fun aimBody(due: Boolean, now: Boolean) {
         val turn = Location.normalizeYaw(heading - headingBefore)
         val steered = steering != null && lock != lockBefore
-        val steady = turn != 0f && abs(turn - turnBefore) < STEADY_TURN && !steered
+        val change = turn - turnBefore
+        val steady = turn != 0f && abs(change - changeBefore) < STEADY_TURN && !steered
         headingBefore = heading
         turnBefore = turn
+        changeBefore = change
         lockBefore = lock
         val nanos = System.nanoTime()
         calm = if (abs((nanos - tickNanos) / NANOS_PER_TICK - 1) < TICK_JITTER) calm + 1 else 0
         tickNanos = nanos
 
         val sweeping = sweep
+        // 計画から外れたが、車体を止めずに、いまの曲がり方で先まで回し直すかどうか。
+        var rerouted = false
         if (sweeping != null) {
+            val drifted = abs(Location.normalizeYaw(heading - sweeping.headingAt(ticks))) >= MAX_DRIFT
             // 途中から見え始めた人には、先の向きがそのまま描かれている。いまの向きを伝え直して、合わせる。
-            val broken = now || steered || abs(turn - sweeping.rate) >= STEADY_TURN ||
-                abs(sweeping.ahead(ticks, nanos)) >= MAX_AHEAD || body.trackedBy.size != sweeping.viewers
-            if (!broken && ticks < sweeping.renewAt) return
-            if (broken || !steady) {
+            val upset = now || steered || abs(sweeping.ahead(ticks, nanos)) >= MAX_AHEAD || body.trackedBy.size != sweeping.viewers
+            if (!drifted && !upset && ticks < sweeping.renewAt) return
+            // 曲がる速さの変わり方だけが変わった（最高速度に届いた、アクセルを離した、など）。いまの向きを伝え直して
+            // 回り切るのを待つと、その間、車体が止まって見える。まだ曲がっているなら、止めずに回し直す。
+            // 曲がり方を確かめられないまま回し直した計画が、すぐにまた外れるようなら、曲がり方が落ち着いていない。
+            // 毎 tick 伝え直すことにならないよう、やめておく。
+            val unsettled = !steady && sweeping.guessed && ticks - sweeping.from < stanceTicks + RENEW_MARGIN
+            rerouted = drifted && !upset && turn != 0f && !unsettled
+            if (upset || (drifted && !rerouted) || (!drifted && !steady)) {
                 sweep = null
                 settledAt = ticks + stanceTicks
                 turnBody(heading, stanceTicks)
@@ -345,15 +376,43 @@ internal class VehicleEntities private constructor(
             return
         }
 
-        // 回す角度が半回転に近いと、クライアントは近いほう（逆回り）でつないでしまう。
-        val length = min(SWEEP_TICKS, (MAX_SWEEP / abs(turn)).toInt())
-        if (steady && calm >= CALM_TICKS && length >= (stanceTicks + RENEW_MARGIN) * 2) {
+        // 変わり方が続いているとは言えない間は、いまの速さのまま曲がるとみなす。
+        // 向きの値の丸めで出る、ごく小さな変化も数えない。先まで延ばすと、その分だけ計画がずれていく。
+        val bend = if (steady && abs(change) >= STEADY_TURN) change else 0f
+        val length = sweepLength(turn, bend)
+        if ((steady || rerouted) && calm >= CALM_TICKS && length >= (stanceTicks + RENEW_MARGIN) * 2) {
             // 回り切って止まる前に、次を伝える。
-            sweep = Sweep(turn, ticks, nanos, ticks + length - stanceTicks - RENEW_MARGIN, body.trackedBy.size)
-            turnBody(heading + turn * (length - stanceTicks), length)
-        } else if (aimed != heading) {
-            turnBody(heading, stanceTicks)
+            val plan = Sweep(heading, turn, bend, !steady, ticks, nanos, ticks + length - stanceTicks - RENEW_MARGIN, body.trackedBy.size)
+            sweep = plan
+            turnBody(plan.headingAt(ticks + length - stanceTicks), length)
+            return
         }
+        if (sweeping != null) {
+            // 続きをまとめて回せない。短い間隔で伝える、いつものやり方に戻す。
+            sweep = null
+            settledAt = ticks + stanceTicks
+        }
+        if (aimed != heading) turnBody(heading, stanceTicks)
+    }
+
+    /**
+     * 1 tick に [turn] 度ずつ曲がっていて、その角度が 1 tick ごとに [bend] 度ずつ変わっていく車体を、
+     * 何 tick 先の向きまでまとめて回すか。
+     */
+    private fun sweepLength(turn: Float, bend: Float): Int {
+        var length = SWEEP_TICKS
+        if (bend != 0f) {
+            // クライアントは一定の速さで回すので、本当の向きとのずれは、まん中で「変わる量 × 長さの 2 乗 ÷ 8」になる。
+            // 曲がる速さが上がっていく間は、その分だけ車体が先に回る。車の本当の向きを追い越さないよう、
+            // 車体が遅れて描かれている角度（[stanceTicks] tick 分）までに抑える。
+            val allowed = min(MAX_BEND, abs(turn) * stanceTicks)
+            length = min(length, sqrt(8 * allowed / abs(bend)).toInt())
+            // 曲がる速さが 0 になった先は、止まるだけで、逆には曲がらない。そこまでで区切る。
+            if (turn * bend < 0) length = min(length, (abs(turn / bend)).toInt() + stanceTicks)
+        }
+        // 回す角度が半回転に近いと、クライアントは近いほう（逆回り）でつないでしまう。
+        while (length > 0 && abs(swept(turn, bend, length - stanceTicks)) > MAX_SWEEP) length--
+        return length
     }
 
     /** 車体と窓を、[ticks] tick かけて [to] の向きまで回す。ハンドルも、それに合わせて動かす。 */
@@ -468,6 +527,12 @@ internal class VehicleEntities private constructor(
         private const val MAX_SWEEP = 150f
         private const val STEADY_TURN = 0.001f
 
+        // 曲がる速さが変わっていく車体をまとめて回すとき、途中の向きが本当の向きから何度までずれてよいか。
+        private const val MAX_BEND = 3f
+
+        // まとめて回している間に、車の向きが計画から何度ずれたら、計画をやめて伝え直すか。
+        private const val MAX_DRIFT = 0.05f
+
         // まとめて回している車体が回り切る何 tick 前に、次を伝えるか。通信が遅れても、車体が止まって待たないようにする。
         private const val RENEW_MARGIN = 2
 
@@ -512,6 +577,9 @@ internal class VehicleEntities private constructor(
 
         // モデルの前（北向きに作ってある）を車の向きに合わせるために、モデルを回す角度。
         private const val MODEL_YAW = 0f
+
+        /** 1 tick 目に [turn] 度、その後は 1 tick ごとに [bend] 度ずつ多く曲がる車が、[ticks] tick の間に曲がる角度（度）。 */
+        private fun swept(turn: Float, bend: Float, ticks: Int): Float = turn * ticks + bend * ticks * (ticks + 1) / 2
 
         /**
          * [model] の車を、見た目 [look] で [ground] に出す。前は [heading] を向く。
