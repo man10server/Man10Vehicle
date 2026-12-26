@@ -1,6 +1,0 @@
-{
-  "parent": "man10/vehicle/chiron/sticker",
-  "textures": {
-    "sticker": "man10/vehicle/common/sticker/star"
-  }
-}

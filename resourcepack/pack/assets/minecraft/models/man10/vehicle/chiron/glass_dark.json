@@ -1,6 +1,0 @@
-{
-  "parent": "man10/vehicle/chiron/glass",
-  "textures": {
-    "glass": "man10/vehicle/common/glass/dark"
-  }
-}
