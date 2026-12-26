@@ -11,6 +11,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
@@ -126,6 +127,8 @@ class Garage(
         // 鍵のアイテムは、右クリックで働くことがある（シャベルなら道を作る）。鍵として使うときは、止めておく。
         event.isCancelled = true
         val player = event.player
+        // 鍵のアイテムを変える前に配った鍵は、使ったときに、いまのアイテムに置き換える。
+        keys.renew(player)
         // スニーク中に鍵を使ったときは強化画面が開く。それは Garage の担当ではない。
         if (event.hand != EquipmentSlot.HAND || player.isSneaking) return
         // ブロックへの 1 回のクリックが、ブロックへのクリックと空中へのクリックの 2 回分届くことがある。
@@ -149,6 +152,12 @@ class Garage(
         }
         val clicked = event.interactionPoint.takeIf { event.blockFace == BlockFace.UP }
         bringOut(player, key, clicked)
+    }
+
+    // 鍵のアイテムを変える前に配った鍵は、持ち主が入ってきたときに、いまのアイテムに置き換える。
+    @EventHandler
+    fun onJoin(event: PlayerJoinEvent) {
+        keys.renew(event.player)
     }
 
     @EventHandler

@@ -49,7 +49,6 @@ class VehicleKeys(plugin: Plugin, private val spec: () -> KeySpec) {
                     plain("登録者 $registrantName", NamedTextColor.GRAY),
                 ),
             )
-            meta.setMaxStackSize(1)
             if (glint) meta.setEnchantmentGlintOverride(true)
             val data = meta.persistentDataContainer
             data.set(idKey, PersistentDataType.STRING, record.id.toString())
@@ -71,6 +70,26 @@ class VehicleKeys(plugin: Plugin, private val spec: () -> KeySpec) {
         }
     }
 
+    /**
+     * [player] の持ち物にある鍵のうち、いまの設定と違うアイテムのものを、いまの設定のアイテムに置き換える。
+     * 鍵のアイテムを変える前に配った鍵を、そのまま使い続けられるようにする。名前や車の情報は変えない。
+     */
+    fun renew(player: Player) {
+        val spec = spec()
+        val inventory = player.inventory
+        for (slot in 0 until inventory.size) {
+            val item = inventory.getItem(slot)
+            if (read(item) == null || item == null || isCurrent(item, spec)) continue
+            inventory.setItem(slot, item.withType(spec.material).apply { editMeta { dress(it, spec) } })
+        }
+    }
+
+    private fun isCurrent(item: ItemStack, spec: KeySpec): Boolean {
+        val meta = item.itemMeta
+        val model = if (meta.hasCustomModelDataComponent()) meta.customModelDataComponent.floats.firstOrNull() ?: 0f else 0f
+        return item.type == spec.material && model == spec.customModelData.toFloat()
+    }
+
     /** [player] が持っている [key] の鍵をすべて、エンチャントされたアイテムのように光らせる。[on] でなければ、光らせるのをやめる。 */
     fun glint(player: Player, key: KeyData, on: Boolean = true) {
         for (item in player.inventory.contents) {
@@ -83,6 +102,8 @@ class VehicleKeys(plugin: Plugin, private val spec: () -> KeySpec) {
 
     /** 鍵の、[spec] で決まる見た目を [meta] に付ける。 */
     private fun dress(meta: ItemMeta, spec: KeySpec) {
+        // 同じ車の鍵は中身が同じなので、重ねられるアイテムだと 1 つに重なってしまう。
+        meta.setMaxStackSize(1)
         if (spec.customModelData != 0) {
             // リソースパックが昔から照合に使ってきた番号は、このコンポーネントの最初の float にあたる。
             val model = meta.customModelDataComponent
