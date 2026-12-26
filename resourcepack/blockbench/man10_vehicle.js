@@ -58,6 +58,9 @@
 	// 点灯したランプの色と、プラグインが立てるフラグの番号。
 	const LAMPS = { brake: { flag: 0, color: [255, 45, 35] }, head: { flag: 1, color: [255, 250, 225] } };
 	const WHEELS_APART = 2;
+	// プラグインは、窓を車体と別に表示する（ゲームが車体を先に描くので、窓越しの車体が消えない）。
+	// 1 つ目が立っていると車体から窓を外し、2 つ目が立っていると窓だけを描く。
+	const GLASS_APART = 3, GLASS_ONLY = 4;
 	// 点灯したランプを、消えているランプよりどれだけ大きくするか。
 	const LAMP_GROW = 0.1;
 	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
@@ -568,10 +571,14 @@
 			parts.push(flagged(LAMPS[lamp].flag, add(`lamp_${lamp}`, json), EMPTY));
 			files[`textures/${ref}/lamp_${lamp}_on.png`] = solid(LAMPS[lamp].color);
 		}
+		// 窓は、向こうに見える部品が先に描かれるよう、最後に置く。
 		const glass = model(visible, material => material.glass);
+		let car = { type: 'minecraft:composite', models: parts };
 		if (glass) {
 			faces += countFaces(glass);
-			parts.push(add('glass', glass));
+			const shown = add('glass', glass);
+			parts.push(flagged(GLASS_APART, EMPTY, shown));
+			car = flagged(GLASS_ONLY, shown, car);
 		}
 		if (faces > MAX_FACES) warnings.push(`面が ${faces} あります。${MAX_FACES} 以下が目安です（多いほどゲームが重くなります）`);
 
@@ -612,16 +619,16 @@
 		const placesOf = wheel => [1, -1].map(side => ({ right: side * (wheel.centre[0] - 8) * unit, forward: (8 - wheel.centre[2] - shift) * unit, steers: wheel.steers }));
 		const config = configOf(settings, {
 			size: { width: size.width * unit, length: size.length * unit, height: size.height * unit },
-			seats: seatLines, radius: front.centre[1] * unit, places: wheels.flatMap(placesOf), colors, options,
+			seats: seatLines, radius: front.centre[1] * unit, places: wheels.flatMap(placesOf), glass: !!glass, colors, options,
 		});
-		return { problems, settings, files, config, faces, items: { golden_shovel: { type: 'minecraft:composite', models: parts }, air: wheelItem } };
+		return { problems, settings, files, config, faces, items: { golden_shovel: car, air: wheelItem } };
 	}
 
 	const quoted = text => /^[^\s\-?:,\[\]{}#&*!|>'"%@`][^:#,\[\]{}'"]*$/.test(text) && !/^(true|false|null|yes|no|on|off|~|[\d.+-]+)$/i.test(text.trim())
 		? text : `'${text.replaceAll("'", "''")}'`;
 
 	/** config.yml の models に貼る、この車種の設定。 */
-	function configOf(settings, { size, seats, radius, places, colors, options }) {
+	function configOf(settings, { size, seats, radius, places, glass, colors, options }) {
 		const number = value => String(round(value, 2));
 		const snug = value => String(round(Math.ceil(value * 20 - 0.6) / 20, 2));
 		const lines = [
@@ -646,6 +653,7 @@
 			`      radius: ${round(radius, 3)}`,
 			'      places:',
 			...places.map(place => `        - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
+			...(glass ? ['    glass: true'] : []),
 			'    colors:',
 			...colors.map(({ name, color }) => `      - { name: ${quoted(name)}, default: '${hex(color)}' }`),
 			'    options:',
