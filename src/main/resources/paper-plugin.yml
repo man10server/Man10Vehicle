@@ -13,7 +13,7 @@ dependencies:
 permissions:
   man10vehicle.buy:
     description: /vehicle buy で車を購入できる
-    default: true
+    default: op
   man10vehicle.user:
     description: 鍵を手に持って、/vehicle tune（強化・修理・カスタム）、/vehicle status（車の状態）、/vehicle park（展示）を使える
     default: op
