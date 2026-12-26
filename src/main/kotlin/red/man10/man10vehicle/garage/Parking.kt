@@ -5,6 +5,7 @@ import net.kyori.adventure.text.event.ClickEvent
 import org.bukkit.Location
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
@@ -167,11 +168,13 @@ class Parking(
         entries.clear()
     }
 
-    @EventHandler
+    // 展示している車へのクリックは、このプラグインだけが扱う。ほかのプラグインより先に受け取って、取り消しておく。
+    // そうしないと、土地を守るプラグインが、クリックした人に「ここではエンティティを使えない」と断りの文を出す。
+    @EventHandler(priority = EventPriority.LOWEST)
     fun onInteract(event: PlayerInteractEntityEvent) {
-        // エンティティへのクリックは、クリックした位置つきと位置なしの 2 回届く。
-        if (event is PlayerInteractAtEntityEvent || event.hand != EquipmentSlot.HAND) return
         val id = byHitbox[event.rightClicked.uniqueId] ?: return
+        event.isCancelled = true
+        if (event.hand != EquipmentSlot.HAND) return
         val player = event.player
         val now = plugin.server.currentTick
         val last = lastClick.put(player.uniqueId, now)
@@ -184,6 +187,12 @@ class Parking(
             }
             if (record?.parkingSpot != null) showInfo(player, record, record.parkingSpot)
         }
+    }
+
+    // エンティティへのクリックは、クリックした位置つきの知らせも、別に届く。そちらも同じ理由で取り消す。
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onInteractAt(event: PlayerInteractAtEntityEvent) {
+        if (event.rightClicked.uniqueId in byHitbox) event.isCancelled = true
     }
 
     @EventHandler

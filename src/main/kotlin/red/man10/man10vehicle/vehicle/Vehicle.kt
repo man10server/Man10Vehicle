@@ -124,6 +124,9 @@ class Vehicle private constructor(
 
     fun seatOn(carrier: Entity): Seat? = entities.seatOn(carrier)
 
+    /** いま、この車が [player] を座席に座らせている途中かどうか。 */
+    fun isSeating(player: Player): Boolean = entities.seating == player
+
     /**
      * [player] を、空いている座席のうち一番近いものに座らせて、その座席を返す。座れる席がなければ null。
      * [mayDrive] でなければ、運転席には座らせない。

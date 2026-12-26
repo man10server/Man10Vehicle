@@ -38,11 +38,18 @@ internal class VehicleListener(
 
     private val riderScaleKey = NamespacedKey(plugin, "rider_scale")
 
-    @EventHandler
+    /**
+     * 車を右クリックした人を、座席に座らせる。
+     *
+     * 車の当たり判定へのクリックは、このプラグインだけが扱う。ほかのプラグインより先に受け取って、取り消しておく。
+     * そうしないと、土地を守るプラグインが「ここではエンティティを使えない」と判断して、クリックした人に断りの文を出す。
+     * 車に乗れるかどうかは、土地ではなく、この車の決まり（運転席は鍵を持つ人だけ）で決める。
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
     fun onInteract(event: PlayerInteractEntityEvent) {
-        // エンティティへのクリックは、クリックした位置つきと位置なしの 2 回届く。
-        if (event is PlayerInteractAtEntityEvent || event.hand != EquipmentSlot.HAND) return
         val active = vehicles.activeOf(event.rightClicked) ?: return
+        event.isCancelled = true
+        if (event.hand != EquipmentSlot.HAND) return
         val vehicle = active.vehicle
         val player = event.player
         if (player.vehicle != null) return
@@ -64,13 +71,42 @@ internal class VehicleListener(
                 }
             }
         } else if (seat == null) {
-            val message = if (!mayDrive && vehicle.seats.first().rider == null) {
-                "運転席に座るには、この車の鍵が必要です。"
-            } else {
-                "空いている座席がありません。"
+            val driverSeat = vehicle.seats.first()
+            val message = when {
+                // 座れる席は空いているのに、座らせられなかった。ほかのプラグインが、最後の段階で止めている。
+                vehicle.seats.any { it.rider == null && (mayDrive || it !== driverSeat) } -> "いまは、この車に乗れません。"
+                !mayDrive && driverSeat.rider == null -> "運転席に座るには、この車の鍵が必要です。"
+                else -> "空いている座席がありません。"
             }
             player.sendMessage(Messages.error(message))
         }
+    }
+
+    /**
+     * エンティティへのクリックは、クリックした位置つきの知らせも、別に届く。そちらも [onInteract] と同じ理由で取り消す。
+     * 座らせるのは、位置なしの知らせを受け取ったとき。
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onInteractAt(event: PlayerInteractAtEntityEvent) {
+        if (vehicles.activeOf(event.rightClicked) != null) event.isCancelled = true
+    }
+
+    /**
+     * この車が人を座席に座らせる操作を、ほかのプラグインが取り消していたら、元に戻す。
+     *
+     * 土地を守るプラグインは、建築できない場所でエンティティに乗る操作を取り消す。道路を保護しているサーバーでは、
+     * 管理者以外が車に乗れなくなってしまう。車に乗れるかどうかは、土地ではなく、この車の決まりで決める。
+     * 取り消したプラグインが出す断りの文までは消せない（WorldGuard なら、リージョンに ride allow を付けると出なくなる）。
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun onSeating(event: EntityMountEvent) {
+        if (event.isCancelled && isSeatedByVehicle(event)) event.isCancelled = false
+    }
+
+    /** [event] が、車が人を自分の座席に座らせる操作かどうか。 */
+    private fun isSeatedByVehicle(event: EntityMountEvent): Boolean {
+        val player = event.entity as? Player ?: return false
+        return vehicles.activeOf(event.mount)?.vehicle?.isSeating(player) == true
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
