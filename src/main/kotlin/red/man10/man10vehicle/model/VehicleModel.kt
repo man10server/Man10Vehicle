@@ -13,6 +13,11 @@ import red.man10.man10vehicle.vehicle.Performance
  * 車体を金のシャベルの、タイヤを minecraft:air のアイテムモデルに、[customModelData] の番号で登録しておく。
  * どちらもゲームに元からあるアイテムモデルなので、リソースパックを入れていない人には、車体が金のシャベルに見え、
  * タイヤは見えない。モデルは、底面の中心で地面に立ち、前が北を向く形で作っておく。
+ *
+ * ワールドでは、車体とタイヤをブロックのアイテムに持たせ、アイテムモデルだけを上の 2 つに差し替えて表示する。
+ * クライアントは、ブロックでないアイテムの面を、不透明なものまで半透明の面と一緒に、面の中心の遠い順に描く。
+ * 窓が奥の車体より先に描かれると、窓越しの車体が消えてしまう。ブロックのアイテムの面は、半透明の面より
+ * 必ず先に描かれるので、車体をそちらに入れ、窓だけを金のシャベルのまま別に表示する（[glass]）。
  * 長さはワールドでのブロック単位で、ワールドでの車の大きさは、そのモデルの [scale] 倍になる。
  */
 class VehicleModel(
@@ -46,6 +51,8 @@ class VehicleModel(
     val options: List<Option>,
     /** 回転させるために車体と別に表示するタイヤ。なければ、タイヤは車体のアイテムモデルが自分で描く。 */
     val wheels: Wheels?,
+    /** 半透明の窓があるか。あれば、ワールドでは窓を車体と別に表示する。 */
+    val glass: Boolean,
 ) {
 
     /** プレイヤーが座る位置。底面の中心から右・地面から上・前へのそれぞれの距離（ブロック）で表す。 */
@@ -84,20 +91,29 @@ class VehicleModel(
     /** タイヤの位置（底面の中心からのブロック数）と、ハンドルに合わせて向きを変えるか。 */
     class Wheel(val right: Double, val forward: Double, val steers: Boolean)
 
-    /** ワールドでの車の表示。車体と、タイヤを車体と別に表示するときはタイヤ 1 本分。 */
-    class Look(val body: ItemStack, val wheel: ItemStack?)
+    /**
+     * ワールドでの車の表示。車体と、タイヤを車体と別に表示するときはタイヤ 1 本分、窓があるときは窓。
+     * 車体には、表示する側が [BRAKING] などのフラグを付ける。
+     */
+    class Look(val body: ItemStack, val wheel: ItemStack?, val glass: ItemStack?)
 
     /** この車種で見た目が [appearance] の車を、タイヤまで含めてかたどったアイテム。画面のスロットに表示するためのもの。 */
-    fun item(appearance: Appearance): ItemStack = dressed(appearance, itemModel = null)
+    fun item(appearance: Appearance): ItemStack = dressed(appearance, ITEM, itemModel = null)
 
     /** この車種で見た目が [appearance] の車を、ワールドでどう表示するか。 */
-    fun look(appearance: Appearance): Look =
+    fun look(appearance: Appearance): Look = Look(
+        dressed(appearance, SOLID_ITEM, ITEM.key),
         // タイヤには車体と同じ情報をすべて渡し、タイヤのモデルがそこからタイヤに関わるものだけを使う。
-        Look(item(appearance), wheels?.let { dressed(appearance, itemModel = WHEEL_ITEM_MODEL) })
+        wheels?.let { dressed(appearance, SOLID_ITEM, WHEEL_ITEM_MODEL) },
+        if (glass) dressed(appearance, ITEM, itemModel = null, flags = List(GLASS_ONLY + 1) { it == GLASS_ONLY }) else null,
+    )
 
-    /** 見た目が [appearance] のこの車種を描くアイテム。[itemModel] が null なら、アイテム自身のアイテムモデルが描く。 */
-    private fun dressed(appearance: Appearance, itemModel: NamespacedKey?): ItemStack {
-        val item = ItemStack(ITEM)
+    /**
+     * 見た目が [appearance] のこの車種を描く、[material] のアイテム。[itemModel] が null なら、アイテム自身の
+     * アイテムモデルが描く。[flags] は、アイテムモデルに渡すフラグ。
+     */
+    private fun dressed(appearance: Appearance, material: Material, itemModel: NamespacedKey?, flags: List<Boolean> = emptyList()): ItemStack {
+        val item = ItemStack(material)
         item.editMeta { meta ->
             if (itemModel != null) meta.itemModel = itemModel
             // アイテムモデルは、番号で車種を選び、残りの値をもとに自分の色を塗り分け、形を組み立てる。
@@ -105,6 +121,7 @@ class VehicleModel(
             data.floats = listOf(customModelData.toFloat())
             data.colors = colors.indices.map { Color.fromRGB(colorOf(appearance, it)) }
             data.strings = options.indices.map { choiceOf(appearance, it).id }
+            data.flags = flags
             meta.setCustomModelDataComponent(data)
         }
         return item
@@ -181,6 +198,9 @@ class VehicleModel(
                 Wheels(radius, places)
             }
 
+            val glass = section.get("glass", false)
+            require(glass is Boolean) { "$path.glass には true か false を書いてください" }
+
             val durability = number("durability").toInt()
             require(durability >= 1) { "$path.durability は 1 以上にしてください（現在の値: $durability）" }
             val price = requireNotNull(section.get("price", null) as? ConfigurationSection) { "$path.price がありません" }
@@ -213,6 +233,7 @@ class VehicleModel(
                 colors = colors,
                 options = options,
                 wheels = wheels,
+                glass = glass,
             )
         }
 
@@ -231,6 +252,21 @@ class VehicleModel(
 
         // タイヤを描くアイテムモデル。ゲームに元からある、何も描かないもの。
         private val WHEEL_ITEM_MODEL = NamespacedKey.minecraft("air")
+
+        // ワールドで車体とタイヤを持たせるアイテム。半透明でないブロックなら何でもよい。アイテムモデルを差し替えるので、
+        // このアイテムの見た目はだれにも見えない。
+        private val SOLID_ITEM = Material.STONE
+
+        /**
+         * アイテムモデルに渡すフラグ（custom_model_data の flags の番号）。順に、ブレーキランプとヘッドライト
+         * （立っているものを描く）、タイヤの別表示と窓の別表示（立っていると、車体のモデルからそれを外す）、
+         * 窓だけの表示（立っていると、窓だけを描く）。
+         */
+        const val BRAKING = 0
+        const val HEADLIGHTS = 1
+        const val WHEELS_APART = 2
+        const val GLASS_APART = 3
+        const val GLASS_ONLY = 4
 
         private val DEFAULT_ICON = Material.ITEM_FRAME
 
