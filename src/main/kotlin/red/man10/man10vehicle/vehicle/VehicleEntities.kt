@@ -91,17 +91,37 @@ internal class VehicleEntities private constructor(
         private val cos = cos(radians)
 
         // 表示エンティティは、与えた yaw と逆向きに回して描かれる。タイヤの車軸は、モデルの x 軸。
-        private val straight = Quaternionf().rotationY(-radians.toFloat()).rotateX(stance.roll.toFloat())
-        private val steered = Quaternionf()
-            .rotationY(-Math.toRadians(stance.heading + stance.lock).toFloat())
-            .rotateX(stance.roll.toFloat())
+        private val straight = turned(stance.heading.toDouble(), stance.roll, flipped = false)
+        private val steered = turned(stance.heading + stance.lock, stance.roll, flipped = false)
+
+        // 左のタイヤ。タイヤのモデルは、右のタイヤとして、外側（+x）だけを作ってある。左では、裏返して外側を外に向ける。
+        private val straightLeft = turned(stance.heading.toDouble(), stance.roll, flipped = true)
+        private val steeredLeft = turned(stance.heading + stance.lock, stance.roll, flipped = true)
+
+        /**
+         * 向き [heading]（度）の車で、[roll] だけ転がったタイヤの回転。
+         * [flipped] なら、縦の軸のまわりに半回転させて裏返す。車軸の向きも逆になるので、同じ向きに転がるよう、転がす角度を逆にする。
+         */
+        private fun turned(heading: Double, roll: Double, flipped: Boolean): Quaternionf {
+            val yaw = -Math.toRadians(heading)
+            return if (flipped) {
+                Quaternionf().rotationY((yaw + Math.PI).toFloat()).rotateX(-roll.toFloat())
+            } else {
+                Quaternionf().rotationY(yaw.toFloat()).rotateX(roll.toFloat())
+            }
+        }
 
         // タイヤの中心は、半径の分だけ地面から上にある。
         private val height = (model.wheels?.radius ?: 0.0).toFloat()
 
         fun of(wheel: VehicleModel.Wheel): Transformation = Transformation(
             Vector3f((-wheel.right * cos - wheel.forward * sin).toFloat(), height, (-wheel.right * sin + wheel.forward * cos).toFloat()),
-            Quaternionf(if (wheel.steers) steered else straight),
+            Quaternionf(
+                when {
+                    wheel.right < 0 -> if (wheel.steers) steeredLeft else straightLeft
+                    else -> if (wheel.steers) steered else straight
+                },
+            ),
             Vector3f(model.scale),
             Quaternionf(),
         )

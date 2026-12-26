@@ -659,30 +659,8 @@
 			const lone = [], placed = [];
 			// 見えない面は、1 本だけのタイヤと、車に付いたタイヤとで違う。面の一覧を、箱ごとに持たせる。
 			const own = box => ({ ...box, faces: { ...box.faces } });
-			/** [twin] が、[box] とまったく同じ位置・同じ見た目の箱か。 */
-			const coincides = (twin, box) => {
-				const near = (one, other) => one.every((value, axis) => Math.abs(value - other[axis]) < 1e-4);
-				const turn = box.rotation, other = twin.rotation;
-				// x 軸のまわりの回転は、左右に写しても変わらない。回転の中心の x は、結果に関わらない。
-				const turnedAlike = !turn && !other || turn && other && turn.axis === 0 && other.axis === 0
-					&& Math.abs(turn.angle - other.angle) < 1e-4 && near(turn.origin.slice(1), other.origin.slice(1));
-				return near(twin.from, box.from) && near(twin.to, box.to) && turnedAlike && SIDES.every(side => {
-					const [face, mine] = [twin.faces[side], box.faces[side]];
-					if (!face || !mine) return !face && !mine;
-					return face.material.texture === mine.material.texture
-						&& (isPlain(face.material.texture) || face.rotation === mine.rotation && near(face.uv, mine.uv));
-				});
-			};
-			for (const box of boxes) {
-				const middle = own(move(box, centre.map(value => 8 - value)));
-				lone.push(middle);
-				// 1 本だけのタイヤは左右どちらにも付くので、外側の部品（リム）を内側にも付ける。
-				// 左右対称の箱は、写しても同じ箱になるので、足さない。
-				if (!usesMaterial(box, material => material.file === 'tire')) {
-					const twin = mirrored(middle);
-					if (!coincides(twin, middle)) lone.push(twin);
-				}
-			}
+			// 1 本だけのタイヤは、外側（+x）だけを作る。左に付くタイヤは、サーバーのプラグインが裏返して表示する。
+			for (const box of boxes) lone.push(own(move(box, centre.map(value => 8 - value))));
 			for (const wheel of wheels) {
 				for (const box of boxes) {
 					const there = own(move(box, wheel.centre.map((value, axis) => value - centre[axis] + (axis === 2 ? shift : 0))));

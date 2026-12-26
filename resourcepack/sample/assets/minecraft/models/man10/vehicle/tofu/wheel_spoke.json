@@ -35,7 +35,6 @@
     {"name":"ゴム 2","from":[7,7.4033,5],"to":[9,8.5967,6],"rotation":{"angle":22.5,"axis":"x","origin":[8,8,8]},"faces":{"north":{"uv":[0,0,16,16],"texture":"#tire"},"east":{"uv":[0,0,16,16],"texture":"#tire"},"south":{"uv":[0,0,16,16],"texture":"#tire"},"west":{"uv":[0,0,16,16],"texture":"#tire"}}},
     {"name":"ゴム 1","from":[7,7.4033,5],"to":[9,8.5967,6],"faces":{"north":{"uv":[0,0,16,16],"texture":"#tire"},"east":{"uv":[0,0,16,16],"texture":"#tire"},"south":{"uv":[0,0,16,16],"texture":"#tire"},"west":{"uv":[0,0,16,16],"texture":"#tire"}}},
     {"name":"ゴム 8","from":[7,10,7.4033],"to":[9,11,8.5967],"rotation":{"angle":-22.5,"axis":"x","origin":[8,8,8]},"faces":{"east":{"uv":[0,0,16,16],"texture":"#tire"},"west":{"uv":[0,0,16,16],"texture":"#tire"},"up":{"uv":[0,0,16,16],"texture":"#tire"},"down":{"uv":[0,0,16,16],"texture":"#tire"}}},
-    {"name":"奥の壁","from":[8,5.95,5.95],"to":[8.05,10.05,10.05],"faces":{"east":{"uv":[0,0,16,16],"texture":"#black"}}},
-    {"name":"奥の壁 左","from":[7.95,5.95,5.95],"to":[8,10.05,10.05],"faces":{"west":{"uv":[0,0,16,16],"texture":"#black"}}}
+    {"name":"奥の壁","from":[8,5.95,5.95],"to":[8.05,10.05,10.05],"faces":{"east":{"uv":[0,0,16,16],"texture":"#black"},"west":{"uv":[0,0,16,16],"texture":"#black"}}}
   ]
 }
