@@ -43,6 +43,8 @@ data class Settings(
     val wheelUpdateTicks: Int,
     /** 車が曲がったとき、乗っている人の視線も同じだけ回すかどうか。 */
     val turnView: Boolean,
+    /** ハンドルを切り始めてから、いっぱいまで切れるまでの時間（tick）。 */
+    val steeringTicks: Int,
     /** 販売する車種。config.yml での名前をキーにして、config.yml に書かれた順に並べる。 */
     val models: Map<String, VehicleModel>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
@@ -152,6 +154,11 @@ data class Settings(
             // 項目のない config.yml（この設定ができる前のもの）では、上げたときの 1 割。
             val downgradeRate = config.getDouble("upgrades.downgrade_rate", 0.1)
             require(downgradeRate >= 0.0) { "upgrades.downgrade_rate は 0 以上にしてください（現在の値: $downgradeRate）" }
+            // 項目のない config.yml（この設定ができる前のもの）では、8 tick。
+            val steeringTicks = config.getInt("steering_ticks", 8)
+            require(steeringTicks in 1..MAX_STEERING_TICKS) {
+                "steering_ticks は 1〜$MAX_STEERING_TICKS にしてください（現在の値: $steeringTicks）"
+            }
             val crashSpeed = config.getDouble("crash.damage_speed")
             require(crashSpeed > 0.0 && crashSpeed <= 1.0) { "crash.damage_speed は 0 より大きく 1 以下にしてください（現在の値: $crashSpeed）" }
             val fallHeight = config.getDouble("crash.fall_height")
@@ -201,6 +208,7 @@ data class Settings(
                 wheelUpdateTicks,
                 // 項目のない config.yml（この設定ができる前のもの）では、回す。
                 config.getBoolean("turn_view", true),
+                steeringTicks,
                 models,
                 upgrades,
                 downgradeRate,
@@ -230,6 +238,7 @@ data class Settings(
 
         // これより間隔を空けると、速く走るタイヤが 1 回の表示の間に半回転以上進み、逆向きに回っているように見える。
         private const val MAX_WHEEL_UPDATE_TICKS = 5
+        private const val MAX_STEERING_TICKS = 40
 
         // 明かりを車の位置に合わせる間隔の上限（1 秒）。これより空けると、明かりが車から大きく遅れる。
         private const val MAX_GLOW_UPDATE_TICKS = 20
