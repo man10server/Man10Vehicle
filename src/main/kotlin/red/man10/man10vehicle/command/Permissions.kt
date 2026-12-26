@@ -8,6 +8,6 @@ internal object Permissions {
     /** 鍵を手に持って使うコマンド（`tune`・`status`・`park`）。 */
     const val USER = "man10vehicle.user"
 
-    /** `/vehicle admin` 以下のすべて。 */
+    /** `/vehicle admin` 以下のすべて。持っている人は、車を展示するときの決まり（ワールド・土地・台数）も受けない。 */
     const val ADMIN = "man10vehicle.admin"
 }

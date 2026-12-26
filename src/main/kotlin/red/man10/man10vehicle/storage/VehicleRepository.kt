@@ -119,8 +119,11 @@ interface VehicleRepository {
     /** [server] による車 [id] のロックを外す。ほかのサーバーがロックしていれば何もしない。 */
     fun unlock(id: UUID, server: UUID)
 
-    /** 車 [id] を [spot] に展示する。[spot] のサーバーに出ている車だけを展示でき、1 人が展示できるのは [limit] 台まで。 */
-    fun park(id: UUID, spot: ParkingSpot, limit: Int): ParkResult
+    /**
+     * 車 [id] を [spot] に展示する。[spot] のサーバーに出ている車だけを展示でき、1 人が展示できるのは [limit] 台まで。
+     * [limit] が null なら、何台でも展示できる。
+     */
+    fun park(id: UUID, spot: ParkingSpot, limit: Int?): ParkResult
 
     /** 車 [id] の展示をやめる。展示していなければ false を返す。 */
     fun unpark(id: UUID): Boolean

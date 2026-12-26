@@ -12,6 +12,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
@@ -36,6 +37,8 @@ import java.util.logging.Level
  * 置いた場所は保存先に残し、車の表示は、その場所のチャンクが読み込まれている間だけ出す。
  * 展示中の車は鍵で出せず、展示をやめるとまた出せるようになる。やめられるのは、鍵を持っている人と、
  * その場所にいま建築できる人。土地の持ち主が変わっても、前の人の車が残り続けることはない。
+ *
+ * 運営（`man10vehicle.admin` を持つ人）は、展示できるワールド・建築できる土地・台数の決まりを受けずに展示できる。
  */
 class Parking(
     private val plugin: Plugin,
@@ -93,9 +96,10 @@ class Parking(
             return
         }
         val at = vehicle.location
+        val unrestricted = player.hasPermission(Permissions.ADMIN)
         val refusal = when {
             vehicles.keyOf(key.vehicleId) != key -> "この鍵は無効になっています。"
-            !settings.parking.allows(at.world) -> "このワールドには車を展示できません。"
+            !unrestricted && !settings.parking.allows(at.world) -> "このワールドには車を展示できません。"
             player.world != at.world || player.location.distance(at) > REACH -> "展示する車の近くで実行してください。"
             vehicle.hasRiders -> "全員が車から降りてから実行してください。"
             !vehicle.isStopped -> "車が止まってから実行してください。"
@@ -105,13 +109,13 @@ class Parking(
             player.sendMessage(Messages.error(refusal))
             return
         }
-        if (!BuildCheck.allows(player, VehicleEntities.corners(vehicle.model, at, vehicle.heading))) {
+        if (!unrestricted && !BuildCheck.allows(player, VehicleEntities.corners(vehicle.model, at, vehicle.heading))) {
             player.sendMessage(Messages.error("ここには車を展示できません。"))
             player.sendMessage(Messages.detail("車の四隅がすべて、自分が建築できる土地に入るように停めてください。"))
             return
         }
         if (!saving.add(player.uniqueId)) return
-        val limit = settings.parking.limit
+        val limit = settings.parking.limit.takeUnless { unrestricted }
         val spot = ParkingSpot(
             locks.serverId, at.world.name, at.x, at.y, at.z, vehicle.heading, player.uniqueId,
             // データベースには秒までしか入らない。
@@ -300,7 +304,8 @@ class Parking(
     private fun syncDisplay(entry: Entry) {
         val at = entry.spot.at()
         val model = settings.model(entry.record.model)
-        val shouldShow = at != null && model != null && settings.parking.allows(at.world) && isReady(at)
+        // 運営は、展示できるワールドのほかにも展示できる。車を使えるワールドにある展示は、すべて出す。
+        val shouldShow = at != null && model != null && settings.allows(at.world) && isReady(at)
         if (entry.display?.isValid == false || !shouldShow) removeDisplay(entry)
         if (entry.display != null || !shouldShow || at == null || model == null) return
         val display = ParkedVehicle.spawn(model, model.look(entry.record.appearance), at, entry.spot.yaw)
