@@ -36,8 +36,9 @@ class Vehicle private constructor(
     /**
      * 1 tick の間に車がぶつかったもの。[speed] は行く手の何かに当たったときの速さ（最高速度に対する割合）、
      * [fall] は着地するまでに落ちた高さ（ブロック）。当たっていない・落ちていないほうは 0。
+     * [vehicle] は、行く手を塞いだのがほかの車だったかどうか。
      */
-    class Impact(val speed: Double, val fall: Double)
+    class Impact(val speed: Double, val fall: Double, val vehicle: Boolean)
 
     private val footprint = Footprint(model)
 
@@ -55,6 +56,15 @@ class Vehicle private constructor(
     private var fellFrom = Double.NaN
 
     private var braking = false
+
+    // この tick に行く手を塞いだのが、ほかの車だったかどうか。
+    private var struckVehicle = false
+
+    /**
+     * この車の近くにある、ほかの車の範囲を調べる手段。走っている間、行く手を塞ぐ車がないかを確かめるのに使う。
+     * 決めていなければ、ほかの車とはぶつからない。
+     */
+    internal var obstacles: (Vehicle) -> List<Outline> = { emptyList() }
 
     // だれも操作しないまま止まっている tick 数。足元の地面を確かめる間隔を数える。
     private var idleTicks = 0
@@ -87,6 +97,16 @@ class Vehicle private constructor(
 
     /** 底面の中心の位置。車が乗っている地面の高さにある。 */
     val location: Location get() = entities.location
+
+    /** 車がいま占めている範囲。 */
+    internal fun outline(): Outline = Outline(entities.world, x, z, heading, model, y)
+
+    /** 底面の中心が、([x], [z]) から水平に [range] ブロック以内にあるかどうか。 */
+    internal fun isWithin(world: World, x: Double, z: Double, range: Double): Boolean {
+        val dx = this.x - x
+        val dz = this.z - z
+        return world == entities.world && dx * dx + dz * dz < range * range
+    }
 
     /** 車がいま、深さ [depth] ブロック以上の水か溶岩に浸かっていれば、その液体。数え方は [sunkAt] のとおり。 */
     fun sunkIn(depth: Double): Liquid? = sunkAt(entities.world, x, y, z, depth)
@@ -164,7 +184,7 @@ class Vehicle private constructor(
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
         entities.light(braking, headlights)
         entities.animate(speed, steer, now = false)
-        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall) else null
+        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall, struckVehicle) else null
     }
 
     /** 運転席に座っている人が、いま押しているキー。運転席にだれもいなければ null。 */
@@ -191,17 +211,37 @@ class Vehicle private constructor(
      * ぶつかった速さ（最高速度に対する割合）を返す。ぶつからなければ 0。
      */
     private fun advance(world: World, carried: Double, previousHeading: Float): Double {
+        struckVehicle = false
         if (speed == 0.0) return 0.0
         val fromX = x
         val fromZ = z
+        // 近くにほかの車がいるときだけ、車同士の重なりを調べる。
+        val others = obstacles(this)
+        var pose = if (others.isEmpty()) null else Outline(world, x, z, previousHeading, model, y)
+
+        /**
+         * 底面の中心を ([toX], [toZ]) に進めると、ほかの車に重なるかどうか。
+         * すでに重なっている車からは、離れていく動きだけを通す。そうしないと、重なった車が二度と動けなくなる。
+         */
+        fun entersVehicle(toX: Double, toZ: Double): Boolean {
+            val now = pose ?: return false
+            val next = Outline(world, toX, toZ, heading, model, y)
+            return others.any { it.overlaps(next) && !(it.overlaps(now) && next.distanceSquared(it) > now.distanceSquared(it)) }
+        }
+
+        /** 底面の中心を ([toX], [toZ]) に進めたときの地面の高さ。ほかの車や地形に塞がれて進めなければ null。 */
+        fun groundAt(toX: Double, toZ: Double): Double? =
+            if (entersVehicle(toX, toZ)) null else footprint.ground(world, toX, y, toZ, heading, 0.0)
+
         // 速い車は、短い歩幅に分けて進める。一度に進むと、歩幅より薄い壁を飛び越えてしまう。
         val steps = ceil(abs(speed) / MAX_STRIDE).toInt()
         val radians = Math.toRadians(heading.toDouble())
         val strideX = -sin(radians) * speed / steps
         val strideZ = cos(radians) * speed / steps
         repeat(steps) {
-            val ground = footprint.ground(world, x + strideX, y, z + strideZ, heading, 0.0)
+            val ground = groundAt(x + strideX, z + strideZ)
             if (ground == null) {
+                struckVehicle = entersVehicle(x + strideX, z + strideZ)
                 // ぶつかった強さは、実際に出ていた速さで測る。この tick に入る前の速度か、その後ブレーキで落ちた速度の小さいほう。
                 // この tick で加速した分は、まだその速さで走っていない。それも数えると、壁に押し付けられた車が、
                 // 加速の強さしだいで毎 tick「衝突」してしまう。
@@ -209,7 +249,7 @@ class Vehicle private constructor(
                 // 塞いでいるものに、できるだけ近づけておく。次にアクセルを踏んだとき、また同じものにぶつからないように。
                 var part = 0.5
                 while (abs(speed) / steps * part >= CONTACT_GAP) {
-                    val closer = footprint.ground(world, x + strideX * part, y, z + strideZ * part, heading, 0.0)
+                    val closer = groundAt(x + strideX * part, z + strideZ * part)
                     if (closer != null) {
                         x += strideX * part
                         z += strideZ * part
@@ -225,6 +265,7 @@ class Vehicle private constructor(
             x += strideX
             z += strideZ
             if (!ground.isNaN()) y = ground
+            if (pose != null) pose = Outline(world, x, z, heading, model, y)
         }
         return 0.0
     }

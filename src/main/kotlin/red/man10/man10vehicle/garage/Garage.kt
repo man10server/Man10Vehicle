@@ -186,6 +186,12 @@ class Garage(
                 player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
                 return@lookUp
             }
+            if (!vehicles.isClear(model, ground, heading, player.uniqueId)) {
+                loading.remove(key.vehicleId)
+                player.sendMessage(Messages.error("ここには、ほかの車があります。"))
+                player.sendMessage(Messages.detail("空いている場所で鍵を使ってください。"))
+                return@lookUp
+            }
             // 深い水や溶岩の中に出した車は、すぐに沈んで廃車になる。出す前に止める。
             val depth = settings.sinkDepth
             val liquid = if (depth > 0.0) Vehicle.sunkAt(ground.world, ground.x, ground.y, ground.z, depth) else null

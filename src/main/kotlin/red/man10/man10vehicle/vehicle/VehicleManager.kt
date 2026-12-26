@@ -14,6 +14,7 @@ import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.random.Random
 
 /**
@@ -60,6 +61,7 @@ internal class ActiveVehicle(
  * ワールドに出ている車をまとめて管理する。車を出す・しまう、毎 tick 進める、衝突のダメージを与える、
  * だれも乗らないまま時間が経った車をしまう、までを受け持つ。
  * 設定で決めた速さ以上で何かにぶつかった車と、決めた高さ以上から落ちた車は、ダメージを受ける。
+ * 車同士もぶつかる。ほかの車や展示している車は、壁と同じように行く手を塞ぐ。
  * 設定で決めた深さ以上の水や溶岩に浸かった車は、一度で廃車になる。
  * プレイヤーの操作（乗る、クラクションなど）は [VehicleListener] が受け取る。
  */
@@ -77,6 +79,9 @@ class VehicleManager(
 
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
+
+    // 展示している車の範囲。車の ID から引く。走っている車の行く手を塞ぐ。
+    private val fixtures = HashMap<UUID, Outline>()
 
     // 出ている車。出した順に並び、1 台を外すのに全体を探さなくて済む。
     private val entries = LinkedHashSet<ActiveVehicle>()
@@ -102,6 +107,48 @@ class VehicleManager(
 
     /** 出ている車 [id]。その車が出ていなければ null。 */
     fun vehicleOf(id: UUID): Vehicle? = byId[id]?.vehicle
+
+    /** 展示している車 [id] が占める範囲を [outline] として覚える。走っている車は、そこを通れなくなる。 */
+    internal fun addFixture(id: UUID, outline: Outline) {
+        fixtures[id] = outline
+    }
+
+    /** 展示している車 [id] の範囲を忘れる。 */
+    fun removeFixture(id: UUID) {
+        fixtures.remove(id)
+    }
+
+    /**
+     * [model] の車を、中心を [ground]、前を [heading] に向けて出したときに、ほかの車と重ならないかどうか。
+     * [bringer] が先に出している車は、新しい車を出すときにしまうので、数えない。
+     */
+    fun isClear(model: VehicleModel, ground: Location, heading: Float, bringer: UUID): Boolean {
+        val place = Outline(ground.world, ground.x, ground.z, heading, model, ground.y)
+        return fixtures.values.none(place::overlaps) &&
+            entries.none { it.bringer != STRESS && it.bringer != bringer && it.vehicle.outline().overlaps(place) }
+    }
+
+    /**
+     * [self] の近くにある、ほかの車と、展示している車の範囲。[self] が 1 tick の間に届く所にあるものだけを集める。
+     * 負荷測定用の車は、重なった場所に出すので、数えない。
+     */
+    private fun obstaclesNear(self: Vehicle): List<Outline> {
+        val own = self.outline()
+        val margin = own.reach + abs(self.velocity) + NEAR_MARGIN
+        var near: ArrayList<Outline>? = null
+        for (other in entries) {
+            val vehicle = other.vehicle
+            if (vehicle === self || other.bringer == STRESS) continue
+            if (!vehicle.isWithin(own.world, own.x, own.z, margin + MAX_REACH)) continue
+            (near ?: ArrayList<Outline>().also { near = it }) += vehicle.outline()
+        }
+        for (fixture in fixtures.values) {
+            val reach = margin + fixture.reach
+            if (fixture.world != own.world || fixture.distanceSquared(own) >= reach * reach) continue
+            (near ?: ArrayList<Outline>().also { near = it }) += fixture
+        }
+        return near ?: emptyList()
+    }
 
     /** [entity] が当たり判定か座席になっている車。どの車のものでもなければ null。 */
     internal fun activeOf(entity: Entity): ActiveVehicle? = byEntity[entity.uniqueId]
@@ -130,6 +177,7 @@ class VehicleManager(
         val vehicle = Vehicle.spawn(model, look, performance, ground, heading, settings.current.wheelUpdateTicks)
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
+        vehicle.obstacles = ::obstaclesNear
         register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer))
         return other != null
     }
@@ -226,8 +274,12 @@ class VehicleManager(
      * このダメージで耐久力が尽きたら true を返す。
      */
     private fun collide(active: ActiveVehicle, impact: Vehicle.Impact, settings: Settings): Boolean {
+        // ほかの車にぶつかってダメージを受けるのは、人が乗っている車だけ。運転手が降りた後、ひとりでに転がって
+        // ほかの車に当たった車は、音がするだけで済む。
+        val harmless = impact.vehicle && !active.vehicle.hasRiders
         when {
-            impact.speed >= settings.crashSpeed -> return crashed(active, "ぶつかって車体にダメージが入った！")
+            impact.speed >= settings.crashSpeed && !harmless ->
+                return crashed(active, if (impact.vehicle) "ほかの車にぶつかって車体にダメージが入った！" else "ぶつかって車体にダメージが入った！")
             impact.fall >= settings.fallHeight -> return crashed(active, "落下の衝撃で車体にダメージが入った！")
             impact.speed >= BUMP_SPEED || impact.fall >= BUMP_FALL -> {
                 val at = active.vehicle.location
@@ -353,6 +405,12 @@ class VehicleManager(
 
         /** 耐久力の残りがこれ以下になったら、乗っている人に廃車が近いことを知らせる。 */
         internal const val LOW_DURABILITY = 3
+
+        // 近くの車を集めるときに、車の大きさと 1 tick の動きに足しておく余裕（ブロック）。
+        private const val NEAR_MARGIN = 0.5
+
+        // 車の中心から一番遠い角までの距離の上限（ブロック）。これより大きい車は、近づくまで相手として数えられない。
+        private const val MAX_REACH = 8.0
 
         // 負荷測定用の車を「出した人」として記録する ID。
         private val STRESS = UUID(0L, 0L)

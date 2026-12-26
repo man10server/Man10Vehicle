@@ -20,6 +20,7 @@ import red.man10.man10vehicle.storage.ParkResult
 import red.man10.man10vehicle.storage.ParkingSpot
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.Outline
 import red.man10.man10vehicle.vehicle.ParkedVehicle
 import red.man10.man10vehicle.vehicle.VehicleEntities
 import red.man10.man10vehicle.vehicle.VehicleManager
@@ -296,12 +297,15 @@ class Parking(
         val display = ParkedVehicle.spawn(model, model.look(entry.record.appearance), at, entry.spot.yaw)
         entry.display = display
         byHitbox[display.hitbox.uniqueId] = entry.record.id
+        // 展示している車は、走っている車の行く手を塞ぐ。
+        vehicles.addFixture(entry.record.id, Outline(at.world, at.x, at.z, entry.spot.yaw, model, at.y))
     }
 
     private fun removeDisplay(entry: Entry) {
         val display = entry.display ?: return
         entry.display = null
         byHitbox.remove(display.hitbox.uniqueId)
+        vehicles.removeFixture(entry.record.id)
         display.remove()
     }
 
