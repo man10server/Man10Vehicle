@@ -190,10 +190,6 @@ repair:
 #   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると走れなくなります。
 #   price_multiplier: カスタマイズの価格の倍率。上の upgrades の基準価格に掛けます。
 #   price:            車の価格。書き方は upgrades の costs と同じです。
-#   trunk:            トランクのスロット数（省略可）。0 か、9 の倍数で 54 までです。0 や省略ならトランクはありません。
-#                     鍵を持っている人が、出ている車をスニークしながら右クリックすると開きます。
-#                     中身は車ごとに保存され、車をしまっても残ります。
-#                     数を減らしても、はみ出した分の中身は消えずに残り、数を戻すとまた取り出せます。
 #   wheels:           タイヤ（省略可）。書くと、タイヤを車体とは別に表示して動かします。
 #                     省略すると、タイヤは車体のモデルに含まれたままで動きません。
 #                     動かすと、走っている車 1 台・見ている 1 人あたりの通信量が 2〜3 倍になります（docs/負荷レポート.md）。
@@ -239,7 +235,6 @@ models:
     durability: 15
     price_multiplier: 3.0
     price: { ticket: 10 }
-    trunk: 9
     wheels:
       radius: 0.27
       places:
@@ -325,7 +320,6 @@ models:
     durability: 20
     price_multiplier: 1.5
     price: { ticket: 6 }
-    trunk: 27
     wheels:
       radius: 0.4
       places:
@@ -409,7 +403,6 @@ models:
     durability: 15
     price_multiplier: 1.0
     price: { ticket: 3 }
-    trunk: 9
     wheels:
       radius: 0.3
       places:

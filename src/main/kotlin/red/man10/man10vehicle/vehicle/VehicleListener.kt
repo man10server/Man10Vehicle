@@ -27,7 +27,7 @@ import red.man10.man10vehicle.message.Messages
 
 /**
  * プレイヤーの操作を、出ている車につなぐ。
- * 右クリックで乗る（スニーク中ならトランクを開ける）、左クリックでクラクション、持ち替えキーでヘッドライト。
+ * 右クリックで乗る、左クリックでクラクション、持ち替えキーでヘッドライト。
  * 乗っている間は、プレイヤーの体を車種で決めた大きさにする。降りたときは、車の横に立たせる。
  */
 internal class VehicleListener(
@@ -47,15 +47,8 @@ internal class VehicleListener(
         val player = event.player
         if (player.vehicle != null) return
         val mayDrive = keys.holds(player, active.key)
-        // スニーク中は座ってもすぐ降りてしまうので、スニークしながらのクリックは乗るためではなく、トランクを開けるために使う。
-        if (player.isSneaking) {
-            when {
-                vehicle.model.trunk == 0 -> player.sendMessage(Messages.error("この車にトランクはありません。"))
-                !mayDrive -> player.sendMessage(Messages.error("トランクを開けるには、この車の鍵が必要です。"))
-                else -> vehicles.onTrunk(player, active.key.vehicleId, vehicle.model)
-            }
-            return
-        }
+        // スニーク中は、座ってもすぐ降りてしまう。
+        if (player.isSneaking) return
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
             if (active.condition.isBroken) {

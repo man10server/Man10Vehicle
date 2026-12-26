@@ -12,11 +12,11 @@ import java.util.logging.Level
 /**
  * 車のロック。1 台の車が、2 つのサーバーに同時に出ないようにする。
  *
- * 複数のサーバーが 1 つのデータベースを使うと、どのサーバーからも同じ車を出せてしまう。同じ車が 2 台出ると、
- * トランクの中身を増やせる。それを防ぐため、次の手順で扱う。
+ * 複数のサーバーが 1 つのデータベースを使うと、どのサーバーからも同じ車を出せてしまう。
+ * それを防ぐため、次の手順で扱う。
  * 1. 車を出す前に、データベースでその車をロックする。ほかのサーバーがロックしていれば、出さない。
  * 2. 出している間は、[EXTEND_TICKS] ごとにロックの期限を延ばす。
- * 3. 車をしまったら、トランクを保存し終えてからロックを外す。
+ * 3. 車をしまったら、ロックを外す。
  *
  * サーバーが落ちてロックが残っても、期限が切れればほかのサーバーで出せる。同じサーバーでなら、期限を待たずに出せる。
  */
@@ -25,7 +25,6 @@ class VehicleLocks(
     private val repository: VehicleRepository,
     private val background: Background,
     private val vehicles: VehicleManager,
-    private val trunks: Trunks,
 ) {
     /** このサーバーを見分ける ID。最初のワールドに固有の ID を借りるので、設定しなくてもサーバーごとに違い、再起動しても変わらない。 */
     val serverId: UUID = plugin.server.worlds.first().uid
@@ -57,25 +56,21 @@ class VehicleLocks(
         }
     }
 
-    /** 車 [id] のロックを外す。ほかのサーバーで古い中身が出ないように、トランクを保存し終えてから外す。 */
+    /** 車 [id] のロックを外す。 */
     fun unlock(id: UUID) {
         // プラグインの無効化中は、バックグラウンドで処理を動かせない。close がまとめて片付ける。
         if (!plugin.isEnabled || id !in locked) return
         unlocking[id] = null
-        trunks.closeAndSave(id) { saved ->
-            // 保存できなかったときは、ロックしたままにする。
-            if (!saved) return@closeAndSave finishUnlock(id)
-            locked -= id
-            background.run({ repository.unlock(id, serverId) }) { result ->
-                result.exceptionOrNull()?.let { e ->
-                    plugin.logger.log(Level.WARNING, "車 $id のロックを外せませんでした。期限が切れるまで、ほかのサーバーでは出せません", e)
-                }
-                finishUnlock(id)
+        locked -= id
+        background.run({ repository.unlock(id, serverId) }) { result ->
+            result.exceptionOrNull()?.let { e ->
+                plugin.logger.log(Level.WARNING, "車 $id のロックを外せませんでした。期限が切れるまで、ほかのサーバーでは出せません", e)
             }
+            finishUnlock(id)
         }
     }
 
-    /** プラグインの無効化時に、トランクを保存して車をすべてしまったあとで使う。 */
+    /** プラグインの無効化時に、車をすべてしまったあとで使う。 */
     fun close() {
         for (id in locked) {
             try {

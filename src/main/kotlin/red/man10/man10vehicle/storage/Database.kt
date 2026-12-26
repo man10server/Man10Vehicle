@@ -107,7 +107,6 @@ class Database(private val logger: Logger) {
                 choices            VARCHAR(512) NOT NULL DEFAULT '' COMMENT 'パーツ。選んだ選択肢の id を、車種の options の順にカンマで区切る。空は初期のパーツ',
                 damage             INT          NOT NULL DEFAULT 0 COMMENT '最後に修理してから受けたダメージの回数。車種の durability に達すると走れない',
                 distance           DOUBLE       NOT NULL DEFAULT 0 COMMENT '走行距離（ブロック = m）',
-                trunk              MEDIUMBLOB   NULL COMMENT 'トランクの中身。Bukkit の形式でまとめたアイテムの一覧。一度も使っていなければ NULL',
 
                 lock_server_id     CHAR(36)     NULL COMMENT '車をいま出しているサーバーの ID。出ていなければ NULL',
                 lock_expires_at    DATETIME     NULL COMMENT 'ロックの期限。過ぎていれば、lock_server_id が残っていても出ていないものとして扱う',
