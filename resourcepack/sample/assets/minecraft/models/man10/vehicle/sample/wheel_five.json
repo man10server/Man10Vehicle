@@ -2,7 +2,7 @@
   "format_version": "1.21.6",
   "parent": "man10/vehicle/sample/base",
   "textures": {
-    "tire": "man10/vehicle/sample/tire",
+    "tire": "man10/common/gray14",
     "rim": "man10/vehicle/sample/rim_five"
   },
   "elements": [

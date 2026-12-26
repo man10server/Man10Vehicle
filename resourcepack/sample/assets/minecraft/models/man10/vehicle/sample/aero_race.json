@@ -2,8 +2,8 @@
   "format_version": "1.21.6",
   "parent": "man10/vehicle/sample/base",
   "textures": {
-    "paint": "man10/vehicle/sample/paint",
-    "black": "man10/vehicle/sample/black"
+    "paint": "man10/common/white",
+    "black": "man10/common/gray14"
   },
   "elements": [
     {"name": "splitter", "from": [-2.0, 0.7, -15.0], "to": [18.0, 1.1, -11.0], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#black"}, "east": {"uv": [0, 0, 16, 16], "texture": "#black"}, "south": {"uv": [0, 0, 16, 16], "texture": "#black"}, "west": {"uv": [0, 0, 16, 16], "texture": "#black"}, "up": {"uv": [0, 0, 16, 16], "texture": "#black"}, "down": {"uv": [0, 0, 16, 16], "texture": "#black"}}},

@@ -2,8 +2,8 @@
   "format_version": "1.21.6",
   "parent": "man10/vehicle/sample/base",
   "textures": {
-    "black": "man10/vehicle/sample/black",
-    "silver": "man10/vehicle/sample/silver"
+    "black": "man10/common/gray14",
+    "silver": "man10/common/silver"
   },
   "elements": [
     {"name": "steering_top", "from": [6.8, 8.8, 7.85], "to": [9.2, 9.1, 8.15], "rotation": {"angle": -20.0, "axis": "x", "origin": [8.0, 8.0, 8.0]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#black"}, "east": {"uv": [0, 0, 16, 16], "texture": "#black"}, "south": {"uv": [0, 0, 16, 16], "texture": "#black"}, "west": {"uv": [0, 0, 16, 16], "texture": "#black"}, "up": {"uv": [0, 0, 16, 16], "texture": "#black"}, "down": {"uv": [0, 0, 16, 16], "texture": "#black"}}},
