@@ -321,16 +321,20 @@
 	/**
 	 * 回るハンドル。箱と、その中心の位置、X 軸のまわりに傾けた角度（度）。「ハンドル」のグループに箱がなければ null。
 	 * 左右に写すグループの中にあっても、写さない。
+	 *
+	 * ハンドルを傾けるときは、すべての箱を、X 軸のまわりに同じ角度だけ回しておく。その角度が、ハンドルの傾きになる。
+	 * X 軸のまわりに回した箱が 1 つもなければ、傾けていないハンドルで、前後の向きの軸で回る。このときは、箱をほかの軸で
+	 * 回してあってもよい（丸いハンドルの、輪の斜めの部分など）。箱は 1 つの軸でしか回せないので、傾きと両方は付けられない。
 	 */
 	function steeringOf(problems) {
 		const group = steeringGroup();
 		const boxes = group ? cubesOf(group).filter(cube => cube.export !== false).map(cube => boxOf(cube, problems)) : [];
 		if (!boxes.length) return null;
-		const turned = boxes.filter(box => box.rotation);
-		const tilt = turned.length ? turned[0].rotation.angle : 0;
-		const same = turned.every(box => box.rotation.axis === 0 && Math.abs(box.rotation.angle - tilt) < 1e-4);
-		if (!same || (turned.length && turned.length < boxes.length)) {
-			problems.errors.push(`「${STEERING}」のグループの箱は、すべて同じ角度で、X 軸のまわりに傾けてください。傾けないなら、すべて 0 のままにします`);
+		const tilted = boxes.filter(box => box.rotation && box.rotation.axis === 0);
+		const tilt = tilted.length ? tilted[0].rotation.angle : 0;
+		const same = tilted.every(box => Math.abs(box.rotation.angle - tilt) < 1e-4);
+		if (!same || (tilted.length && tilted.length < boxes.length)) {
+			problems.errors.push(`「${STEERING}」のグループを傾けるときは、すべての箱を、X 軸のまわりに同じ角度で回してください。X 軸で回した箱と、そうでない箱が混ざっています（丸いハンドルのように、ほかの軸で回した箱を使うときは、どの箱も X 軸では回さないでください）`);
 		}
 		const bounds = boundsOf(boxes);
 		return { boxes, tilt, centre: [0, 1, 2].map(axis => (bounds.from[axis] + bounds.to[axis]) / 2) };
