@@ -771,7 +771,7 @@
 	const ITEM = 'golden_shovel';
 	const UNREGISTERED = { type: 'minecraft:model', model: 'minecraft:item/golden_shovel' };
 
-	/** 番号の登録（items/golden_shovel.json）の内容 [current] に、[number] 番として [model] を足す。ほかの番号は変えない。 */
+	/** 番号の登録（items/golden_shovel.json）の内容 [current] に、[number] 番として [model] を足す。ほかの番号は変えない。書き込む文章は [registered] が作る。 */
 	function register(current, number, model, id) {
 		const definition = current ?? { model: { type: 'minecraft:range_dispatch', property: 'minecraft:custom_model_data', entries: [], fallback: UNREGISTERED } };
 		const dispatch = definition.model;
@@ -792,6 +792,93 @@
 		return definition;
 	}
 
+	/** JSON の文章 [text] の [at] から始まる値の、終わりの位置。 */
+	function valueEnd(text, at) {
+		if (text[at] === '"') {
+			for (at++; text[at] !== '"'; at++) if (text[at] === '\\') at++;
+			return at + 1;
+		}
+		if (text[at] !== '{' && text[at] !== '[') {
+			while (at < text.length && !/[\s,\]}]/.test(text[at])) at++;
+			return at;
+		}
+		for (let depth = 0; at < text.length; at++) {
+			if (text[at] === '"') at = valueEnd(text, at) - 1;
+			else if (text[at] === '{' || text[at] === '[') depth++;
+			else if ((text[at] === '}' || text[at] === ']') && !--depth) return at + 1;
+		}
+		throw 'JSON が途中で終わっています';
+	}
+
+	/** JSON の文章 [text] の [at] から始まる配列か object の、中身の値の位置。object なら、名前（key）も付く。 */
+	function childrenOf(text, at) {
+		const children = [], keyed = text[at] === '{', close = keyed ? '}' : ']';
+		const skip = from => {
+			while (/[\s,:]/.test(text[from])) from++;
+			return from;
+		};
+		for (let next = skip(at + 1); text[next] !== close;) {
+			let key;
+			if (keyed) {
+				const end = valueEnd(text, next);
+				key = JSON.parse(text.slice(next, end));
+				next = skip(end);
+			}
+			const end = valueEnd(text, next);
+			children.push({ key, start: next, end });
+			next = skip(end);
+		}
+		return children;
+	}
+
+	/**
+	 * 番号の登録の文章 [text] の entries に、[threshold] 番の [model] を入れた文章。
+	 * ほかの項目は 1 文字も変えない。項目が 1 行ずつ始まる書き方でなければ null。
+	 */
+	function withEntry(text, threshold, model) {
+		const root = childrenOf(text, text.search(/\S/)).find(child => child.key === 'model');
+		const list = childrenOf(text, root.start).find(child => child.key === 'entries');
+		const entries = childrenOf(text, list.start).map(entry => ({ ...entry, text: text.slice(entry.start, entry.end) }));
+		if (!entries.length) return null;
+		// 字下げと改行は、いまの書き方に合わせる。
+		const indents = entries.map(entry => text.slice(text.lastIndexOf('\n', entry.start) + 1, entry.start));
+		const indent = indents[0], eol = text.includes('\r\n') ? '\r\n' : '\n';
+		if (indents.some(each => each !== indent || /\S/.test(each))) return null;
+		// entries は 3 段目なので、字下げの 3 分の 1 が 1 段分。
+		const step = indent.length && indent.length % 3 === 0 ? indent.slice(0, indent.length / 3) : '  ';
+		// ほかの番号が 17.0 のように書かれていれば、同じ書き方にする。
+		const decimal = entries.some(entry => /"threshold"\s*:\s*-?\d+\.\d/.test(entry.text));
+		const written = JSON.stringify({ threshold, model }, null, step)
+			.replace(/("threshold": -?\d+)(,?)$/m, (all, number, comma) => decimal ? `${number}.0${comma}` : all)
+			.split('\n').join(eol + indent);
+		const thresholdOf = entry => JSON.parse(entry.text).threshold;
+		const existing = entries.find(entry => thresholdOf(entry) === threshold);
+		if (existing) {
+			// 中身が同じなら、書き方も変えない。
+			if (JSON.stringify(JSON.parse(existing.text)) === JSON.stringify({ threshold, model })) return text;
+			return text.slice(0, existing.start) + written + text.slice(existing.end);
+		}
+		const next = entries.find(entry => thresholdOf(entry) > threshold);
+		if (next) return text.slice(0, next.start) + written + ',' + eol + indent + text.slice(next.start);
+		const last = entries.at(-1);
+		return text.slice(0, last.end) + ',' + eol + indent + written + text.slice(last.end);
+	}
+
+	/**
+	 * 番号の登録（items/golden_shovel.json）の文章 [text] に、[number] 番として [model] を足した文章。
+	 * ほかのアイテムと一緒に使うファイルなので、この車の項目だけを書き換え、ほかの部分は 1 文字も変えない。
+	 */
+	function registered(text, number, model, id) {
+		const whole = definition => JSON.stringify(definition, null, 2) + '\n';
+		if (text === null) return whole(register(null, number, model, id));
+		// 番号がほかのアイテムと重なっていないかは、ここで確かめる。
+		const definition = register(JSON.parse(text), number, model, id);
+		let next = withEntry(text, number, model);
+		// 「渡された数以下で、最も大きい番号」が選ばれるので、次の番号が空いていれば、元の見た目に戻す。
+		if (next !== null && !JSON.parse(next).model.entries.some(entry => entry.threshold === number + 1)) next = withEntry(next, number + 1, UNREGISTERED);
+		return next ?? whole(definition);
+	}
+
 	/** モデルの JSON。箱は 1 つずつ 1 行に書く。 */
 	function modelText(json) {
 		const { elements, ...rest } = json;
@@ -806,7 +893,9 @@
 		const { id, number } = built.settings, assets = path.join(pack, 'assets', 'minecraft'), writes = [];
 		const read = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 		const registration = path.join(assets, 'items', ITEM + '.json');
-		writes.push([registration, JSON.stringify(register(read(registration), number, built.car, id), null, 2) + '\n']);
+		const current = fs.existsSync(registration) ? fs.readFileSync(registration, 'utf8') : null;
+		const next = registered(current, number, built.car, id);
+		if (next !== current) writes.push([registration, next]);
 		// textures/man10 の絵を、ゲームに読ませるための設定。
 		const atlasFile = path.join(assets, 'atlases', 'blocks.json'), atlas = read(atlasFile) ?? { sources: [] };
 		if (!atlas.sources.some(source => source.source === 'man10' && source.prefix === 'man10/')) {
