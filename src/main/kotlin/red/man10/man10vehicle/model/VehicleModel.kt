@@ -167,6 +167,7 @@ class VehicleModel(
                 zeroTo100Seconds = positive("performance.zero_to_100_seconds"),
                 turningRadius = positive("performance.turning_radius"),
                 brakingDistance = positive("performance.braking_distance"),
+                engineBraking = if (section.isSet("performance.engine_braking")) positive("performance.engine_braking") else ENGINE_BRAKING,
             )
 
             val name = section.getString("name", null)
@@ -303,6 +304,9 @@ class VehicleModel(
         // 色の枠は、それを並べる画面の 1 行に入る数まで。パーツは 2 行に入る数まで。
         private const val MAX_COLORS = 7
         private const val MAX_OPTIONS = 14
+
+        // アクセルを離したときの減速（m/s²）の、書かなかったときの値。実車で、ギアを入れたままアクセルを離したときの程度。
+        private const val ENGINE_BRAKING = 0.8
 
         // 走行性能の、以前の項目の名前と、代わりに書く項目。
         private val RENAMED_PERFORMANCE = mapOf(
