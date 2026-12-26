@@ -44,8 +44,6 @@ class VehicleModel(
     val priceMultiplier: Double,
     /** 1 台買う費用。 */
     val price: Cost,
-    /** トランクのスロット数。なし（0）か、チェストの行単位の数。 */
-    val trunk: Int,
     /** 塗装できる色の枠。アイテムモデルが色を受け取る順に並べる。 */
     val colors: List<ColorSlot>,
     /** 付け替えられるパーツ。アイテムモデルが選択肢を受け取る順に並べる。 */
@@ -231,12 +229,6 @@ class VehicleModel(
             val durability = number("durability").toInt()
             require(durability >= 1) { "$path.durability は 1 以上にしてください（現在の値: $durability）" }
             val price = requireNotNull(section.get("price", null) as? ConfigurationSection) { "$path.price がありません" }
-            val trunk = section.get("trunk", null)?.let { slots ->
-                require(slots is Int && slots in 0..MAX_TRUNK && slots % TRUNK_ROW == 0) {
-                    "$path.trunk は 0 か、$TRUNK_ROW の倍数で $MAX_TRUNK までにしてください（現在の値: $slots）"
-                }
-                slots
-            } ?: 0
             return VehicleModel(
                 id = id,
                 displayName = name,
@@ -256,7 +248,6 @@ class VehicleModel(
                 durability = durability,
                 priceMultiplier = positive("price_multiplier"),
                 price = Cost.parse(price.getValues(false), "$path.price"),
-                trunk = trunk,
                 colors = colors,
                 options = options,
                 wheels = wheels,
@@ -306,9 +297,5 @@ class VehicleModel(
         // 色の枠は、それを並べる画面の 1 行に入る数まで。パーツは 2 行に入る数まで。
         private const val MAX_COLORS = 7
         private const val MAX_OPTIONS = 14
-
-        // トランクはチェストの画面で、1 行 9 スロット、最大 6 行。
-        private const val TRUNK_ROW = 9
-        private const val MAX_TRUNK = 54
     }
 }

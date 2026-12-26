@@ -77,9 +77,6 @@ class VehicleManager(
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 
-    /** トランクを開けようとしたプレイヤー、車の ID、その車の車種を伝える先。 */
-    var onTrunk: (Player, UUID, VehicleModel) -> Unit = { _, _, _ -> }
-
     // 出ている車。出した順に並び、1 台を外すのに全体を探さなくて済む。
     private val entries = LinkedHashSet<ActiveVehicle>()
 

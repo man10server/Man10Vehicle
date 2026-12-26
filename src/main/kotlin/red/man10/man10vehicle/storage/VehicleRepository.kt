@@ -123,11 +123,6 @@ interface VehicleRepository {
     /** [server] で展示している車。 */
     fun listParked(server: UUID): List<VehicleRecord>
 
-    /** 車 [id] のトランクの中身。[setTrunk] に渡されたままの形で返す。一度も何も入れていなければ null。 */
-    fun trunk(id: UUID): ByteArray?
-
-    fun setTrunk(id: UUID, packed: ByteArray)
-
     companion object {
         /** 車のナンバーは、0 からこの数より 1 小さい数まで。 */
         const val NUMBERS = 10_000

@@ -12,7 +12,7 @@ import java.util.UUID
  */
 class MemoryVehicleRepository : VehicleRepository {
 
-    private class Entry(var record: VehicleRecord, var trunk: ByteArray? = null) {
+    private class Entry(var record: VehicleRecord) {
         val drivers = HashSet<UUID>()
     }
 
@@ -99,14 +99,6 @@ class MemoryVehicleRepository : VehicleRepository {
 
     @Synchronized
     override fun listParked(server: UUID): List<VehicleRecord> = entries.values.map { it.record }.filter { it.parkingSpot?.serverId == server }
-
-    @Synchronized
-    override fun trunk(id: UUID): ByteArray? = entries[id]?.trunk
-
-    @Synchronized
-    override fun setTrunk(id: UUID, packed: ByteArray) {
-        entries[id]?.trunk = packed
-    }
 
     private fun VehicleRecord.with(
         keyVersion: Int = this.keyVersion,

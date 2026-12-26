@@ -198,21 +198,6 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun trunk(id: UUID): ByteArray? = db.withConnection { connection ->
-        connection.prepareStatement("SELECT trunk FROM vehicle WHERE id = ?").use { statement ->
-            statement.setString(1, id.toString())
-            statement.executeQuery().use { rows -> if (rows.next()) rows.getBytes(1) else null }
-        }
-    }
-
-    override fun setTrunk(id: UUID, packed: ByteArray): Unit = db.withConnection { connection ->
-        connection.prepareStatement("UPDATE vehicle SET trunk = ? WHERE id = ?").use { statement ->
-            statement.setBytes(1, packed)
-            statement.setString(2, id.toString())
-            statement.executeUpdate()
-        }
-    }
-
     private fun numbersOf(connection: Connection, registrant: UUID): Set<Int> =
         connection.prepareStatement("SELECT number FROM vehicle WHERE registered_by = ?").use { statement ->
             statement.setString(1, registrant.toString())
@@ -258,7 +243,7 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """
 
-        // トランク以外のすべての列と、展示中ならその場所。トランクは大きく、開けるときにしか要らないので外す。
+        // すべての列と、展示中ならその場所。
         val SELECT_RECORD =
             "SELECT id, number, name, model, key_version, registered_by, registered_at, damage, colors, choices, distance, " +
                 "(SELECT COUNT(*) FROM vehicle_driver WHERE vehicle_id = vehicle.id) AS drivers, " +

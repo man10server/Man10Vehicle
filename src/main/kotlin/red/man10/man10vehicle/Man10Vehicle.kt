@@ -12,7 +12,6 @@ import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.HistoryRecorder
 import red.man10.man10vehicle.garage.MenuClicks
 import red.man10.man10vehicle.garage.Parking
-import red.man10.man10vehicle.garage.Trunks
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
@@ -34,7 +33,6 @@ class Man10Vehicle : JavaPlugin() {
 
     // 有効化のときに作る。作るとタスクを開始するが、プラグインは有効になる前にタスクを開始できない。
     private var vehicles: VehicleManager? = null
-    private var trunks: Trunks? = null
     private var history: HistoryRecorder? = null
     private var locks: VehicleLocks? = null
     private var parking: Parking? = null
@@ -59,15 +57,14 @@ class Man10Vehicle : JavaPlugin() {
         val background = Background(this)
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val dealer = Dealer(this, repository, background, keys, payments, settings)
-        val trunks = Trunks(this, repository, background, keys, vehicles).also { trunks = it }
-        val locks = VehicleLocks(this, repository, background, vehicles, trunks).also { locks = it }
+        val locks = VehicleLocks(this, repository, background, vehicles).also { locks = it }
         val history = HistoryRecorder(this, repository, background, vehicles).also { history = it }
         val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, history, settings).also { parking = it }
         val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, settings)
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, history, parking, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, history)
-        for (listener in listOf(garage, menus, trunks, parking, MenuClicks())) {
+        for (listener in listOf(garage, menus, parking, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }
 
@@ -91,8 +88,6 @@ class Man10Vehicle : JavaPlugin() {
     }
 
     override fun onDisable() {
-        // トランクの中身は、データベースを閉じる前に保存する。
-        trunks?.close()
         vehicles?.removeAll()
         parking?.close()
         // 車をしまうときに、最後に走った分が伝わってくる。
