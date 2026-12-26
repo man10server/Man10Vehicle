@@ -95,11 +95,6 @@ PARTS = {
     "console": (INTERIOR, "中央の台"),
     "bulkhead": (INTERIOR, "後ろの壁"),
     "shelf": (INTERIOR, "後ろの棚"),
-    "steering_top": (INTERIOR, "ハンドル 上"),
-    "steering_bottom": (INTERIOR, "ハンドル 下"),
-    "steering_right": (INTERIOR, "ハンドル 右"),
-    "steering_left": (INTERIOR, "ハンドル 左"),
-    "steering_spoke": (INTERIOR, "ハンドル 中央"),
     "steering_column": (INTERIOR, "ハンドルの軸"),
     "seat_cushion": (SEATS, "座面"),
     "seat_back": (SEATS, "背もたれ"),
@@ -110,6 +105,9 @@ PARTS = {
     "floor": (UNDER, "床"),
 }
 WING_PARTS = {"wing_blade": "羽", "wing_stay": "支え", "wing_endplate": "端の板"}
+# 回るハンドルを入れるグループ。プラグインは、この名前のグループの箱を、前輪と一緒に回るハンドルとして書き出す。
+STEERING = "ハンドル"
+STEERING_PARTS = {"steering_top": "上", "steering_bottom": "下", "steering_right": "右", "steering_left": "左", "steering_spoke": "中央"}
 
 # 見本の車の config.yml と同じ値。
 SCALE = 1.6
@@ -255,6 +253,14 @@ def add_car(template):
         area, name = PARTS[key]
         group = template.group(body, area)
         template.cube(template.group(group, RIGHT) if paired else group, name, element, same)
+    add_steering(template, template.group(body, INTERIOR))
+
+
+def add_steering(template, interior):
+    """回るハンドル。[interior] のグループの中に、それだけのグループを作って入れる。"""
+    group = template.group(interior, STEERING)
+    for element in sample.steering_part().elements:
+        template.cube(group, STEERING_PARTS[element["name"]], element, same)
 
 
 def add_wings(template):
@@ -276,6 +282,8 @@ def add_chassis(template):
     chassis = template.group(body, "シャーシ")
     for name in ("ボディ", "内装"):
         template.group(template.group(body, name, isOpen=True), RIGHT, isOpen=True)
+    # 運転席の人形の正面に、回るハンドルを置いておく。
+    add_steering(template, template.group(body, "内装"))
     half = WIDTH * unit / 2
     front = 8 - (FRONT + WHEELBASE + REAR) * unit / 2
     rear = 8 + (FRONT + WHEELBASE + REAR) * unit / 2

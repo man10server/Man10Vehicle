@@ -6,6 +6,7 @@
  *   - 画面に、1 ブロックごとの方眼、等身大のプレイヤー、自動で作られる左側を表示する。
  *   - 土台のホイールベースや全幅を、画面で見ながら調整する。
  *   - パネルに、車の大きさ（ブロック）、タイヤの接地、面の数を表示する。素材のボタンで、選んだ箱の素材を変える。
+ *   - 「ハンドル」のグループの箱を、前輪と一緒に回るハンドルとして扱う。
  *   - 車 1 台分のファイルを、リソースパックへ書き出す。config.yml の設定も作る。
  *
  * どこに何を書き出すかは、docs/車モデルの作り方.md のとおり。グループとテクスチャの名前には意味があり、
@@ -24,6 +25,8 @@
 	const FRONT_WHEEL = '前輪', REAR_WHEEL = '後輪', SEATS = '座席', OPTIONS = 'オプション';
 	// 名前にこれが入ったグループの中身は、左側にも写す。
 	const MIRRORED = '左は自動';
+	// 回るハンドルを入れるグループの名前の始まり。どのグループの中にあってもよい。
+	const STEERING = 'ハンドル';
 	// 座席の人形のうち、底の中心が座席の位置になる箱。
 	const DUMMY_BODY = '体';
 
@@ -61,6 +64,8 @@
 	// プラグインは、窓を車体と別に表示する（ゲームが車体を先に描くので、窓越しの車体が消えない）。
 	// 1 つ目が立っていると車体から窓を外し、2 つ目が立っていると窓だけを描く。
 	const GLASS_APART = 3, GLASS_ONLY = 4;
+	// ハンドルも、プラグインが車体と別に表示して、前輪と一緒に回す。フラグの意味は窓と同じ。
+	const STEERING_APART = 5, STEERING_ONLY = 6;
 	// 点灯したランプを、消えているランプよりどれだけ大きくするか。
 	const LAMP_GROW = 0.1;
 	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
@@ -151,9 +156,15 @@
 
 	const isMirrored = group => group.name.includes(MIRRORED);
 
-	/** [node] の中の箱を、順に [visit](箱, 左側にも写すか) へ渡す。書き出さない設定の箱は飛ばす。 */
+	const isSteering = node => node instanceof Group && node.name.startsWith(STEERING);
+	const steeringGroup = () => Group.all.find(group => isSteering(group) && group.export !== false);
+
+	/**
+	 * [node] の中の箱を、順に [visit](箱, 左側にも写すか) へ渡す。書き出さない設定の箱は飛ばす。
+	 * 回るハンドルは、車体とは別のモデルにするので、ここでは渡さない。
+	 */
 	function eachCube(node, visit, mirror = false) {
-		if (node.export === false) return;
+		if (node.export === false || isSteering(node)) return;
 		if (node instanceof Cube) visit(node, mirror);
 		else if (node instanceof Group) for (const child of node.children) eachCube(child, visit, mirror || isMirrored(node));
 	}
@@ -235,6 +246,24 @@
 			}
 		}
 		return seats;
+	}
+
+	/**
+	 * 回るハンドル。箱と、その中心の位置、X 軸のまわりに傾けた角度（度）。「ハンドル」のグループに箱がなければ null。
+	 * 左右に写すグループの中にあっても、写さない。
+	 */
+	function steeringOf(problems) {
+		const group = steeringGroup();
+		const boxes = group ? cubesOf(group).filter(cube => cube.export !== false).map(cube => boxOf(cube, problems)) : [];
+		if (!boxes.length) return null;
+		const turned = boxes.filter(box => box.rotation);
+		const tilt = turned.length ? turned[0].rotation.angle : 0;
+		const same = turned.every(box => box.rotation.axis === 0 && Math.abs(box.rotation.angle - tilt) < 1e-4);
+		if (!same || (turned.length && turned.length < boxes.length)) {
+			problems.errors.push(`「${STEERING}」のグループの箱は、すべて同じ角度で、X 軸のまわりに傾けてください。傾けないなら、すべて 0 のままにします`);
+		}
+		const bounds = boundsOf(boxes);
+		return { boxes, tilt, centre: [0, 1, 2].map(axis => (bounds.from[axis] + bounds.to[axis]) / 2) };
 	}
 
 	function bodyNodes() {
@@ -571,9 +600,20 @@
 			parts.push(flagged(LAMPS[lamp].flag, add(`lamp_${lamp}`, json), EMPTY));
 			files[`textures/${ref}/lamp_${lamp}_on.png`] = solid(LAMPS[lamp].color);
 		}
+		// ハンドル。車体の中の位置に置いたものと、プラグインが別に表示して回す、ハンドルの中心を基準にしたもの。
+		const steering = steeringOf(problems);
+		const fixed = steering && model(centred(steering.boxes));
+		let turning = null;
+		if (fixed) {
+			faces += countFaces(fixed);
+			parts.push(flagged(STEERING_APART, EMPTY, add('steering', fixed)));
+			turning = add('steering_turn', model(steering.boxes.map(box => move(box, steering.centre.map(value => 8 - value)))));
+		}
+
 		// 窓は、向こうに見える部品が先に描かれるよう、最後に置く。
 		const glass = model(visible, material => material.glass);
 		let car = { type: 'minecraft:composite', models: parts };
+		if (turning) car = flagged(STEERING_ONLY, turning, car);
 		if (glass) {
 			faces += countFaces(glass);
 			const shown = add('glass', glass);
@@ -620,6 +660,9 @@
 		const config = configOf(settings, {
 			size: { width: size.width * unit, length: size.length * unit, height: size.height * unit },
 			seats: seatLines, radius: front.centre[1] * unit, places: wheels.flatMap(placesOf), glass: !!glass, colors, options,
+			steering: fixed && {
+				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt,
+			},
 		});
 		return { problems, settings, files, config, faces, items: { golden_shovel: car, air: wheelItem } };
 	}
@@ -628,7 +671,7 @@
 		? text : `'${text.replaceAll("'", "''")}'`;
 
 	/** config.yml の models に貼る、この車種の設定。 */
-	function configOf(settings, { size, seats, radius, places, glass, colors, options }) {
+	function configOf(settings, { size, seats, radius, places, glass, steering, colors, options }) {
 		const number = value => String(round(value, 2));
 		const snug = value => String(round(Math.ceil(value * 20 - 0.6) / 20, 2));
 		const lines = [
@@ -654,6 +697,7 @@
 			'      places:',
 			...places.map(place => `        - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
 			...(glass ? ['    glass: true'] : []),
+			...(steering ? [`    steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)} }`] : []),
 			'    colors:',
 			...colors.map(({ name, color }) => `      - { name: ${quoted(name)}, default: '${hex(color)}' }`),
 			'    options:',
@@ -928,17 +972,21 @@
 			const by = [8 + centre - wheel.centre[0], 0, axles[wheel.steers ? 0 : 1] + extra - wheel.centre[2]];
 			for (const cube of cubesOf(wheel.group)) resize(cube, wheel.centre, [1, 1, 1], by);
 		}
-		for (const seat of seatsOf()) {
+		const steering = steeringGroup();
+		seatsOf().forEach((seat, index) => {
 			const by = [(seat.at[0] - 8) * (base.width / before.width - 1), units(base.floor - before.floor), (axles[0] + axles[1]) / 2 - middle];
 			for (const cube of seat.cubes) resize(cube, seat.at, [1, 1, 1], by);
-		}
+			// ハンドルは、運転席と一緒に動かす。
+			if (!index && steering) for (const cube of cubesOf(steering)) resize(cube, seat.at, [1, 1, 1], by);
+		});
 	}
 
 	/** 土台の寸法を、画面で見ながら決める。 */
 	function editBase() {
 		const before = measureBase();
 		if (!before) return;
-		const cubes = [chassisGroup(), ...wheelsOf().map(wheel => wheel.group)].flatMap(cubesOf).concat(seatsOf().flatMap(seat => seat.cubes));
+		const cubes = [chassisGroup(), ...wheelsOf().map(wheel => wheel.group), steeringGroup()].filter(Boolean).flatMap(cubesOf)
+			.concat(seatsOf().flatMap(seat => seat.cubes));
 		const saved = cubes.map(cube => [cube, cube.from.slice(), cube.to.slice(), cube.origin.slice()]);
 		const draw = () => Canvas.updateView({ elements: cubes, element_aspects: { transform: true, geometry: true } });
 		const restore = () => {
@@ -1097,6 +1145,27 @@
 		Undo.finishEdit('素材を変える', { elements: cubes });
 	}
 
+	/** 選んだ箱を、回るハンドルのグループに入れる。グループがなければ、最初の箱と同じ場所に作る。 */
+	function makeSteering() {
+		const cubes = Cube.selected.slice();
+		if (!cubes.length) return Blockbench.showQuickMessage('先に、ハンドルにしたい箱を選んでください', 2000);
+		let group = steeringGroup();
+		const created = !group;
+		Undo.initEdit({ outliner: true, groups: [], selection: true });
+		if (created) {
+			group = new Group({ name: STEERING });
+			group.isOpen = true;
+			group.sortInBefore(cubes[0], 1);
+		}
+		for (const cube of cubes) if (cube.parent !== group) cube.addTo(group);
+		if (created) group.init();
+		Undo.finishEdit('ハンドルにする', { outliner: true, groups: created ? [group] : [], selection: true });
+		Canvas.updateAll();
+		updateSelection();
+		refresh();
+		Blockbench.showQuickMessage(`「${STEERING}」のグループに入れました。前輪と一緒に回ります`, 3000);
+	}
+
 	// --- 画面に出す目安 -------------------------------------------------------------------------
 
 	/** 方眼、プレイヤー、自動で作られる左側。表示だけのもので、選ぶことも書き出すこともない。 */
@@ -1235,7 +1304,7 @@
 	let panel;
 
 	function status() {
-		if (!isCar()) return { size: null, wheel: '', grounded: true, faces: 0, materials: [], ready: false, chassis: false };
+		if (!isCar()) return { size: null, wheel: '', grounded: true, faces: 0, materials: [], ready: false, chassis: false, steering: '' };
 		const settings = settingsOf(Project), unit = unitOf(settings), ignored = { errors: [] };
 		const body = bodyNodes().flatMap(node => boxesIn(node, ignored)), size = sizeOf(body), wheels = wheelsOf();
 		removeHidden(body);
@@ -1250,6 +1319,7 @@
 			wheel: !wheels.length ? 'タイヤがありません' : off === undefined ? `外径 ${length(wheels[0].radius * 2)} ブロック・地面に付いています`
 				: `地面${off > 0 ? 'から' : 'に'} ${Math.abs(Math.round(off * 100))} cm ${off > 0 ? '浮いています' : '埋まっています'}`,
 			faces: body.reduce((sum, box) => sum + Object.keys(box.faces).length, 0),
+			steering: steeringGroup() && cubesOf(steeringGroup()).length ? `箱 ${cubesOf(steeringGroup()).length} 個・前輪と一緒に回ります` : 'ありません（回りません）',
 			materials: Texture.all.map(texture => ({ uuid: texture.uuid, name: nameOf(texture).replace(/^リム\s+[a-z0-9_]+\s+/, 'リム '), source: texture.source })).filter(material => material.name !== '人形'),
 		};
 	}
@@ -1280,12 +1350,13 @@
 	`;
 
 	const component = {
-		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, faces: 0, materials: [], chassis: false }, guide: true }),
+		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, faces: 0, materials: [], chassis: false, steering: '' }, guide: true }),
 		methods: {
 			settings: () => editSettings(),
 			base: () => editBase(),
 			send: () => exportCar(),
 			ground: () => groundWheels(),
+			steer: () => makeSteering(),
 			apply: material => applyMaterial(Texture.all.find(texture => texture.uuid === material.uuid)),
 			toggle() {
 				this.guide = guides.shown = !guides.shown;
@@ -1299,6 +1370,7 @@
 					<tr><td>全幅</td><td>{{ car.size.width }} ブロック</td></tr>
 					<tr><td>全高</td><td>{{ car.size.height }} ブロック</td></tr>
 					<tr><td>タイヤ</td><td :class="{ bad: !car.grounded }">{{ car.wheel }}</td></tr>
+					<tr><td>ハンドル</td><td>{{ car.steering }}</td></tr>
 					<tr><td>車体の面</td><td :class="{ bad: car.faces > 800 }">{{ car.faces }}（目安は 800 まで）</td></tr>
 				</table>
 				<h3>選んだ箱の素材を変える</h3>
@@ -1308,6 +1380,7 @@
 				<div class="main">
 					<button v-if="!car.grounded" @click="ground">タイヤを地面に付ける</button>
 					<button v-if="car.chassis" @click="base">土台を調整</button>
+					<button @click="steer" title="選んだ箱を「ハンドル」のグループに入れます。このグループの箱が、前輪と一緒に回ります">選んだ箱をハンドルにする</button>
 					<button @click="toggle">{{ guide ? '目安を隠す' : '目安を表示する' }}</button>
 					<button @click="settings">車の設定</button>
 					<button @click="send">書き出し</button>

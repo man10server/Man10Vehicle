@@ -124,6 +124,28 @@
               "visibility": true,
               "autouv": 0,
               "children": []
+            },
+            {
+              "name": "ハンドル",
+              "origin": [
+                8,
+                0,
+                8
+              ],
+              "color": 0,
+              "uuid": "8d44e556-874a-5c13-8908-1d964a6fe062",
+              "export": true,
+              "isOpen": false,
+              "locked": false,
+              "visibility": true,
+              "autouv": 0,
+              "children": [
+                "40b73f8c-a1c5-57a5-837e-6cb51ee93179",
+                "eb17d57c-aaa8-58a1-bde9-871fa8eb7b1c",
+                "9bb616be-77e8-5ae7-9b02-bbe1c95fa59f",
+                "2ee99f31-32cf-5ace-8437-98b50aff7c65",
+                "a0f166fb-813a-5d53-aed3-70e1fdc1400f"
+              ]
             }
           ]
         }
@@ -244,6 +266,11 @@
     }
   ],
   "elements": [
+    {"name": "上", "box_uv": false, "rescale": false, "locked": false, "from": [11.0, 8.4, 4.05], "to": [13.4, 8.7, 4.35], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "40b73f8c-a1c5-57a5-837e-6cb51ee93179", "rotation": [-20.0, 0, 0]},
+    {"name": "下", "box_uv": false, "rescale": false, "locked": false, "from": [11.0, 6.5, 4.05], "to": [13.4, 6.8, 4.35], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "eb17d57c-aaa8-58a1-bde9-871fa8eb7b1c", "rotation": [-20.0, 0, 0]},
+    {"name": "右", "box_uv": false, "rescale": false, "locked": false, "from": [13.1, 6.8, 4.05], "to": [13.4, 8.4, 4.35], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "9bb616be-77e8-5ae7-9b02-bbe1c95fa59f", "rotation": [-20.0, 0, 0]},
+    {"name": "左", "box_uv": false, "rescale": false, "locked": false, "from": [11.0, 6.8, 4.05], "to": [11.3, 8.4, 4.35], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 2}, "east": {"uv": [0, 0, 16, 16], "texture": 2}, "south": {"uv": [0, 0, 16, 16], "texture": 2}, "west": {"uv": [0, 0, 16, 16], "texture": 2}, "up": {"uv": [0, 0, 16, 16], "texture": 2}, "down": {"uv": [0, 0, 16, 16], "texture": 2}}, "type": "cube", "uuid": "2ee99f31-32cf-5ace-8437-98b50aff7c65", "rotation": [-20.0, 0, 0]},
+    {"name": "中央", "box_uv": false, "rescale": false, "locked": false, "from": [11.3, 7.45, 4.1], "to": [13.1, 7.75, 4.3], "autouv": 0, "color": 0, "origin": [12.2, 7.6, 4.2], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 4}, "east": {"uv": [0, 0, 16, 16], "texture": 4}, "south": {"uv": [0, 0, 16, 16], "texture": 4}, "west": {"uv": [0, 0, 16, 16], "texture": 4}, "up": {"uv": [0, 0, 16, 16], "texture": 4}, "down": {"uv": [0, 0, 16, 16], "texture": 4}}, "type": "cube", "uuid": "a0f166fb-813a-5d53-aed3-70e1fdc1400f", "rotation": [-20.0, 0, 0]},
     {"name": "床 前端", "box_uv": false, "rescale": false, "locked": false, "from": [-1.25, 1.4, -14.0], "to": [17.25, 2.0, -8.9], "autouv": 0, "color": 0, "origin": [8.0, 1.7, -11.45], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 3}, "east": {"uv": [0, 0, 16, 16], "texture": 3}, "south": {"uv": [0, 0, 16, 16], "texture": 3}, "west": {"uv": [0, 0, 16, 16], "texture": 3}, "up": {"uv": [0, 0, 16, 16], "texture": 3}, "down": {"uv": [0, 0, 16, 16], "texture": 3}}, "type": "cube", "uuid": "99abb3d5-dab0-53d3-9dfe-4ecc90f4557b"},
     {"name": "床 前輪の間", "box_uv": false, "rescale": false, "locked": false, "from": [1.55, 1.4, -8.9], "to": [14.45, 2.0, -2.1], "autouv": 0, "color": 0, "origin": [8.0, 1.7, -5.5], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 3}, "east": {"uv": [0, 0, 16, 16], "texture": 3}, "south": {"uv": [0, 0, 16, 16], "texture": 3}, "west": {"uv": [0, 0, 16, 16], "texture": 3}, "up": {"uv": [0, 0, 16, 16], "texture": 3}, "down": {"uv": [0, 0, 16, 16], "texture": 3}}, "type": "cube", "uuid": "605feb1e-5028-5ec5-be18-1d75717cbe17"},
     {"name": "床 中央", "box_uv": false, "rescale": false, "locked": false, "from": [-1.25, 1.4, -2.1], "to": [17.25, 2.0, 17.1], "autouv": 0, "color": 0, "origin": [8.0, 1.7, 7.5], "faces": {"north": {"uv": [0, 0, 16, 16], "texture": 3}, "east": {"uv": [0, 0, 16, 16], "texture": 3}, "south": {"uv": [0, 0, 16, 16], "texture": 3}, "west": {"uv": [0, 0, 16, 16], "texture": 3}, "up": {"uv": [0, 0, 16, 16], "texture": 3}, "down": {"uv": [0, 0, 16, 16], "texture": 3}}, "type": "cube", "uuid": "1e3add13-879d-5dd2-880d-d6663ca36626"},

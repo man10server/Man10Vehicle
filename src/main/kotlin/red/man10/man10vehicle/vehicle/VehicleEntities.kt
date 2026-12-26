@@ -42,6 +42,9 @@ class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
  *   車体の下のどこにあるか・どれだけ転がったか・どちらに切れているかを transformation で伝える。
  * - 窓のある車種では、窓も車体に乗せた表示エンティティにして、車体と同じ向きに回す。
  *   車体と別にする理由は [VehicleModel] にある。
+ * - ハンドルを別表示にする車種では、ハンドルも別の表示エンティティにして、前輪の切れ角に合わせて回す。
+ *   ハンドルは車体の中心から離れているので、車体に乗せて位置を transformation で表すと、車体をまとめて回している間
+ *   （[aimBody]）、位置だけがまっすぐに動いて車体からずれる。座席と同じように、エンティティごと動かす。
  *
  * どのエンティティもワールドには保存しない。
  */
@@ -52,6 +55,7 @@ internal class VehicleEntities private constructor(
     val seats: List<Seat>,
     private val wheels: List<Wheel>,
     private val glass: ItemDisplay?,
+    private val steering: ItemDisplay?,
     // 車体とタイヤを描き直す間隔（tick）。
     private val stanceTicks: Int,
     // ランプがすべて消えているときの車体のアイテム。
@@ -122,6 +126,13 @@ internal class VehicleEntities private constructor(
     private var headingBefore = heading
     private var turnBefore = 0f
 
+    // 1 つ前の tick の前輪の切れ角と、ハンドルに最後に伝えた切れ角（度）。
+    private var lockBefore = 0.0
+    private var lockShown = 0.0
+
+    // ハンドルを最後に置いたときに、車の向きより先へ進めておいた角度（度）。
+    private var steeringLead = 0f
+
     // 先の向きまでまとめて回している間の、その計画。していなければ null。
     private var sweep: Sweep? = null
 
@@ -164,13 +175,21 @@ internal class VehicleEntities private constructor(
      * 人が座っている座席は、車体と同じ tick に動かす。そうすれば、クライアントは車体と座席を同じように滑らかに動かす。
      * 空席は見えないので、毎 tick は動かさない（動かすたびに、見ている人全員へ位置を送ることになる）。
      * 車から離れすぎないように [EMPTY_SEAT_TICKS] tick ごとに追いつかせ、車が止まったらすべて正しい位置に戻す。
+     * ハンドルも同じで、だれかが乗っている間だけ、毎 tick 動かす。
      */
     fun moveTo(x: Double, y: Double, z: Double, heading: Float) {
         if (x == this.x && y == this.y && z == this.z && heading == this.heading) {
             if (seatsBehind) seats.forEach(::moveSeat)
+            if (seatsBehind || steeringLead != 0f) {
+                steeringLead = 0f
+                moveSteering()
+            }
             seatsBehind = false
             return
         }
+        // クライアントは、エンティティの位置を、transformation で伝えた車体の向きより 1 tick ほど遅れて描く。
+        // 曲がっている間は、その分だけ先の向きでの位置にハンドルを置いて、車体の中の位置からずれないようにする。
+        steeringLead = Location.normalizeYaw(heading - this.heading) * STEERING_LEAD_TICKS
         this.x = x
         this.y = y
         this.z = z
@@ -180,7 +199,14 @@ internal class VehicleEntities private constructor(
         for (seat in seats) {
             if (everySeat || seat.rider != null) moveSeat(seat) else seatsBehind = true
         }
+        if (everySeat || hasRiders) moveSteering() else if (steering != null) seatsBehind = true
         if (everySeat) seatsBehind = false
+    }
+
+    /** ハンドルのエンティティを、車のいまの位置と、[steeringLead] だけ先の向きに合った場所へ動かす。 */
+    private fun moveSteering() {
+        val spec = model.steering ?: return
+        steering?.teleport(place(location, spec.right, spec.up, spec.forward, heading + steeringLead))
     }
 
     /** [seat] のエンティティを、車のいまの位置と向きに合った場所へ動かす。 */
@@ -234,6 +260,9 @@ internal class VehicleEntities private constructor(
         val due = now || ++ticks % stanceTicks == 0
         aimBody(due, now)
         if (!due) return
+        // ハンドルは、車体と同じ tick に、同じ時間をかけて動かす（turnBody）。車体が回っていない間に
+        // 前輪の切れ角だけが変わったら、ここで動かす。
+        if (steering != null && sweep == null && lock != lockShown) turnSteering(aimed, stanceTicks)
         val stance = Stance(heading, roll, lock)
         if (stance == shown) return
         val turned = stance.heading != shown.heading
@@ -266,12 +295,16 @@ internal class VehicleEntities private constructor(
      * クライアントは自分の時計で回し続けるので、サーバーの tick の間隔が乱れると、車体は実際の向きから
      * ずれていく。ずれが [MAX_AHEAD] tick 分を超えたら、いまの向きを伝え直し、tick の間隔が落ち着くまでは
      * まとめて回さない。
+     *
+     * ハンドルは車体と一緒に動かすので、ハンドルを切っている途中（前輪の切れ角が変わっている間）も、まとめて回さない。
      */
     private fun aimBody(due: Boolean, now: Boolean) {
         val turn = Location.normalizeYaw(heading - headingBefore)
-        val steady = turn != 0f && abs(turn - turnBefore) < STEADY_TURN
+        val steered = steering != null && lock != lockBefore
+        val steady = turn != 0f && abs(turn - turnBefore) < STEADY_TURN && !steered
         headingBefore = heading
         turnBefore = turn
+        lockBefore = lock
         val nanos = System.nanoTime()
         calm = if (abs((nanos - tickNanos) / NANOS_PER_TICK - 1) < TICK_JITTER) calm + 1 else 0
         tickNanos = nanos
@@ -279,7 +312,7 @@ internal class VehicleEntities private constructor(
         val sweeping = sweep
         if (sweeping != null) {
             // 途中から見え始めた人には、先の向きがそのまま描かれている。いまの向きを伝え直して、合わせる。
-            val broken = now || abs(turn - sweeping.rate) >= STEADY_TURN ||
+            val broken = now || steered || abs(turn - sweeping.rate) >= STEADY_TURN ||
                 abs(sweeping.ahead(ticks, nanos)) >= MAX_AHEAD || body.trackedBy.size != sweeping.viewers
             if (!broken && ticks < sweeping.renewAt) return
             if (broken || !steady) {
@@ -303,7 +336,7 @@ internal class VehicleEntities private constructor(
         }
     }
 
-    /** 車体と窓を、[ticks] tick かけて [to] の向きまで回す。 */
+    /** 車体と窓を、[ticks] tick かけて [to] の向きまで回す。ハンドルも、それに合わせて動かす。 */
     private fun turnBody(to: Float, ticks: Int) {
         aimed = to
         val transformation = bodyTransformation(model, to)
@@ -313,6 +346,17 @@ internal class VehicleEntities private constructor(
             display.interpolationDelay = 0
             display.transformation = transformation
         }
+        turnSteering(to, ticks)
+    }
+
+    /** ハンドルを、[ticks] tick かけて、車体が [to] を向いたときの向きと、前輪のいまの切れ角に合う角度まで回す。 */
+    private fun turnSteering(to: Float, ticks: Int) {
+        val display = steering ?: return
+        val spec = model.steering ?: return
+        lockShown = lock
+        display.interpolationDuration = ticks
+        display.interpolationDelay = 0
+        display.transformation = steeringTransformation(model, spec, to, lock)
     }
 
     /** 見た目を [look] に変える。点いているランプは点いたままにする。 */
@@ -321,6 +365,7 @@ internal class VehicleEntities private constructor(
         body.setItemStack(flagged(look.body, flags))
         wheels.forEach { it.display.setItemStack(look.wheel) }
         glass?.setItemStack(look.glass)
+        steering?.setItemStack(look.steering)
     }
 
     fun seatOn(carrier: Entity): Seat? = seats.find { it.carrier == carrier }
@@ -336,7 +381,10 @@ internal class VehicleEntities private constructor(
         val seat = seats.filter { it.rider == null && (mayDrive || it !== seats.first()) }
             .minByOrNull { seatLocation(at, it.spec, heading).distanceSquared(from) }
             ?: return null
-        if (seatsBehind) moveSeat(seat)
+        if (seatsBehind) {
+            moveSeat(seat)
+            moveSteering()
+        }
         return if (seat.carrier.addPassenger(player)) seat else null
     }
 
@@ -369,13 +417,14 @@ internal class VehicleEntities private constructor(
         seats.forEach { it.carrier.remove() }
         wheels.forEach { it.display.remove() }
         glass?.remove()
+        steering?.remove()
         hitbox.remove()
         body.remove()
     }
 
-    // タイヤと窓を別表示にしているかどうかは、車を出している間は変わらない。
+    // タイヤ・窓・ハンドルを別表示にしているかどうかは、車を出している間は変わらない。
     private fun flagsOf(braking: Boolean, headlights: Boolean): List<Boolean> =
-        bodyFlags(braking, headlights, wheels.isNotEmpty(), glass != null)
+        bodyFlags(braking, headlights, wheels.isNotEmpty(), glass != null, steering != null)
 
     companion object {
         /**
@@ -409,6 +458,9 @@ internal class VehicleEntities private constructor(
         // tick の間隔が 50 ms からこの割合までの違いなら、乱れていないとみなす。これが [CALM_TICKS] 回続いたら、まとめて回し始める。
         private const val TICK_JITTER = 0.3
         private const val CALM_TICKS = 3
+
+        // ハンドルを、車の向きより何 tick 分だけ先の向きでの位置に置くか。
+        private const val STEERING_LEAD_TICKS = 1f
 
         // タイヤが 1 tick に転がって見える角度の上限（ラジアン）。速い車のタイヤは実際にはもっと回るが、
         // 2 つの姿勢が半回転以上離れると、クライアントは近いほう（逆回り）でつないでしまう。
@@ -452,14 +504,26 @@ internal class VehicleEntities private constructor(
             }
             val world = base.world
             val stanceTicks = if (model.wheels == null) HEADING_TICKS else wheelTicks
-            // 出した直後は、ランプは点いていない。伝えるのは、タイヤと窓を別表示にしているかどうかだけ。
-            val flags = bodyFlags(braking = false, headlights = false, wheelsApart = model.wheels != null, glassApart = look.glass != null)
+            // 出した直後は、ランプは点いていない。伝えるのは、タイヤ・窓・ハンドルを別表示にしているかどうかだけ。
+            val steers = model.steering != null && look.steering != null
+            val flags = bodyFlags(braking = false, headlights = false, model.wheels != null, look.glass != null, steers)
             val body = spawnBody(model, flagged(look.body, flags), base, heading)
             body.interpolationDuration = stanceTicks
             body.teleportDuration = GLIDE_TICKS
             val hitbox = spawnHitbox(model, body)
             val glass = look.glass?.let { spawnGlass(model, body, it, heading) }
             glass?.interpolationDuration = stanceTicks
+            val steering = model.steering?.let { spec ->
+                look.steering?.let { item ->
+                    world.spawn(place(base, spec.right, spec.up, spec.forward, heading), ItemDisplay::class.java) { steering ->
+                        steering.setItemStack(item)
+                        steering.transformation = steeringTransformation(model, spec, heading, 0.0)
+                        steering.interpolationDuration = stanceTicks
+                        steering.teleportDuration = GLIDE_TICKS
+                        steering.isPersistent = false
+                    }
+                }
+            }
             val seats = model.seats.map { seat ->
                 val carrier = world.spawn(seatLocation(base, seat, heading), BlockDisplay::class.java) { carrier ->
                     carrier.teleportDuration = GLIDE_TICKS
@@ -482,7 +546,7 @@ internal class VehicleEntities private constructor(
                 body.addPassenger(display)
                 Wheel(place, display)
             }
-            return VehicleEntities(model, body, hitbox, seats, wheels, glass, stanceTicks, look.body, heading)
+            return VehicleEntities(model, body, hitbox, seats, wheels, glass, steering, stanceTicks, look.body, heading)
         }
 
         /** [model] の車体を、アイテム [item] で [ground] に出す。前は [heading] を向く。 */
@@ -512,18 +576,44 @@ internal class VehicleEntities private constructor(
             return glass
         }
 
-        /** 走らせずに置いておく車の、車体のアイテム。見た目は [look]。タイヤは車体のモデルが描く。 */
+        /** 走らせずに置いておく車の、車体のアイテム。見た目は [look]。タイヤとハンドルは車体のモデルが描く。 */
         fun parkedBody(look: VehicleModel.Look): ItemStack =
-            flagged(look.body, bodyFlags(braking = false, headlights = false, wheelsApart = false, glassApart = look.glass != null))
+            flagged(look.body, bodyFlags(braking = false, headlights = false, wheelsApart = false, look.glass != null, steeringApart = false))
 
         /** 車体のアイテムモデルに渡すフラグ。並びは [VehicleModel.BRAKING] などの番号のとおり。 */
-        private fun bodyFlags(braking: Boolean, headlights: Boolean, wheelsApart: Boolean, glassApart: Boolean): List<Boolean> {
-            val flags = MutableList(VehicleModel.GLASS_APART + 1) { false }
+        private fun bodyFlags(
+            braking: Boolean,
+            headlights: Boolean,
+            wheelsApart: Boolean,
+            glassApart: Boolean,
+            steeringApart: Boolean,
+        ): List<Boolean> {
+            val flags = MutableList(VehicleModel.STEERING_APART + 1) { false }
             flags[VehicleModel.BRAKING] = braking
             flags[VehicleModel.HEADLIGHTS] = headlights
             flags[VehicleModel.WHEELS_APART] = wheelsApart
             flags[VehicleModel.GLASS_APART] = glassApart
+            flags[VehicleModel.STEERING_APART] = steeringApart
             return flags
+        }
+
+        /**
+         * 前が [heading] を向いた [model] の車の、前輪の切れ角が [lock]（度、右が正）のときのハンドルを描くための
+         * transformation。ハンドルのエンティティは、ハンドルの中心にいる。
+         */
+        private fun steeringTransformation(model: VehicleModel, spec: VehicleModel.Steering, heading: Float, lock: Double): Transformation {
+            // ハンドルが回る軸。モデルの前後の向きの軸を、ハンドルを傾けた分だけ傾けたもの。
+            val tilt = Math.toRadians(spec.tilt)
+            val turned = Math.toRadians(lock * spec.turn / MAX_LOCK)
+            return Transformation(
+                Vector3f(),
+                // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
+                Quaternionf()
+                    .rotationY(-Math.toRadians(heading.toDouble()).toFloat())
+                    .rotateAxis(turned.toFloat(), 0f, sin(tilt).toFloat(), cos(tilt).toFloat()),
+                Vector3f(model.scale),
+                Quaternionf(),
+            )
         }
 
         /** [model] の車の当たり判定を出して、車体 [body] に乗せる。車と一緒に回転できないので、幅を車の長さに合わせる。 */

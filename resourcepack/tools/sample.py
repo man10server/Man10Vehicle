@@ -86,6 +86,10 @@ TAILLIGHT = (6.3, 7.2)
 LOWER = 2.4
 # 黒いバンパーとサイドシルを、車体の面からどれだけ引っ込めるか。
 INSET = 0.15
+# ハンドルの中心の位置（右、高さ、後ろ）と、手前へ倒した角度（x 軸のまわり、度）。
+STEERING = (4.2, 7.6, -3.8)
+STEERING_TILT = -20.0
+
 # 車体の面に付ける部品（グリル、ランプ、ドアハンドル）を、面からどれだけ浮かせるか。
 PROUD = 0.2
 # ドアの後端と、ドアの前後の継ぎ目の幅。
@@ -262,18 +266,29 @@ def body_part():
     part.box("console", (-0.9, 0.9), (1.9, 4.2), (-4.2, 6.0), "dark")
     part.box("bulkhead", (-CABIN, CABIN), (1.9, 7.6), (7.2, rear_arch[0]), "black")
     part.box("shelf", (-CABIN, CABIN), (7.6, 8.2), (7.2, DECK[0]), "dark")
-    # ハンドルは、4 本の棒で作った輪。運転席（右）の正面に、手前へ倒して置く。
-    lean = ("x", -20.0, (4.2, 7.6, -3.8))
-    part.box("steering_top", (3.0, 5.4), (8.4, 8.7), (-3.95, -3.65), "black", turn=lean)
-    part.box("steering_bottom", (3.0, 5.4), (6.5, 6.8), (-3.95, -3.65), "black", turn=lean)
-    part.box("steering_right", (5.1, 5.4), (6.8, 8.4), (-3.95, -3.65), "black", turn=lean)
-    part.box("steering_left", (3.0, 3.3), (6.8, 8.4), (-3.95, -3.65), "black", turn=lean)
-    part.box("steering_spoke", (3.3, 5.1), (7.45, 7.75), (-3.9, -3.7), "silver", turn=lean)
-    part.box("steering_column", (3.9, 4.5), (7.3, 7.9), (-4.6, -3.8), "dark", turn=lean)
+    # ハンドルの軸。回るハンドルは、別のモデルにする（steering_part）。
+    part.box("steering_column", (3.9, 4.5), (7.3, 7.9), (-4.6, -3.8), "dark", turn=("x", STEERING_TILT, STEERING))
     for name, centre in (("seat_r", 4.2), ("seat_l", -4.2)):
         part.box(name + "_cushion", (centre - 2.1, centre + 2.1), (1.9, 2.2), (0.2, 5.4), "seat")
         part.box(name + "_back", (centre - 2.0, centre + 2.0), (2.2, 8.8), (5.0, 6.0), "seat", turn=("x", 10.0, (centre, 2.2, 5.5)))
         part.box(name + "_headrest", (centre - 1.2, centre + 1.2), (9.0, 10.4), (6.4, 7.2), "seat")
+    return part
+
+
+def steering_part(centred=False):
+    """
+    ハンドル。4 本の棒で作った輪を、運転席（右）の正面に、手前へ倒して置く。
+    [centred] なら、ハンドルの中心をモデルの中心 (8, 8, 8) に置く。プラグインが車体とは別に表示して回すための形。
+    """
+    part = Part()
+    part.group("steering")
+    x, y, z = (0.0, 8.0, 0.0) if centred else STEERING
+    lean = ("x", STEERING_TILT, (x, y, z))
+    part.box("steering_top", (x - 1.2, x + 1.2), (y + 0.8, y + 1.1), (z - 0.15, z + 0.15), "black", turn=lean)
+    part.box("steering_bottom", (x - 1.2, x + 1.2), (y - 1.1, y - 0.8), (z - 0.15, z + 0.15), "black", turn=lean)
+    part.box("steering_right", (x + 0.9, x + 1.2), (y - 0.8, y + 0.8), (z - 0.15, z + 0.15), "black", turn=lean)
+    part.box("steering_left", (x - 1.2, x - 0.9), (y - 0.8, y + 0.8), (z - 0.15, z + 0.15), "black", turn=lean)
+    part.box("steering_spoke", (x - 0.9, x + 0.9), (y - 0.15, y + 0.15), (z - 0.1, z + 0.1), "silver", turn=lean)
     return part
 
 
@@ -583,9 +598,18 @@ def main():
         parts.append(flagged(flag, shown(part(f"lamp_{lamp}", lamp_part(lamp), {"lamp": f"lamp_{lamp}_on"}))))
 
     glass = glass_part()
+    # ハンドルは、車体の中の位置に置いたものと、プラグインが別に表示して回すものの 2 つを作る。
+    steering_textures = {"black": "black", "silver": "silver"}
+    steering = (
+        shown(part("steering", steering_part(), steering_textures)),
+        shown(part("steering_turn", steering_part(centred=True), steering_textures)),
+    )
 
     # 車体は金のシャベルの、タイヤ 1 本は minecraft:air の、この車種の番号に登録する。
-    registered = {registration.BODY: registration.body(parts, shown(part("glass", glass, {"glass": "glass"}))), registration.WHEEL: wheel}
+    registered = {
+        registration.BODY: registration.body(parts, shown(part("glass", glass, {"glass": "glass"})), steering),
+        registration.WHEEL: wheel,
+    }
     for item, model in registered.items():
         write_json(os.path.join(assets, "items", item + ".json"), registration.definition(item, {NUMBER: model}))
 
@@ -594,6 +618,7 @@ def main():
     print(f"{CAR}: body {len(body.elements)} elements, glass {len(glass.elements)}")
     print(f"  size: width {round(width * unit, 2)}, length {round(length * unit, 2)}, height {round(ROOF * unit, 2)}")
     print(f"  wheels: radius {round(WHEEL_RADIUS * unit, 2)}, right {round((WHEEL_OUTER - WHEEL_WIDTH / 2) * unit, 2)}, forward {[round(-z * unit, 2) for z in AXLES]}")
+    print(f"  steering: right {round(STEERING[0] * unit, 2)}, up {round(STEERING[1] * unit, 2)}, forward {round(-STEERING[2] * unit, 2)}, tilt {STEERING_TILT}")
 
 
 if __name__ == "__main__":
