@@ -10,11 +10,12 @@ import red.man10.man10vehicle.vehicle.Performance
 
 /**
  * サーバーが販売する車種。config.yml の記述から作る。見た目はリソースパックが描く。リソースパックには、
- * 車体を金のシャベルの、タイヤを minecraft:air のアイテムモデルに、[customModelData] の番号で登録しておく。
- * どちらもゲームに元からあるアイテムモデルなので、リソースパックを入れていない人には、車体が金のシャベルに見え、
- * タイヤは見えない。モデルは、底面の中心で地面に立ち、前が北を向く形で作っておく。
+ * 金のシャベルのアイテムモデルに、[customModelData] の番号で車を登録しておく。ゲームに元からあるアイテムモデルなので、
+ * リソースパックを入れていない人には、車が金のシャベルに見える。モデルは、底面の中心で地面に立ち、前が北を向く形で作っておく。
  *
- * ワールドでは、車体とタイヤをブロックのアイテムに持たせ、アイテムモデルだけを上の 2 つに差し替えて表示する。
+ * 車体と別に表示する部品（タイヤ・窓・ハンドル）も、同じ番号に登録しておく。どれを描くかは、フラグで伝える。
+ *
+ * ワールドでは、車体とタイヤをブロックのアイテムに持たせ、アイテムモデルだけを金のシャベルに差し替えて表示する。
  * クライアントは、ブロックでないアイテムの面を、不透明なものまで半透明の面と一緒に、面の中心の遠い順に描く。
  * 窓が奥の車体より先に描かれると、窓越しの車体が消えてしまう。ブロックのアイテムの面は、半透明の面より
  * 必ず先に描かれるので、車体をそちらに入れ、窓だけを金のシャベルのまま別に表示する（[glass]）。
@@ -114,7 +115,7 @@ class VehicleModel(
     fun look(appearance: Appearance): Look = Look(
         dressed(appearance, SOLID_ITEM, ITEM.key),
         // タイヤには車体と同じ情報をすべて渡し、タイヤのモデルがそこからタイヤに関わるものだけを使う。
-        wheels?.let { dressed(appearance, SOLID_ITEM, WHEEL_ITEM_MODEL) },
+        wheels?.let { dressed(appearance, SOLID_ITEM, ITEM.key, flags = only(WHEEL_ONLY)) },
         if (glass) dressed(appearance, ITEM, itemModel = null, flags = only(GLASS_ONLY)) else null,
         steering?.let { dressed(appearance, SOLID_ITEM, ITEM.key, flags = only(STEERING_ONLY)) },
     )
@@ -277,9 +278,6 @@ class VehicleModel(
         // 車体は、このアイテム自身のアイテムモデルが描く。Man10 のリソースパックでは、金のシャベルが乗り物の分類になっている。
         private val ITEM = Material.GOLDEN_SHOVEL
 
-        // タイヤを描くアイテムモデル。ゲームに元からある、何も描かないもの。
-        private val WHEEL_ITEM_MODEL = NamespacedKey.minecraft("air")
-
         // ワールドで車体とタイヤを持たせるアイテム。半透明でないブロックなら何でもよい。アイテムモデルを差し替えるので、
         // このアイテムの見た目はだれにも見えない。
         private val SOLID_ITEM = Material.STONE
@@ -287,7 +285,8 @@ class VehicleModel(
         /**
          * アイテムモデルに渡すフラグ（custom_model_data の flags の番号）。順に、ブレーキランプとヘッドライト
          * （立っているものを描く）、タイヤの別表示と窓の別表示（立っていると、車体のモデルからそれを外す）、
-         * 窓だけの表示（立っていると、窓だけを描く）、ハンドルの別表示とハンドルだけの表示（窓と同じ）。
+         * 窓だけの表示（立っていると、窓だけを描く）、ハンドルの別表示とハンドルだけの表示（窓と同じ）、
+         * タイヤ 1 本だけの表示。
          */
         const val BRAKING = 0
         const val HEADLIGHTS = 1
@@ -296,6 +295,7 @@ class VehicleModel(
         const val GLASS_ONLY = 4
         const val STEERING_APART = 5
         const val STEERING_ONLY = 6
+        const val WHEEL_ONLY = 7
 
         // ハンドルが回る角度（度）の、書かなかったときの値と上限。半回転を超えると、クライアントは近いほう（逆回り）でつないでしまう。
         private const val DEFAULT_STEERING_TURN = 90.0

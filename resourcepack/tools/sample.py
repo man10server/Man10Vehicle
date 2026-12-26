@@ -594,13 +594,9 @@ def main():
         shown(part("steering_turn", steering_part(centred=True), steering_textures)),
     )
 
-    # 車体は金のシャベルの、タイヤ 1 本は minecraft:air の、この車種の番号に登録する。
-    registered = {
-        registration.BODY: registration.body(parts, shown(part("glass", glass, {"glass": "glass"})), steering),
-        registration.WHEEL: wheel,
-    }
-    for item, model in registered.items():
-        write_json(os.path.join(assets, "items", item + ".json"), registration.definition(item, {NUMBER: model}))
+    # 金のシャベルの、この車種の番号に登録する。
+    car = registration.car(parts, shown(part("glass", glass, {"glass": "glass"})), steering, wheel)
+    write_json(os.path.join(assets, "items", registration.ITEM + ".json"), registration.definition({NUMBER: car}))
 
     # config.yml に書く値。scale が 1.6 のとき、モデルの 1 単位は 0.1 ブロック。
     unit = 1.6 / 16

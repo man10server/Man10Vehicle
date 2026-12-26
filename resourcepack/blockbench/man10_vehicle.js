@@ -66,6 +66,8 @@
 	const GLASS_APART = 3, GLASS_ONLY = 4;
 	// ハンドルも、プラグインが車体と別に表示して、前輪と一緒に回す。フラグの意味は窓と同じ。
 	const STEERING_APART = 5, STEERING_ONLY = 6;
+	// 立っていると、タイヤ 1 本だけを描く。車体からタイヤを外すフラグは、上の WHEELS_APART。
+	const WHEEL_ONLY = 7;
 	// 点灯したランプを、消えているランプよりどれだけ大きくするか。
 	const LAMP_GROW = 0.1;
 	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
@@ -544,10 +546,11 @@
 			const each = rims.map(({ rim }) => [rim.id, shown(`${shape}_${rim.id}`)]);
 			return each.length > 1 ? chosen(0, each.slice(1), each[0][1]) : each[0][1];
 		};
-		let wheelItem = EMPTY;
+		// プラグインが車体と別に表示して転がす、タイヤ 1 本。
+		let wheel = null;
 		if (rims.length) {
 			parts.push(flagged(WHEELS_APART, EMPTY, rimmed('wheels', placed)));
-			wheelItem = rimmed('wheel', lone);
+			wheel = rimmed('wheel', lone);
 		}
 
 		// 付け替えられるパーツ。0 番はホイール、1 番はクラクション。
@@ -623,6 +626,7 @@
 			parts.push(flagged(GLASS_APART, EMPTY, shown));
 			car = flagged(GLASS_ONLY, shown, car);
 		}
+		if (wheel) car = flagged(WHEEL_ONLY, wheel, car);
 		if (faces > MAX_FACES) warnings.push(`面が ${faces} あります。${MAX_FACES} 以下が目安です（多いほどゲームが重くなります）`);
 
 		// 画面のスロットに、斜めから見た車がちょうど収まる大きさにする。
@@ -677,7 +681,7 @@
 				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt,
 			},
 		});
-		return { problems, settings, files, config, faces, items: { golden_shovel: car, air: wheelItem } };
+		return { problems, settings, files, config, faces, car };
 	}
 
 	const quoted = text => /^[^\s\-?:,\[\]{}#&*!|>'"%@`][^:#,\[\]{}'"]*$/.test(text) && !/^(true|false|null|yes|no|on|off|~|[\d.+-]+)$/i.test(text.trim())
@@ -726,14 +730,16 @@
 
 	// --- リソースパックへ書き込む ---------------------------------------------------------------
 
-	const UNREGISTERED = { golden_shovel: { type: 'minecraft:model', model: 'minecraft:item/golden_shovel' }, air: EMPTY };
+	// 車を登録するアイテムと、登録のない番号で表示するもの（ゲームの元の見た目）。
+	const ITEM = 'golden_shovel';
+	const UNREGISTERED = { type: 'minecraft:model', model: 'minecraft:item/golden_shovel' };
 
-	/** 番号の登録（items/<item>.json）の内容 [current] に、[number] 番として [model] を足す。ほかの番号は変えない。 */
-	function register(item, current, number, model, id) {
-		const definition = current ?? { model: { type: 'minecraft:range_dispatch', property: 'minecraft:custom_model_data', entries: [], fallback: UNREGISTERED[item] } };
+	/** 番号の登録（items/golden_shovel.json）の内容 [current] に、[number] 番として [model] を足す。ほかの番号は変えない。 */
+	function register(current, number, model, id) {
+		const definition = current ?? { model: { type: 'minecraft:range_dispatch', property: 'minecraft:custom_model_data', entries: [], fallback: UNREGISTERED } };
 		const dispatch = definition.model;
-		if (dispatch?.type?.replace('minecraft:', '') !== 'range_dispatch' || !Array.isArray(dispatch.entries)) throw `items/${item}.json が、番号で登録する形になっていません`;
-		const same = JSON.stringify(UNREGISTERED[item]);
+		if (dispatch?.type?.replace('minecraft:', '') !== 'range_dispatch' || !Array.isArray(dispatch.entries)) throw `items/${ITEM}.json が、番号で登録する形になっていません`;
+		const same = JSON.stringify(UNREGISTERED);
 		const existing = dispatch.entries.find(entry => entry.threshold === number);
 		if (existing && JSON.stringify(existing.model) !== same && !JSON.stringify(existing.model).includes(`${CATEGORY}/${id}/`)) {
 			const used = new Set(dispatch.entries.filter(entry => JSON.stringify(entry.model) !== same).map(entry => entry.threshold));
@@ -744,7 +750,7 @@
 		if (existing) existing.model = model;
 		else dispatch.entries.push({ threshold: number, model });
 		// 「渡された数以下で、最も大きい番号」が選ばれるので、次の番号が空いていれば、元の見た目に戻す。
-		if (!dispatch.entries.some(entry => entry.threshold === number + 1)) dispatch.entries.push({ threshold: number + 1, model: UNREGISTERED[item] });
+		if (!dispatch.entries.some(entry => entry.threshold === number + 1)) dispatch.entries.push({ threshold: number + 1, model: UNREGISTERED });
 		dispatch.entries.sort((a, b) => a.threshold - b.threshold);
 		return definition;
 	}
@@ -760,10 +766,8 @@
 	function writePack(fs, path, pack, built) {
 		const { id, number } = built.settings, assets = path.join(pack, 'assets', 'minecraft'), writes = [];
 		const read = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-		for (const item in built.items) {
-			const file = path.join(assets, 'items', item + '.json');
-			writes.push([file, JSON.stringify(register(item, read(file), number, built.items[item], id), null, 2) + '\n']);
-		}
+		const registration = path.join(assets, 'items', ITEM + '.json');
+		writes.push([registration, JSON.stringify(register(read(registration), number, built.car, id), null, 2) + '\n']);
 		// textures/man10 の絵を、ゲームに読ませるための設定。
 		const atlasFile = path.join(assets, 'atlases', 'blocks.json'), atlas = read(atlasFile) ?? { sources: [] };
 		if (!atlas.sources.some(source => source.source === 'man10' && source.prefix === 'man10/')) {
