@@ -53,7 +53,7 @@
 	const COMMON = 'man10/common';
 
 	// テクスチャの名前と、書き出すときの扱い。リムは「リム <id> <表示名>」という名前で、いくつでも足せる。
-	// common のある素材は、1 色で、その色が共通の色（か、色を合わせる前の [was]）のままなら、共通のテクスチャを指す。
+	// 1 色の素材は、同じ色の共通のテクスチャがあれば、それを指す。色を合わせる前の色（was）のままの素材は、common を指す。
 	// 塗装は、ゲームで色を掛けるための白い絵にして書き出すので、1 色なら何色でも白を指す。
 	const MATERIALS = {
 		'塗装': { file: 'paint', slot: SLOT.body, common: 'white' },
@@ -374,6 +374,9 @@
 		return best;
 	}
 
+	/** [r, g, b] の色を、1 つの数にする。 */
+	const rgb = color => color[0] << 16 | color[1] << 8 | color[2];
+
 	const brightness = (r, g, b) => r * 0.299 + g * 0.587 + b * 0.114;
 
 	/** [texture] の濃淡だけを残し、一番多い色を [color] に置き換えた絵。[color] が白なら、ゲームで塗装するための絵になる。 */
@@ -414,7 +417,8 @@
 	 * いま開いている車から、書き出すファイルと config.yml の設定を作る。
 	 * errors があるときは書き出せない。warnings は、書き出せるが、直したほうがよいこと。
 	 */
-	function build() {
+	/** 車を書き出す中身にする。[packCommons] は、書き出し先のリソースパックに入っている共通のテクスチャ（名前と色の組）。 */
+	function build(packCommons = []) {
 		const settings = settingsOf(Project), unit = unitOf(settings), problems = { errors: [], warnings: [], flicker: [] };
 		const { errors, warnings } = problems;
 		const files = {}, textures = {};
@@ -453,16 +457,23 @@
 			return plainness.get(texture);
 		};
 
-		// 共通のテクスチャのうち、この車が使うもの。
-		const commons = new Set();
+		// 共通のテクスチャの、色ごとの名前。同じ色がいくつもあれば、このプラグインが決めている名前を先に使う。
+		const palette = new Map();
+		for (const [name, color] of [...Object.entries(COMMON_COLORS), ...packCommons]) {
+			if (!palette.has(rgb(color))) palette.set(rgb(color), name);
+		}
+		// 共通のテクスチャのうち、この車が使うものと、1 色なのに共通のテクスチャに同じ色がなかった素材。
+		const commons = new Set(), uncommon = new Map();
 		/** 素材 [material] が共通のテクスチャで足りるなら、その名前。足りなければ null。 */
 		const commonOf = material => {
-			if (!material.common || !isPlain(material.texture)) return null;
+			if (material.rim || !isPlain(material.texture)) return null;
 			const now = pixelsOf(material.texture).image.data.slice(0, 4);
 			if (now[3] !== 255) return null;
 			if (material.slot === SLOT.body || material.slot === SLOT.sub) return material.common;
-			const same = other => other && other.every((value, channel) => value === now[channel]);
-			return same(COMMON_COLORS[material.common]) || same(material.was) ? material.common : null;
+			const color = rgb(now);
+			if (material.common && (color === rgb(COMMON_COLORS[material.common]) || (material.was && color === rgb(material.was)))) return material.common;
+			if (!palette.has(color)) uncommon.set(material.file, { name: material.name, color });
+			return palette.get(color) ?? null;
 		};
 		/** 素材 [material] のテクスチャを、モデルから指すときの名前。車ごとの絵が要るなら、書き出すものに加える。 */
 		const useTexture = material => {
@@ -477,7 +488,7 @@
 		};
 		/** 点灯した [lamp] のテクスチャを、モデルから指すときの名前。 */
 		const useGlow = lamp => {
-			const { common, color } = LAMPS[lamp];
+			const { color } = LAMPS[lamp], common = LAMPS[lamp].common ?? palette.get(rgb(color));
 			if (common) {
 				commons.add(common);
 				return `${COMMON}/${common}`;
@@ -718,7 +729,10 @@
 				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt,
 			},
 		});
-		return { problems, settings, files, config, faces, car, commons: [...commons] };
+		// 共通のテクスチャにない色には、いちばん近い色を添える。
+		const near = color => [...palette].map(([other, name]) => ({ name, color: other, far: [16, 8, 0].reduce((sum, shift) => sum + ((color >> shift & 255) - (other >> shift & 255)) ** 2, 0) }))
+			.reduce((best, each) => each.far < best.far ? each : best);
+		return { problems, settings, files, config, faces, car, commons: [...commons], uncommon: [...uncommon.values()].map(each => ({ ...each, near: near(each.color) })) };
 	}
 
 	const quoted = text => /^[^\s\-?:,\[\]{}#&*!|>'"%@`][^:#,\[\]{}'"]*$/.test(text) && !/^(true|false|null|yes|no|on|off|~|[\d.+-]+)$/i.test(text.trim())
@@ -911,7 +925,7 @@
 		// 共通のテクスチャは、Man10 のリソースパックには初めから入っている。入っていないパックにだけ足す。
 		for (const name of built.commons) {
 			const file = path.join(assets, 'textures', ...COMMON.split('/'), name + '.png');
-			if (!fs.existsSync(file)) writes.push([file, png(solid(COMMON_COLORS[name]))]);
+			if (!fs.existsSync(file) && COMMON_COLORS[name]) writes.push([file, png(solid(COMMON_COLORS[name]))]);
 		}
 		writes.push([path.join(pack, `config-${id}.yml`), '# config.yml の models: の中に貼り付けてください。\n' + built.config]);
 		for (const [file, data] of writes) {
@@ -988,27 +1002,56 @@
 					return false;
 				}
 				this.hide();
-				exportTo(pack, built);
+				exportTo(pack);
 			},
 		}).show();
 	}
 
-	function exportTo(pack, built, confirmed = false) {
+	/** リソースパック [pack] に入っている共通のテクスチャのうち、1 色のものの名前と色。 */
+	async function commonsIn(fs, path, pack) {
+		const folder = path.join(pack, 'assets', 'minecraft', 'textures', ...COMMON.split('/'));
+		if (!fs.existsSync(folder)) return [];
+		// 動く絵（.mcmeta が付いたもの）は、1 色に見えても使わない。
+		const names = fs.readdirSync(folder).filter(name => /^[a-z0-9_.-]+\.png$/.test(name) && !fs.existsSync(path.join(folder, name + '.mcmeta'))).sort();
+		const found = await Promise.all(names.map(async name => {
+			try {
+				const image = await createImageBitmap(new Blob([fs.readFileSync(path.join(folder, name))]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+				const canvas = document.createElement('canvas');
+				canvas.width = image.width;
+				canvas.height = image.height;
+				const context = canvas.getContext('2d');
+				context.drawImage(image, 0, 0);
+				const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+				return data[3] === 255 && data.every((value, at) => value === data[at % 4]) ? [name.slice(0, -4), [data[0], data[1], data[2]]] : null;
+			} catch (error) {
+				console.warn(`${name}: ${error}`);
+				return null;
+			}
+		}));
+		return found.filter(Boolean);
+	}
+
+	async function exportTo(pack, confirmed = false) {
 		const fs = requireNativeModule('fs', { scope: pack, message: '選んだリソースパックに、車のファイルを書き込みます。' });
 		if (!fs) return;
-		const path = requireNativeModule('path'), { id } = built.settings;
+		const path = requireNativeModule('path'), { id } = settingsOf(Project);
 		const ask = message => Blockbench.showMessageBox({ title: '確認', message, icon: 'warning', buttons: ['書き込む', 'やめる'], confirm: 0, cancel: 1 }, button => {
-			if (button === 0) exportTo(pack, built, true);
+			if (button === 0) exportTo(pack, true);
 		});
 		try {
 			if (!confirmed) {
 				const contents = fs.readdirSync(pack).filter(name => !name.startsWith('.'));
 				if (contents.length && !contents.includes('assets')) return ask('このフォルダには assets がなく、リソースパックではないようです。ここに書き込みますか？');
-				if (built.settings.exported_to !== pack && fs.existsSync(path.join(pack, 'assets', 'minecraft', 'models', ...CATEGORY.split('/'), id))) {
+				if (settingsOf(Project).exported_to !== pack && fs.existsSync(path.join(pack, 'assets', 'minecraft', 'models', ...CATEGORY.split('/'), id))) {
 					return ask(`このリソースパックには、すでに ${escaped(id)} という車があります。上書きしますか？`);
 				}
 			}
+			// 1 色の素材を、書き出し先に入っている共通のテクスチャに合わせるので、ここで組み立て直す。
+			const packCommons = await commonsIn(fs, path, pack), built = build(packCommons);
+			if (built.problems.errors.length) return say('書き出す前に、直してください', list(built.problems.errors), 'error');
 			const count = writePack(fs, path, pack, built);
+			// 共通のテクスチャを持たないパック（この車だけのパックなど）では、知らせても合わせようがない。
+			const uncommon = packCommons.length ? built.uncommon.map(({ name, color, near }) => `${escaped(name)}（${hex(color)}。近い色は ${escaped(near.name)} ${hex(near.color)}）`) : [];
 			localStorage.setItem(ID + '_pack', pack);
 			Project[ID] = { ...settingsOf(Project), exported_to: pack };
 			Project.saved = false;
@@ -1019,6 +1062,7 @@
 				singleButton: true,
 				form: {
 					done: { type: 'info', text: `${count} 個のファイルを書き込みました（面の数: ${built.faces}）。\n\n次の設定を、サーバーの config.yml の models: の中に貼り付けてください。同じものを config-${escaped(id)}.yml にも保存しました。` },
+					...(uncommon.length ? { uncommon: { type: 'info', text: `次の 1 色の素材は、このリソースパックの共通のテクスチャ（textures/${COMMON}）に同じ色がないので、この車のフォルダに書きました。共通の色に塗り直すと、共通のテクスチャを使います: ${uncommon.join('、')}` } } : {}),
 					config: { type: 'textarea', label: 'config.yml', value: built.config, height: 320, share_text: true, full_width: true },
 				},
 			}).show();
