@@ -60,6 +60,9 @@ class Vehicle private constructor(
     // この tick に行く手を塞いだのが、ほかの車だったかどうか。
     private var struckVehicle = false
 
+    // この tick の前進で、最後に進んだ先の地面が、進む前と同じ高さにあったかどうか。
+    private var onLevelGround = false
+
     /**
      * この車の近くにある、ほかの車の範囲を調べる手段。走っている間、行く手を塞ぐ車がないかを確かめるのに使う。
      * 決めていなければ、ほかの車とはぶつからない。
@@ -178,7 +181,9 @@ class Vehicle private constructor(
         val fromZ = z
         val hit = advance(world, carried, previousHeading)
         drivenDistance += hypot(x - fromX, z - fromZ)
-        val fall = settle(world)
+        // 平らな所を走っている間は、前進の最後に調べた地面が、そのまま足元の地面になる。同じ場所をもう一度調べても
+        // 結果は変わらないので、省く。段差を上り下りしたとき、何かに塞がれたとき、落ちている間は、今までどおり調べる。
+        val fall = if (onLevelGround && fallSpeed == 0.0 && fellFrom.isNaN()) 0.0 else settle(world)
 
         entities.moveTo(x, y, z, heading)
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
@@ -212,6 +217,7 @@ class Vehicle private constructor(
      */
     private fun advance(world: World, carried: Double, previousHeading: Float): Double {
         struckVehicle = false
+        onLevelGround = false
         if (speed == 0.0) return 0.0
         val fromX = x
         val fromZ = z
@@ -241,6 +247,7 @@ class Vehicle private constructor(
         repeat(steps) {
             val ground = groundAt(x + strideX, z + strideZ)
             if (ground == null) {
+                onLevelGround = false
                 struckVehicle = entersVehicle(x + strideX, z + strideZ)
                 // ぶつかった強さは、実際に出ていた速さで測る。この tick に入る前の速度か、その後ブレーキで落ちた速度の小さいほう。
                 // この tick で加速した分は、まだその速さで走っていない。それも数えると、壁に押し付けられた車が、
@@ -264,6 +271,7 @@ class Vehicle private constructor(
             }
             x += strideX
             z += strideZ
+            onLevelGround = ground == y
             if (!ground.isNaN()) y = ground
             if (pose != null) pose = Outline(world, x, z, heading, model, y)
         }
