@@ -120,7 +120,7 @@ class TuningMenus(
         Upgrade.entries.zip(UPGRADE_COLUMNS).forEach { (upgrade, column) ->
             drawUpgrade(menu, player, record, model, upgrade, column)
         }
-        drawDurability(menu, player, record, left, model.durability)
+        drawDurability(menu, player, record, model, left)
     }
 
     /** 強化 1 種類分の列。上の行に [upgrade] のメーター、その下に次のレベルを買うボタンを置く。 */
@@ -175,7 +175,9 @@ class TuningMenus(
     }
 
     /** 一番下の行。車体の残りの耐久力を示すバーと、修理するボタンを置く。 */
-    private fun drawDurability(menu: Menu, player: Player, record: VehicleRecord, left: Int, durability: Int) {
+    private fun drawDurability(menu: Menu, player: Player, record: VehicleRecord, model: VehicleModel, left: Int) {
+        val durability = model.durability
+        val scrapped = record.damage >= durability
         val share = left.toDouble() / durability
         val lit = ceil(share * DURABILITY_SLOTS.size).toInt()
         val colour = when {
@@ -191,7 +193,8 @@ class TuningMenus(
         val lore = ArrayList<Component>()
         lore += label
         if (record.damage > 0) {
-            lore += labelled("費用", Messages.price(payments.describe(settings.repairCost)))
+            if (scrapped) lore += Component.text("廃車になっています。修理するまで出せません", NamedTextColor.RED)
+            lore += labelled("費用", Messages.price(payments.describe(settings.repairCost(model, record.damage))))
             lore += Component.empty()
             lore += Component.text("クリックで修理", NamedTextColor.GREEN)
             menu.buttons[REPAIR_SLOT] = {
@@ -203,7 +206,7 @@ class TuningMenus(
         }
         menu.inventory.setItem(
             REPAIR_SLOT,
-            item(Material.ANVIL, Component.text("修理", NamedTextColor.AQUA, TextDecoration.BOLD), lore),
+            item(Material.ANVIL, Component.text(if (scrapped) "廃車を修理" else "修理", NamedTextColor.AQUA, TextDecoration.BOLD), lore),
         )
     }
 

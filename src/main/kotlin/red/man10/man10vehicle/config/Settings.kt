@@ -56,6 +56,8 @@ data class Settings(
     val lampGlow: LampGlowSpec,
     /** ダメージを受けた車を修理する費用。ダメージの大きさによらず一定。 */
     val repairCost: Cost,
+    /** 廃車になった車を修理する費用。その車の価格に対する割合で表す。 */
+    val scrapRepairRate: Double,
     val ticket: TicketSpec,
     val paint: PaintSpec,
     /** 車を使えるワールドの名前（config.yml に書かれたとおり）。ほかのワールドでは車を出せない。 */
@@ -89,6 +91,13 @@ data class Settings(
     }
 
     /** [tuning] の強化をした車が、衝突してもダメージを受けない確率。 */
+    /**
+     * ダメージが [damage] の [model] の車を修理する費用。耐久力が尽きた車（廃車）は、車の価格に [scrapRepairRate] を掛けた額
+     * （端数は切り上げ）か、車種で決めた額。それ以外は [repairCost]。
+     */
+    fun repairCost(model: VehicleModel, damage: Int): Cost =
+        if (damage >= model.durability) model.scrapRepair ?: (model.price * scrapRepairRate) else repairCost
+
     fun toughness(tuning: Tuning): Double = upgrade(Upgrade.TOUGHNESS).effect(tuning.level(Upgrade.TOUGHNESS))
 
     /** [tuning] の強化をした車の鍵を光らせるか。 */
@@ -170,6 +179,9 @@ data class Settings(
             require(paintColors.size in 1..PaintSpec.MAX_COLORS) { "paint.colors の色は 1〜${PaintSpec.MAX_COLORS} 個にしてください（現在 ${paintColors.size} 個）" }
             val paint = PaintSpec(costAt(config, "paint.cost"), paintColors)
             val repairCost = costAt(config, "repair.cost")
+            // 項目のない config.yml（この設定ができる前のもの）では、価格の 1 割。
+            val scrapRepairRate = config.getDouble("repair.scrap_rate", 0.1)
+            require(scrapRepairRate >= 0.0) { "repair.scrap_rate は 0 以上にしてください（現在の値: $scrapRepairRate）" }
             val parking = ParkingSpec(config.getStringList("parking.worlds"), config.getInt("parking.limit"))
             require(parking.limit >= 0) { "parking.limit は 0 以上にしてください（現在の値: ${parking.limit}）" }
             return Settings(
@@ -185,6 +197,7 @@ data class Settings(
                 sinkDepth,
                 lampGlow,
                 repairCost,
+                scrapRepairRate,
                 ticket,
                 paint,
                 config.getStringList("allowed_worlds"),

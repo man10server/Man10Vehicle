@@ -25,9 +25,11 @@
 #     engine_braking:       アクセルを離したときの減速（m/s²。省略すると 0.8）。ブレーキを踏まずに、ゆっくり速度が落ちます。
 #                           0.8 なら、時速 43 km から止まるまでに約 15 秒、約 90 m 進みます。
 #                           だれも乗っていない車は、この値に関係なく、すぐに止まります。
-#   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると廃車になります（車が登録ごと消えます）。
+#   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると廃車になります（修理するまで出せなくなります）。
 #   price_multiplier: カスタマイズの価格の倍率（省略すると 1.0）。config.yml の upgrades の基準価格に掛けます。
 #   price:            車の価格。書き方は upgrades の costs と同じです。
+#   scrap_repair:     廃車になったときの修理の費用（省略できます）。書き方は price と同じです。
+#                     省略すると、price に config.yml の repair.scrap_rate を掛けた額になります。
 #   wheels:           タイヤ（省略可）。書くと、タイヤを車体とは別に表示して動かします。
 #                     省略すると、タイヤは車体のモデルに含まれたままで動きません。
 #                     動かすと、走っている車 1 台・見ている 1 人あたりの通信量が 2〜3 倍になります（docs/負荷レポート.md）。
@@ -68,7 +70,7 @@ performance:
   zero_to_100_seconds: 8.5
   turning_radius: 4.8
   braking_distance: 45
-durability: 5
+durability: 10
 price: { ticket: 16 }
 wheels:
   radius: 0.3

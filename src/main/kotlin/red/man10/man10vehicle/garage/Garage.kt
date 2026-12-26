@@ -15,10 +15,12 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.giveOrDrop
+import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
+import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -41,10 +43,14 @@ class Garage(
     private val vehicles: VehicleManager,
     private val locks: VehicleLocks,
     private val parking: Parking,
+    private val payments: Payments,
     private val store: SettingsStore,
 ) : Listener {
 
     private val settings: Settings get() = store.current
+
+    /** 廃車になっている車の鍵を、修理の画面を開ける人が使ったときに、その人と鍵を伝える先。 */
+    var onScrappedKey: (Player, KeyData) -> Unit = { _, _ -> }
 
     // 読み込み中の車。2 回目のクリックで 2 台目を出さないようにする。
     private val loading = HashSet<UUID>()
@@ -57,13 +63,6 @@ class Garage(
             background.run({ repository.setDamage(id, damage) }) { result ->
                 result.exceptionOrNull()?.let { e ->
                     plugin.logger.log(Level.SEVERE, "車 $id のダメージを保存できませんでした", e)
-                }
-            }
-        }
-        vehicles.onScrapped = { id ->
-            background.run({ repository.delete(id) }) { result ->
-                result.exceptionOrNull()?.let { e ->
-                    plugin.logger.log(Level.SEVERE, "廃車になった車 $id の登録を消せませんでした", e)
                 }
             }
         }
@@ -167,6 +166,17 @@ class Garage(
                 return@lookUp
             }
             val model = found?.let { lookup.modelOf(player, it) }
+            // 耐久力が尽きた車は、廃車になっている。修理するまで出せない。
+            if (model != null && found.damage >= model.durability) {
+                loading.remove(key.vehicleId)
+                player.sendMessage(Messages.error("この車は廃車になっています。"))
+                player.sendMessage(
+                    Messages.detail("修理すると、また出せます。修理代: ").append(Messages.price(payments.describe(settings.repairCost(model, found.damage)))),
+                )
+                // 修理は /vehicle tune の画面でする。そのコマンドを使える人には、そのまま画面を開く。
+                if (player.hasPermission(Permissions.USER)) onScrappedKey(player, key)
+                return@lookUp
+            }
             val ground = clicked ?: player.location
             val heading = player.location.yaw
             if (model == null || !Vehicle.fits(model, ground, heading)) {
