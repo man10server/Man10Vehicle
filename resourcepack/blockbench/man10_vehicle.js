@@ -1432,6 +1432,31 @@
 		}, 0);
 	};
 
+	/**
+	 * プラグインより先に開かれていた車の設定を、保存してあるファイルから読み直す。
+	 *
+	 * Blockbench は、起動時にプラグインの読み込みが長引くと、それを待たずにモデルを開く（ファイルを指定して起動したとき）。
+	 * そのとき開かれたモデルは、まだプラグインが設定の置き場所を登録していないので、ファイルの中の設定を読み捨てている。
+	 * そのままにすると、設定が初期値に戻り、保存したときにファイルからも消える。
+	 */
+	function recoverSettings() {
+		for (const project of ModelProject.all) {
+			if (project.format?.id !== 'java_block' || !project.save_path || Object.keys(project[ID] || {}).length) continue;
+			Blockbench.read([project.save_path], { readtype: 'text', errorbox: false }, files => {
+				let saved;
+				try {
+					saved = JSON.parse(files[0].content)[ID];
+				} catch {
+					// 圧縮して保存したファイルなどは読めない。設定は、初期値のままになる。
+					return;
+				}
+				if (!saved || typeof saved !== 'object' || Object.keys(project[ID] || {}).length) return;
+				project[ID] = saved;
+				refresh();
+			});
+		}
+	}
+
 	Plugin.register(ID, {
 		title: 'Man10Vehicle',
 		author: 'Man10',
@@ -1443,7 +1468,9 @@
 		// テンプレートに入っている車の設定を読めるよう、ファイルを開く前に読み込んでおく。
 		await_loading: true,
 		onload() {
-			disposables.push(new Property(ModelProject, 'object', ID, { default: {}, exposed: false, condition: { formats: ['java_block'] } }));
+			// 条件は、そのモデル自身の形式で決める。{ formats } と書くと、いま画面に出ているモデルの形式で決まってしまう。
+			disposables.push(new Property(ModelProject, 'object', ID, { default: {}, exposed: false, condition: project => project?.format?.id === 'java_block' }));
+			recoverSettings();
 			disposables.push(Blockbench.addCSS(STYLE));
 			const actions = [
 				new Action(ID + '_settings', { name: '車の設定', icon: 'tune', condition: isCar, click: editSettings }),
