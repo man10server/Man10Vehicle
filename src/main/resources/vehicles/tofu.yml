@@ -95,6 +95,5 @@ options:
     icon: GOAT_HORN
     choices:
       - { id: horn, name: ノーマル, sound: 'minecraft:item.goat_horn.sound.1' }
-      - { id: deep, name: 低音, sound: 'minecraft:item.goat_horn.sound.6', cost: { money: 10000 } }
       - { id: air, name: エアホーン, sound: 'minecraft:item.goat_horn.sound.5', cost: { money: 10000 } }
-      - { id: bell, name: ベル, sound: 'minecraft:block.bell.use', cost: { money: 10000 } }
+      - { id: bell, name: ベル, sound: 'minecraft:slot.chance11', cost: { money: 200000 } }
