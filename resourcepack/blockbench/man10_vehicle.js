@@ -96,7 +96,7 @@
 
 	const DEFAULTS = {
 		id: '', name: '', number: 20, scale: 1.6, rider_scale: 0.75,
-		max_speed: 0.6, acceleration: 0.2, turn_rate: 4, durability: 15, price: 3, trunk: 9,
+		max_speed: 0.6, acceleration: 0.2, turn_rate: 4, durability: 15, price: 3,
 		exported_to: '',
 	};
 
@@ -473,7 +473,6 @@
 		if (!/^[a-z0-9_]{1,32}$/.test(settings.id)) errors.push('「車の設定」で、車種 id を半角の英小文字・数字・_ で決めてください');
 		if (!settings.name.trim()) errors.push('「車の設定」で、表示名を決めてください');
 		if (!Number.isInteger(settings.number) || settings.number < 1) errors.push('「車の設定」の番号は、1 以上の整数にしてください');
-		if (!Number.isInteger(settings.trunk) || settings.trunk < 0 || settings.trunk > 54 || settings.trunk % 9) errors.push('トランクは、0〜54 の 9 の倍数にしてください');
 
 		const body = bodyNodes().flatMap(node => boxesIn(node, problems));
 		const size = sizeOf(body), wheels = wheelsOf(), seats = seatsOf();
@@ -851,7 +850,6 @@
 			`    durability: ${settings.durability}`,
 			'    price_multiplier: 1.0',
 			`    price: { ticket: ${settings.price} }`,
-			`    trunk: ${settings.trunk}`,
 			'    wheels:',
 			`      radius: ${round(radius, 3)}`,
 			'      places:',
@@ -1382,7 +1380,6 @@
 				turn_rate: { type: 'number', label: '曲がりやすさ', value: before.turn_rate, min: 0.5, max: 20, step: 0.5 },
 				durability: { type: 'number', label: '耐久力', value: before.durability, min: 1, step: 1 },
 				price: { type: 'number', label: '値段（カーチケット）', value: before.price, min: 0, step: 1 },
-				trunk: { type: 'number', label: 'トランクのスロット', value: before.trunk, min: 0, max: 54, step: 9 },
 			},
 			onConfirm(form) {
 				const after = { ...before };
