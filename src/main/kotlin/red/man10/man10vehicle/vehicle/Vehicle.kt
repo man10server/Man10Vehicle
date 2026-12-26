@@ -1,5 +1,6 @@
 package red.man10.man10vehicle.vehicle
 
+import org.bukkit.Fluid
 import org.bukkit.Location
 import org.bukkit.World
 import org.bukkit.entity.Entity
@@ -29,6 +30,9 @@ class Vehicle private constructor(
     /** 1 tick 分の操作。[throttle] と [steer] は -1・0・1 のどれかで、後退と左がマイナス。 */
     class Controls(val throttle: Int, val steer: Int, val brake: Boolean)
 
+    /** 車が沈む液体。 */
+    enum class Liquid { WATER, LAVA }
+
     /**
      * 1 tick の間に車がぶつかったもの。[speed] は行く手の何かに当たったときの速さ（最高速度に対する割合）、
      * [fall] は着地するまでに落ちた高さ（ブロック）。当たっていない・落ちていないほうは 0。
@@ -51,6 +55,9 @@ class Vehicle private constructor(
     private var fellFrom = Double.NaN
 
     private var braking = false
+
+    // だれも操作しないまま止まっている tick 数。足元の地面を確かめる間隔を数える。
+    private var idleTicks = 0
 
     /** 出してから走った水平方向の距離（ブロック）。後退も数える。 */
     var drivenDistance = 0.0
@@ -80,6 +87,9 @@ class Vehicle private constructor(
 
     /** 底面の中心の位置。車が乗っている地面の高さにある。 */
     val location: Location get() = entities.location
+
+    /** 車がいま、深さ [depth] ブロック以上の水か溶岩に浸かっていれば、その液体。数え方は [sunkAt] のとおり。 */
+    fun sunkIn(depth: Double): Liquid? = sunkAt(entities.world, x, y, z, depth)
 
     /** 地面の上で止まっているかどうか。 */
     val isStopped: Boolean get() = speed == 0.0 && fallSpeed == 0.0
@@ -123,6 +133,9 @@ class Vehicle private constructor(
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
             // だれも操作していない車が止まっている。位置は変わらないので、見た目だけを落ち着かせる。
             braking = false
+            // 足元の地面は、後からなくなることがある（ブロックを壊された、空中に出された）。ときどき確かめて、
+            // なくなっていれば落とし始める。落ち始めた車は、次の tick から、着地するまで毎 tick 進める。
+            if (idleTicks++ % GROUND_CHECK_TICKS == 0) settle(entities.world)
             // 位置は同じでも呼んでおく。走っている間に置いていかれた空席が、ここで正しい位置に戻る。
             entities.moveTo(x, y, z, heading)
             entities.light(braking, headlights)
@@ -130,12 +143,13 @@ class Vehicle private constructor(
             entities.animate(speed, steer = 0, now = true)
             return null
         }
+        idleTicks = 0
         // 「止まろうとしている」のは、ブレーキをかけているときと、進行方向と逆に入力しているとき。
         braking = controls != null && (controls.brake || controls.throttle * speed < 0)
         val throttle = if (controls == null || immobile) 0 else controls.throttle
         val steer = controls?.steer ?: 0
         val carried = speed
-        speed = performance.speedAfter(speed, throttle, brake = controls?.brake == true, driven = controls != null)
+        speed = performance.speedAfter(speed, throttle, brake = controls?.brake == true)
 
         val world = entities.world
         val previousHeading = heading
@@ -240,11 +254,50 @@ class Vehicle private constructor(
         // 落下の加速度（ブロック/tick²）。
         private const val GRAVITY = 0.08
 
+        // だれも操作しないまま止まっている車の、足元の地面を確かめる間隔（tick）。
+        private const val GROUND_CHECK_TICKS = 10
+
         // 行く手を調べ直すまでに進む距離の上限（ブロック）。
         private const val MAX_STRIDE = 0.4
 
         // 何かに塞がれて止まるとき、これより近くまでは寄せない距離（ブロック）。
         private const val CONTACT_GAP = 0.03
+
+        // 水源や溶岩源のブロックの、液面の高さ（ブロックの高さに対する割合）。液面は、ブロックの上の面より少し低い。
+        private const val SOURCE_HEIGHT = 8.0 / 9.0
+
+        // 地面ちょうどの高さを、その上のブロックとして数えるためのずらし幅。
+        private const val FLOOR_MARGIN = 1e-4
+
+        private fun liquidOf(fluid: Fluid): Liquid? = when (fluid) {
+            Fluid.WATER, Fluid.FLOWING_WATER -> Liquid.WATER
+            Fluid.LAVA, Fluid.FLOWING_LAVA -> Liquid.LAVA
+            else -> null
+        }
+
+        /**
+         * 底面の中心が ([x], [y], [z]) にある車が、深さ [depth] ブロック以上の水か溶岩に浸かっていれば、その液体を返す。
+         * 浸かっていなければ null。深さは、底面の中心で、底面から液面までを測る。
+         * 水源や溶岩源のブロック 1 つ分を深さ 1 と数え、流れている液体は、薄いほど浅い。
+         */
+        fun sunkAt(world: World, x: Double, y: Double, z: Double, depth: Double): Liquid? {
+            val blockX = Location.locToBlock(x)
+            val blockZ = Location.locToBlock(z)
+            if (!world.isChunkLoaded(blockX shr 4, blockZ shr 4)) return null
+            var blockY = Location.locToBlock(y + FLOOR_MARGIN)
+            val liquid = liquidOf(world.getFluidData(blockX, blockY, blockZ).fluidType) ?: return null
+            while (blockY < world.maxHeight) {
+                val fluid = world.getFluidData(blockX, blockY, blockZ)
+                if (liquidOf(fluid.fluidType) != liquid) break
+                val at = Location(world, blockX.toDouble(), blockY.toDouble(), blockZ.toDouble())
+                val height = min(fluid.computeHeight(at) / SOURCE_HEIGHT, 1.0)
+                if (blockY + height - y >= depth) return liquid
+                // 上まで詰まっていないブロックが、液面。
+                if (height < 1.0) break
+                blockY++
+            }
+            return null
+        }
 
         /** [model] の車を、中心を [ground]、前を [heading] に向けて置く空きがあるかどうか。 */
         fun fits(model: VehicleModel, ground: Location, heading: Float): Boolean = Footprint(model).fits(ground, heading)

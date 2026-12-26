@@ -1,6 +1,5 @@
 package red.man10.man10vehicle.vehicle
 
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -12,25 +11,23 @@ data class Performance(
     val turnRate: Double,
     /** ブレーキをかけている間、または進行方向と逆に入力している間の減速の強さ。 */
     val braking: Double,
-    /** 運転手がアクセルもブレーキも踏んでいない間の減速の強さ（エンジンブレーキ）。 */
+    /** アクセルもブレーキも踏んでいない間の減速の強さ（エンジンブレーキ）。運転手が降りた後の車も、この強さで減速する。 */
     val coasting: Double,
 ) {
     /**
      * いまの速度が [speed] のとき、1 tick 後の速度を返す。
-     * [throttle] は前進が 1、後退が -1、入力なしが 0。[brake] はブレーキ。[driven] は、操作している人（か自動運転）がいるか。
+     * [throttle] は前進が 1、後退が -1、入力なしが 0。[brake] はブレーキ。
      */
-    fun speedAfter(speed: Double, throttle: Int, brake: Boolean, driven: Boolean): Double {
+    fun speedAfter(speed: Double, throttle: Int, brake: Boolean): Double {
         fun slowedBy(amount: Double) = if (speed > 0) max(speed - amount, 0.0) else min(speed + amount, 0.0)
         return when {
             brake -> slowedBy(braking)
             // 進行方向と逆の入力は、まずブレーキとして働く。
             throttle > 0 -> if (speed < 0) slowedBy(braking) else min(speed + acceleration, maxSpeed)
             throttle < 0 -> if (speed > 0) slowedBy(braking) else max(speed - acceleration, -maxSpeed * REVERSE_RATIO)
-            // アクセルを離しただけなら、実車のように、ゆっくり減速する。
-            driven -> slowedBy(coasting)
-            // だれも乗っていない車は、遠くまで転がっていかないよう、すぐに止める。
-            abs(speed) < STOP_SPEED -> 0.0
-            else -> speed * FRICTION
+            // アクセルを離しただけなら、実車のように、ゆっくり減速する。走っている途中で運転手が降りた車も同じで、
+            // ブレーキはかからず、そのまま進んでいく。
+            else -> slowedBy(coasting)
         }
     }
 
@@ -65,11 +62,5 @@ data class Performance(
 
         // 後退の最高速度。前進の最高速度に対する割合。
         private const val REVERSE_RATIO = 0.375
-
-        // だれも乗っていない車が走っている間、1 tick ごとに残る速度の割合。
-        private const val FRICTION = 0.9
-
-        // これより遅くなったら止まったことにする速度（ブロック/tick）。
-        private const val STOP_SPEED = 0.005
     }
 }
