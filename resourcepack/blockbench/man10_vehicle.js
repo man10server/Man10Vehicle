@@ -195,6 +195,47 @@
 		return boxes;
 	}
 
+	// 面の向きと、その面に貼った絵の右と上が向く先（外から見て）。それぞれ [軸, 符号]。
+	const FACE_AXES = {
+		north: { normal: [2, -1], right: [0, -1], up: [1, 1] },
+		south: { normal: [2, 1], right: [0, 1], up: [1, 1] },
+		east: { normal: [0, 1], right: [2, -1], up: [1, 1] },
+		west: { normal: [0, -1], right: [2, 1], up: [1, 1] },
+		up: { normal: [1, 1], right: [0, 1], up: [2, -1] },
+		down: { normal: [1, -1], right: [0, 1], up: [2, 1] },
+	};
+
+	/**
+	 * ゲームが読める回転（±45° まで）に直した [box]。見た目は変わらない。
+	 * それより大きく回した箱は、90° 単位で向きを変えた箱に置き換えて、残りの角度だけ回す。
+	 */
+	function settled(box) {
+		if (!box.rotation || Math.abs(box.rotation.angle) <= 45 + 1e-4) return box;
+		const { axis, origin } = box.rotation, [b, c] = [(axis + 1) % 3, (axis + 2) % 3];
+		const quarters = Math.round(box.rotation.angle / 90), angle = box.rotation.angle - quarters * 90;
+		// 向き [軸, 符号] を、軸のまわりに 90° 回した向き。
+		const turn = ([along, sign]) => along === b ? [c, sign] : along === c ? [b, -sign] : [along, sign];
+		const same = (one, other, sign = 1) => one[0] === other[0] && one[1] === other[1] * sign;
+		let { from, to, faces } = box;
+		for (let count = 0; count < (quarters % 4 + 4) % 4; count++) {
+			const [low, high] = [from.slice(), to.slice()];
+			low[b] = origin[b] - (to[c] - origin[c]);
+			high[b] = origin[b] - (from[c] - origin[c]);
+			low[c] = origin[c] + (from[b] - origin[b]);
+			high[c] = origin[c] + (to[b] - origin[b]);
+			const turned = {};
+			for (const [side, face] of Object.entries(faces)) {
+				const normal = turn(FACE_AXES[side].normal), up = turn(FACE_AXES[side].up);
+				const [onto, axes] = Object.entries(FACE_AXES).find(([, each]) => same(each.normal, normal));
+				// 面の rotation は、絵を時計回りに回す角度。
+				const spin = same(up, axes.up) ? 0 : same(up, axes.right) ? 90 : same(up, axes.up, -1) ? 180 : 270;
+				turned[onto] = { ...face, rotation: (face.rotation + spin) % 360 };
+			}
+			[from, to, faces] = [low, high, turned];
+		}
+		return { ...box, from, to, faces, rotation: Math.abs(angle) > 1e-4 ? { axis, angle, origin } : null };
+	}
+
 	const groupsNamed = start => Outliner.root.filter(node => node instanceof Group && node.export !== false && node.name.startsWith(start));
 
 	function corners(box) {
@@ -500,8 +541,8 @@
 		/** [boxes] のうち [pick] に合う面を、モデル 1 つ分の JSON にする。面がなければ null。 */
 		const model = (boxes, pick = () => true, { glow = false } = {}) => {
 			const used = {}, elements = [];
-			for (const box of boxes) {
-				const faces = {};
+			for (const drawn of boxes) {
+				const box = settled(drawn), faces = {};
 				for (const side of SIDES) {
 					const face = box.faces[side];
 					if (!face || !pick(face.material)) continue;
