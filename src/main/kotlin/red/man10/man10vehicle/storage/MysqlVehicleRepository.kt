@@ -102,14 +102,6 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun delete(id: UUID): Unit = db.withConnection { connection ->
-        // 運転した人の記録と展示は、外部キーの ON DELETE CASCADE で一緒に消える。
-        connection.prepareStatement("DELETE FROM vehicle WHERE id = ?").use { statement ->
-            statement.setString(1, id.toString())
-            statement.executeUpdate()
-        }
-    }
-
     override fun setAppearance(id: UUID, appearance: Appearance): Unit = db.withConnection { connection ->
         connection.prepareStatement("UPDATE vehicle SET colors = ?, choices = ? WHERE id = ?").use { statement ->
             statement.setString(1, appearance.encodedColors)

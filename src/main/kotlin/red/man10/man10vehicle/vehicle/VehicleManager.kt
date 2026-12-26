@@ -78,9 +78,6 @@ class VehicleManager(
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 
-    /** 登録された車が、壊れるか、水や溶岩に沈んで廃車になるたびに、その ID を伝える先。 */
-    var onScrapped: (UUID) -> Unit = {}
-
     // 出ている車。出した順に並び、1 台を外すのに全体を探さなくて済む。
     private val entries = LinkedHashSet<ActiveVehicle>()
 
@@ -253,9 +250,8 @@ class VehicleManager(
         if (condition.isBroken || Random.nextDouble() < condition.toughness) return false
 
         condition.damage++
-        // 廃車になる車は、登録ごと消すので、ダメージは保存しない。
-        if (condition.isBroken) return true
         onDamaged(active.key.vehicleId, condition.damage)
+        if (condition.isBroken) return true
         val riders = vehicle.seats.mapNotNull { it.rider }
         if (!active.warned) {
             active.warned = true
@@ -274,16 +270,23 @@ class VehicleManager(
     }
 
     /**
-     * 耐久力が尽きたか、水や溶岩に沈んだ [active] を廃車にする。[sound] を鳴らし、乗っている人を降ろし、車をワールドから消して、
-     * 登録を消すよう伝える。乗っていた人と出した人には、[headline] で理由を知らせる。
+     * 耐久力が尽きたか、水や溶岩に沈んだ [active] を廃車にする。[sound] を鳴らし、乗っている人を降ろして、車をワールドから消す。
+     * 廃車になった車は、耐久力が尽きた車として登録に残り、修理するまで出せない。
+     * 乗っていた人と出した人には、[headline] で理由を知らせる。
      */
     private fun scrap(active: ActiveVehicle, sound: Sound, headline: String) {
         val vehicle = active.vehicle
         val at = vehicle.location
         val riders = vehicle.seats.mapNotNull { it.rider }
         at.world.playSound(at, sound, CRASH_VOLUME, BREAK_PITCH)
-        remove(active, scrapped = true)
-        val news = Messages.error(headline).append(Messages.note(" この車は登録から消え、鍵も使えなくなります。"))
+        // 水や溶岩に沈んだ車は、耐久力が残っていても、尽きたことにする。
+        val condition = active.condition
+        if (!condition.isBroken) {
+            condition.damage = condition.durability
+            onDamaged(active.key.vehicleId, condition.damage)
+        }
+        remove(active)
+        val news = Messages.error(headline).append(Messages.note(" 修理するまで、この車は出せません。$BROKEN_HELP"))
         riders.forEach { it.sendMessage(news) }
         // 出した人が乗っていなければ、その人にも知らせる。
         val bringer = plugin.server.getPlayer(active.bringer)
@@ -333,10 +336,8 @@ class VehicleManager(
     }
 
     /** [active] を管理から外して、ワールドから消す。どの索引も、登録したときのキーで直接外す。 */
-    /** [active] をワールドから消す。[scrapped] なら、廃車になった車として、走った記録を残さずに登録を消すよう伝える。 */
-    private fun remove(active: ActiveVehicle, scrapped: Boolean = false) {
-        // 廃車にした車の走った記録は、登録を消す処理と前後すると、消えた車に書き込もうとして失敗する。
-        if (!scrapped) logDrive(active)
+    private fun remove(active: ActiveVehicle) {
+        logDrive(active)
         entries.remove(active)
         byEntity.remove(active.vehicle.hitbox.uniqueId)
         active.vehicle.seats.forEach { byEntity.remove(it.carrier.uniqueId) }
@@ -345,7 +346,6 @@ class VehicleManager(
         active.vehicle.remove()
         if (active.bringer == STRESS) return
         onPutAway(active.key.vehicleId)
-        if (scrapped) onScrapped(active.key.vehicleId)
     }
 
     companion object {

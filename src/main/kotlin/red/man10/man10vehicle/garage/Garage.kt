@@ -60,13 +60,6 @@ class Garage(
                 }
             }
         }
-        vehicles.onScrapped = { id ->
-            background.run({ repository.delete(id) }) { result ->
-                result.exceptionOrNull()?.let { e ->
-                    plugin.logger.log(Level.SEVERE, "廃車になった車 $id の登録を消せませんでした", e)
-                }
-            }
-        }
     }
 
     /** [registrant] に登録された車の一覧を [viewer] に表示する。車ごとに鍵を再発行するボタンを付ける。 */
@@ -167,6 +160,13 @@ class Garage(
                 return@lookUp
             }
             val model = found?.let { lookup.modelOf(player, it) }
+            // 耐久力が尽きた車は、廃車になっている。修理するまで出せない。
+            if (model != null && found.damage >= model.durability) {
+                loading.remove(key.vehicleId)
+                player.sendMessage(Messages.error("この車は廃車になっています。"))
+                player.sendMessage(Messages.detail(VehicleManager.BROKEN_HELP))
+                return@lookUp
+            }
             val ground = clicked ?: player.location
             val heading = player.location.yaw
             if (model == null || !Vehicle.fits(model, ground, heading)) {
