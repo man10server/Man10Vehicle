@@ -257,7 +257,7 @@ class VehicleManager(
         val depth = settings.sinkDepth
         for (active in entries) {
             val vehicle = active.vehicle
-            val impact = vehicle.tick(settings.turnView)
+            val impact = vehicle.tick(settings.turnView, settings.steeringTicks)
             val liquid = if (depth > 0.0 && (everyone || !vehicle.isStopped)) vehicle.sunkIn(depth) else null
             when {
                 liquid != null -> sunk += active to liquid

@@ -285,14 +285,14 @@ internal class VehicleEntities private constructor(
     }
 
     /**
-     * タイヤを 1 tick 分転がし、前輪を [steer]（-1・0・1）の向きへ少し切ってから、車体とタイヤをいまの姿勢で描き直す。
+     * タイヤを 1 tick 分転がし、前輪をハンドルの切れ具合 [steering]（-1 から 1）に合わせてから、車体とタイヤをいまの姿勢で描き直す。
      * [speed] は車の速度。タイヤを描き直すのは [stanceTicks] tick ごとで、[now] ならすぐに描き直す。
      * 車体の向きは [aimBody] が決める。
      */
-    fun animate(speed: Double, steer: Int, now: Boolean) {
+    fun animate(speed: Double, steering: Double, now: Boolean) {
         model.wheels?.let { spec ->
             roll = (roll + (speed / spec.radius).coerceIn(-MAX_ROLL, MAX_ROLL)) % (Math.PI * 2)
-            lock += (steer * MAX_LOCK - lock).coerceIn(-LOCK_RATE, LOCK_RATE)
+            lock = steering * MAX_LOCK
         }
         val due = now || ++ticks % stanceTicks == 0
         aimBody(due, now)
@@ -560,9 +560,8 @@ internal class VehicleEntities private constructor(
         // 2 つの姿勢が半回転以上離れると、クライアントは近いほう（逆回り）でつないでしまう。
         private const val MAX_ROLL = 0.6
 
-        // 前輪が切れる角度の上限（度）と、1 tick に切れる角度（度）。
+        // 前輪が切れる角度の上限（度）。
         private const val MAX_LOCK = 28.0
-        private const val LOCK_RATE = 7.0
 
         // 車の大きさより外側まで描画される範囲（ブロック）。ミラーやウイングなど、モデルからはみ出す部分のため。
         private const val CULLING_MARGIN = 1.0
