@@ -1,0 +1,11 @@
+{
+  "format_version": "1.21.6",
+  "parent": "man10/vehicle/tofu/base",
+  "textures": {
+    "lamp_brake_on": "man10/vehicle/tofu/lamp_brake_on"
+  },
+  "elements": [
+    {"name":"cube","from":[12.7,1.675,24.4735],"to":[15.95,3.15,26.4735],"rotation":{"angle":-16.5,"axis":"x","origin":[16.25,8.5,13.5735]},"light_emission":15,"faces":{"north":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"east":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"south":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"west":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"up":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"down":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"}}},
+    {"name":"cube 左","from":[0.05,1.675,24.4735],"to":[3.3,3.15,26.4735],"rotation":{"angle":-16.5,"axis":"x","origin":[-0.25,8.5,13.5735]},"light_emission":15,"faces":{"north":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"east":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"south":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"west":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"up":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"},"down":{"uv":[0,0,16,16],"texture":"#lamp_brake_on"}}}
+  ]
+}

@@ -4,14 +4,15 @@ config.yml に最初から入っている車種を描くためのリソースパ
 
 | フォルダ | 車種（番号） | 中身 |
 |---|---|---|
-| `sample/` | `sample`（17） | 車モデルを作る人向けの見本。オリジナルの車 1 台と、ホイール 3 種類・エアロ 3 種類だけが入っている |
+| `sample/` | `tofu`（17） | 車モデルを作る人向けの見本。Blockbench のテンプレートとプラグインで作った車 1 台と、形の違うホイール 3 種類が入っている |
 | `pack/` | `chiron`（18）、`cybertruck`（19） | Man10 のリソースパックにある車のモデルを、色やパーツを変えられる形に作り直したもの |
 
 新しい車種は、`blockbench/` のテンプレートとプラグインで作ります。使い方は
 [docs/車をテンプレートから作る.md](../docs/車をテンプレートから作る.md)、書き出されるファイルの決まりは
 [docs/車モデルの作り方.md](../docs/車モデルの作り方.md) にあります。
-テンプレートは `tools/template.py` が `tools/sample.py` の車から作ります。`tools/sample.py` を変えたら、これも実行し直します。
-`pack/` の 2 車種は実在の車を元にしたモデルなので、新しい車種の見本にはしません。
+見本の車の元のファイルは `blockbench/car_template.bbmodel`（完成車のテンプレート）で、`sample/` はそれを書き出したものです。
+土台だけのテンプレート（`blockbench/chassis_template.bbmodel`）は、`tools/template.py` が作ります。
+`pack/` の 2 車種は、Man10 のリソースパックにある車を作り直したもので、実在の車の名前が付いています。新しい車種の見本にはしません。
 
 置き場所と登録の方式は、Man10 のリソースパックに合わせています。車は金のシャベル（`items/golden_shovel.json`）に、
 車種ごとの番号で登録します。番号は config.yml の `custom_model_data` です。
@@ -113,13 +114,20 @@ config.yml では、車種ごとの `colors` と `options` がこの並びに対
 
 ## ツール
 
-`tools/` は、このサンプルを作るのに使ったスクリプトです。Python 3 だけで動きます。
+`tools/` は、`pack/` と土台のテンプレートを作るのに使ったスクリプトです。Python 3 だけで動きます。
 
-- `sample.py`: `sample/` を作り直します。車の形は、ファイルの中の寸法と箱の並びで決まっています。
-  1 色のテクスチャは、Man10 のリソースパックの共通のもの（`textures/man10/common/`）を指し、使う分だけを `sample/` にも入れます。
+見本（`sample/`）は、スクリプトではなく Blockbench で書き出します。作り直す手順は次のとおりです。
+
+1. Blockbench に `blockbench/man10_vehicle.js` を入れ、`blockbench/car_template.bbmodel` を開きます。
+2. 「車の設定」で、車種 id を `tofu`、表示名を `トフ`、番号を `17` にします（保存はしません。テンプレートは、車種 id と表示名を空にしてあります）。
+3. `sample/assets/minecraft/` の `items`・`models`・`textures` を消してから、「書き出し」で `sample/` を選びます。
+4. 書き出された `sample/config-tofu.yml` の中身を、`src/main/resources/config.yml` の `tofu:` に写し、ファイルは消します。
+5. `tools/convert.py` を実行して、`pack/` の番号の登録を作り直します。
+
+- `template.py`: 土台だけのテンプレート（`blockbench/chassis_template.bbmodel`）を作り直します。タイヤやハンドルの形と、素材の色は `parts.py` にあります。
 - `convert.py <man10_resource_pack の場所>`: Man10 のリソースパックのモデルから `pack/` を作り直します。
   車種ごとの設定（番号、ホイールの位置、塗装するテクスチャ、窓）は、ファイル冒頭の `CARS` にあります。
-  `pack/` の番号の登録には見本の車の分も入れるので、`sample.py` で登録を変えたら、これも実行し直します。
-- `registration.py`: 番号での登録（`items/golden_shovel.json`）を組み立てる部分です。上の 2 つが使います。
+  `pack/` の番号の登録には見本の車の分も入れるので、`sample/` を書き出し直したら、これも実行し直します。
+- `registration.py`: 番号での登録（`items/golden_shovel.json`）を組み立てる部分です。`convert.py` が使います。
 - `preview.py 出力.png モデル.json...`: モデルを横・上・前・斜めから描いた画像を作ります。
   ゲームを起動せずに形を確かめるためのもので、テクスチャは単色で描かれます。

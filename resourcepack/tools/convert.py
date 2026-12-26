@@ -36,7 +36,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import png  # noqa: E402
 import registration  # noqa: E402
-import sample  # noqa: E402
 
 # 車種をまたいで使うテクスチャの置き場所と、モデルからそれを指すときの名前。
 TEXTURES = f"{registration.CATEGORY}/common"
@@ -872,7 +871,7 @@ def sample_car(here):
     """見本パック（../sample）が登録している、見本の車。"""
     with open(os.path.join(here, "..", "sample", "assets/minecraft/items", registration.ITEM + ".json")) as file:
         entries = json.load(file)["model"]["entries"]
-    return next(entry["model"] for entry in entries if entry["threshold"] == sample.NUMBER)
+    return next(entry["model"] for entry in entries if entry["threshold"] == registration.SAMPLE_NUMBER)
 
 
 def main():
@@ -906,7 +905,7 @@ def main():
         pattern_texture(os.path.join(textures_dir, "pattern", name + ".png"), shade)
     for rim in RIMS:
         rim_texture(os.path.join(textures_dir, "rim", rim + ".png"), rim)
-    registered = {sample.NUMBER: sample_car(here)}
+    registered = {registration.SAMPLE_NUMBER: sample_car(here)}
     for name, spec in CARS.items():
         registered[spec["number"]] = convert(name, spec, source_root, pack)
     write_json(os.path.join(pack, "assets/minecraft/items", registration.ITEM + ".json"), registration.definition(registered))

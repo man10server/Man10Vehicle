@@ -15,11 +15,16 @@
             "index": 0,
             "cases": [
               {
-                "when": "mesh",
+                "when": "drift",
                 "model": {
                   "type": "minecraft:model",
-                  "model": "minecraft:man10/vehicle/sample/wheel_mesh",
+                  "model": "minecraft:man10/vehicle/tofu/wheel_drift",
                   "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 10987431
+                    },
                     {
                       "type": "minecraft:custom_model_data",
                       "index": 1,
@@ -29,11 +34,16 @@
                 }
               },
               {
-                "when": "dish",
+                "when": "five",
                 "model": {
                   "type": "minecraft:model",
-                  "model": "minecraft:man10/vehicle/sample/wheel_dish",
+                  "model": "minecraft:man10/vehicle/tofu/wheel_five",
                   "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 10987431
+                    },
                     {
                       "type": "minecraft:custom_model_data",
                       "index": 1,
@@ -45,8 +55,13 @@
             ],
             "fallback": {
               "type": "minecraft:model",
-              "model": "minecraft:man10/vehicle/sample/wheel_five",
+              "model": "minecraft:man10/vehicle/tofu/wheel_spoke",
               "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 10987431
+                },
                 {
                   "type": "minecraft:custom_model_data",
                   "index": 1,
@@ -61,7 +76,19 @@
             "index": 4,
             "on_true": {
               "type": "minecraft:model",
-              "model": "minecraft:man10/vehicle/sample/glass"
+              "model": "minecraft:man10/vehicle/tofu/glass",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 10987431
+                },
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 1,
+                  "default": 12632256
+                }
+              ]
             },
             "on_false": {
               "type": "minecraft:condition",
@@ -69,19 +96,36 @@
               "index": 6,
               "on_true": {
                 "type": "minecraft:model",
-                "model": "minecraft:man10/vehicle/sample/steering_turn"
+                "model": "minecraft:man10/vehicle/tofu/steering_turn",
+                "tints": [
+                  {
+                    "type": "minecraft:custom_model_data",
+                    "index": 0,
+                    "default": 10987431
+                  },
+                  {
+                    "type": "minecraft:custom_model_data",
+                    "index": 1,
+                    "default": 12632256
+                  }
+                ]
               },
               "on_false": {
                 "type": "minecraft:composite",
                 "models": [
                   {
                     "type": "minecraft:model",
-                    "model": "minecraft:man10/vehicle/sample/body",
+                    "model": "minecraft:man10/vehicle/tofu/body",
                     "tints": [
                       {
                         "type": "minecraft:custom_model_data",
                         "index": 0,
-                        "default": 13639722
+                        "default": 10987431
+                      },
+                      {
+                        "type": "minecraft:custom_model_data",
+                        "index": 1,
+                        "default": 12632256
                       }
                     ]
                   },
@@ -98,11 +142,16 @@
                       "index": 0,
                       "cases": [
                         {
-                          "when": "mesh",
+                          "when": "drift",
                           "model": {
                             "type": "minecraft:model",
-                            "model": "minecraft:man10/vehicle/sample/wheels_mesh",
+                            "model": "minecraft:man10/vehicle/tofu/wheels_drift",
                             "tints": [
+                              {
+                                "type": "minecraft:custom_model_data",
+                                "index": 0,
+                                "default": 10987431
+                              },
                               {
                                 "type": "minecraft:custom_model_data",
                                 "index": 1,
@@ -112,11 +161,16 @@
                           }
                         },
                         {
-                          "when": "dish",
+                          "when": "five",
                           "model": {
                             "type": "minecraft:model",
-                            "model": "minecraft:man10/vehicle/sample/wheels_dish",
+                            "model": "minecraft:man10/vehicle/tofu/wheels_five",
                             "tints": [
+                              {
+                                "type": "minecraft:custom_model_data",
+                                "index": 0,
+                                "default": 10987431
+                              },
                               {
                                 "type": "minecraft:custom_model_data",
                                 "index": 1,
@@ -128,8 +182,13 @@
                       ],
                       "fallback": {
                         "type": "minecraft:model",
-                        "model": "minecraft:man10/vehicle/sample/wheels_five",
+                        "model": "minecraft:man10/vehicle/tofu/wheels_spoke",
                         "tints": [
+                          {
+                            "type": "minecraft:custom_model_data",
+                            "index": 0,
+                            "default": 10987431
+                          },
                           {
                             "type": "minecraft:custom_model_data",
                             "index": 1,
@@ -140,64 +199,24 @@
                     }
                   },
                   {
-                    "type": "minecraft:select",
-                    "property": "minecraft:custom_model_data",
-                    "index": 1,
-                    "cases": [
-                      {
-                        "when": "street",
-                        "model": {
-                          "type": "minecraft:model",
-                          "model": "minecraft:man10/vehicle/sample/aero_street",
-                          "tints": [
-                            {
-                              "type": "minecraft:custom_model_data",
-                              "index": 0,
-                              "default": 13639722
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "when": "sport",
-                        "model": {
-                          "type": "minecraft:model",
-                          "model": "minecraft:man10/vehicle/sample/aero_sport",
-                          "tints": [
-                            {
-                              "type": "minecraft:custom_model_data",
-                              "index": 0,
-                              "default": 13639722
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "when": "race",
-                        "model": {
-                          "type": "minecraft:model",
-                          "model": "minecraft:man10/vehicle/sample/aero_race",
-                          "tints": [
-                            {
-                              "type": "minecraft:custom_model_data",
-                              "index": 0,
-                              "default": 13639722
-                            }
-                          ]
-                        }
-                      }
-                    ],
-                    "fallback": {
-                      "type": "minecraft:empty"
-                    }
-                  },
-                  {
                     "type": "minecraft:condition",
                     "property": "minecraft:custom_model_data",
                     "index": 0,
                     "on_true": {
                       "type": "minecraft:model",
-                      "model": "minecraft:man10/vehicle/sample/lamp_brake"
+                      "model": "minecraft:man10/vehicle/tofu/lamp_brake",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 0,
+                          "default": 10987431
+                        },
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 1,
+                          "default": 12632256
+                        }
+                      ]
                     },
                     "on_false": {
                       "type": "minecraft:empty"
@@ -209,7 +228,19 @@
                     "index": 1,
                     "on_true": {
                       "type": "minecraft:model",
-                      "model": "minecraft:man10/vehicle/sample/lamp_head"
+                      "model": "minecraft:man10/vehicle/tofu/lamp_head",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 0,
+                          "default": 10987431
+                        },
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 1,
+                          "default": 12632256
+                        }
+                      ]
                     },
                     "on_false": {
                       "type": "minecraft:empty"
@@ -224,7 +255,19 @@
                     },
                     "on_false": {
                       "type": "minecraft:model",
-                      "model": "minecraft:man10/vehicle/sample/steering"
+                      "model": "minecraft:man10/vehicle/tofu/steering",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 0,
+                          "default": 10987431
+                        },
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 1,
+                          "default": 12632256
+                        }
+                      ]
                     }
                   },
                   {
@@ -236,7 +279,19 @@
                     },
                     "on_false": {
                       "type": "minecraft:model",
-                      "model": "minecraft:man10/vehicle/sample/glass"
+                      "model": "minecraft:man10/vehicle/tofu/glass",
+                      "tints": [
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 0,
+                          "default": 10987431
+                        },
+                        {
+                          "type": "minecraft:custom_model_data",
+                          "index": 1,
+                          "default": 12632256
+                        }
+                      ]
                     }
                   }
                 ]
