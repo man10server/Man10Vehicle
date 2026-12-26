@@ -77,6 +77,9 @@ class VehicleManager(
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 
+    /** 登録された車が、壊れて廃車になるたびに、その ID を伝える先。 */
+    var onScrapped: (UUID) -> Unit = {}
+
     // 出ている車。出した順に並び、1 台を外すのに全体を探さなくて済む。
     private val entries = LinkedHashSet<ActiveVehicle>()
 
@@ -193,39 +196,49 @@ class VehicleManager(
 
     private fun tick() {
         val settings = settings.current
+        // 走らせている途中で一覧を書き換えないように、廃車にする車は集めておいて、最後にまとめて消す。
+        val wrecked = ArrayList<ActiveVehicle>()
         for (active in entries) {
             val impact = active.vehicle.tick(settings.turnView)
-            if (impact != null) collide(active, impact, settings)
+            if (impact != null && collide(active, impact, settings)) wrecked += active
             active.vehicle.glow(settings.lampGlow)
         }
+        wrecked.forEach(::scrap)
         if (++ticks % 20 == 0) sweep()
         if (ticks % Speedometer.INTERVAL_TICKS == 0) entries.forEach(Speedometer::show)
     }
 
-    /** [active] が [impact] の強さで何かにぶつかった。強さに応じて、ダメージを与えるか、音だけ鳴らす。 */
-    private fun collide(active: ActiveVehicle, impact: Vehicle.Impact, settings: Settings) {
+    /**
+     * [active] が [impact] の強さで何かにぶつかった。強さに応じて、ダメージを与えるか、音だけ鳴らす。
+     * このダメージで耐久力が尽きたら true を返す。
+     */
+    private fun collide(active: ActiveVehicle, impact: Vehicle.Impact, settings: Settings): Boolean {
         when {
-            impact.speed >= settings.crashSpeed -> crashed(active, "ぶつかって車体にダメージが入った！")
-            impact.fall >= settings.fallHeight -> crashed(active, "落下の衝撃で車体にダメージが入った！")
+            impact.speed >= settings.crashSpeed -> return crashed(active, "ぶつかって車体にダメージが入った！")
+            impact.fall >= settings.fallHeight -> return crashed(active, "落下の衝撃で車体にダメージが入った！")
             impact.speed >= BUMP_SPEED || impact.fall >= BUMP_FALL -> {
                 val at = active.vehicle.location
                 at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
             }
         }
+        return false
     }
 
     /**
      * [active] が、ダメージを受けるほど強くぶつかった。衝突の音を鳴らし、今回 toughness で防げなければ車体にダメージを与える。
      * 車を出してから最初のダメージのときだけ、乗っている人に [warning] を伝える。
+     * このダメージで耐久力が尽きたら true を返す。その車は、呼び出した側が廃車にする。
      */
-    private fun crashed(active: ActiveVehicle, warning: String) {
+    private fun crashed(active: ActiveVehicle, warning: String): Boolean {
         val vehicle = active.vehicle
         val at = vehicle.location
         at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
         val condition = active.condition
-        if (condition.isBroken || Random.nextDouble() < condition.toughness) return
+        if (condition.isBroken || Random.nextDouble() < condition.toughness) return false
 
         condition.damage++
+        // 廃車になる車は、登録ごと消すので、ダメージは保存しない。
+        if (condition.isBroken) return true
         onDamaged(active.key.vehicleId, condition.damage)
         val riders = vehicle.seats.mapNotNull { it.rider }
         if (!active.warned) {
@@ -237,12 +250,27 @@ class VehicleManager(
             it.sendActionBar(Component.text("車体の耐久力 $left/${condition.durability}", NamedTextColor.YELLOW))
         }
         Speedometer.hold(active, NOTICE_TICKS)
-        if (condition.isBroken) {
-            vehicle.immobile = true
-            at.world.playSound(at, Sound.ENTITY_ITEM_BREAK, CRASH_VOLUME, BREAK_PITCH)
-            val news = Messages.error("車が壊れて動かなくなった！").append(Messages.note(" $BROKEN_HELP"))
-            riders.forEach { it.sendMessage(news) }
+        if (left <= LOW_DURABILITY) {
+            val caution = Messages.warn("車体の耐久力が残り $left です。0 になると廃車になります。").append(Messages.note(" $BROKEN_HELP"))
+            riders.forEach { it.sendMessage(caution) }
         }
+        return false
+    }
+
+    /**
+     * 耐久力が尽きた [active] を廃車にする。乗っている人を降ろし、車をワールドから消して、登録を消すよう伝える。
+     */
+    private fun scrap(active: ActiveVehicle) {
+        val vehicle = active.vehicle
+        val at = vehicle.location
+        val riders = vehicle.seats.mapNotNull { it.rider }
+        at.world.playSound(at, Sound.ENTITY_ITEM_BREAK, CRASH_VOLUME, BREAK_PITCH)
+        remove(active, scrapped = true)
+        val news = Messages.error("車が壊れて廃車になった！").append(Messages.note(" この車は登録から消え、鍵も使えなくなります。"))
+        riders.forEach { it.sendMessage(news) }
+        // 出した人が乗っていなければ、その人にも知らせる。
+        val bringer = plugin.server.getPlayer(active.bringer)
+        if (bringer != null && bringer !in riders) bringer.sendMessage(news)
     }
 
     /**
@@ -288,19 +316,26 @@ class VehicleManager(
     }
 
     /** [active] を管理から外して、ワールドから消す。どの索引も、登録したときのキーで直接外す。 */
-    private fun remove(active: ActiveVehicle) {
-        logDrive(active)
+    /** [active] をワールドから消す。[scrapped] なら、廃車になった車として、走った記録を残さずに登録を消すよう伝える。 */
+    private fun remove(active: ActiveVehicle, scrapped: Boolean = false) {
+        // 廃車にした車の走った記録は、登録を消す処理と前後すると、消えた車に書き込もうとして失敗する。
+        if (!scrapped) logDrive(active)
         entries.remove(active)
         byEntity.remove(active.vehicle.hitbox.uniqueId)
         active.vehicle.seats.forEach { byEntity.remove(it.carrier.uniqueId) }
         byId.remove(active.key.vehicleId, active)
         byBringer.remove(active.bringer, active)
         active.vehicle.remove()
-        if (active.bringer != STRESS) onPutAway(active.key.vehicleId)
+        if (active.bringer == STRESS) return
+        onPutAway(active.key.vehicleId)
+        if (scrapped) onScrapped(active.key.vehicleId)
     }
 
     companion object {
         internal const val BROKEN_HELP = "鍵を持って /vehicle tune で修理できます。"
+
+        /** 耐久力の残りがこれ以下になったら、乗っている人に廃車が近いことを知らせる。 */
+        internal const val LOW_DURABILITY = 3
 
         // 負荷測定用の車を「出した人」として記録する ID。
         private val STRESS = UUID(0L, 0L)

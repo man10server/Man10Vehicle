@@ -56,6 +56,12 @@ internal class VehicleListener(
             } else {
                 player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
                 Speedometer.hold(active, HELP_TICKS)
+                val left = active.condition.durability - active.condition.damage
+                if (left <= VehicleManager.LOW_DURABILITY) {
+                    player.sendMessage(
+                        Messages.warn("車体の耐久力が残り $left です。0 になると廃車になります。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")),
+                    )
+                }
             }
         } else if (seat == null) {
             val message = if (!mayDrive && vehicle.seats.first().rider == null) {

@@ -62,6 +62,11 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     @Synchronized
+    override fun delete(id: UUID) {
+        entries.remove(id)
+    }
+
+    @Synchronized
     override fun setAppearance(id: UUID, appearance: Appearance) {
         val entry = entries[id] ?: return
         entry.record = entry.record.with(appearance = appearance)

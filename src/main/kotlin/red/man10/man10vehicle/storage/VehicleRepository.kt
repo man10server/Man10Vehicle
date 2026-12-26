@@ -97,6 +97,9 @@ interface VehicleRepository {
 
     fun setDamage(id: UUID, damage: Int)
 
+    /** 車 [id] を、登録ごと消す。運転した人の記録と展示も、一緒に消える。 */
+    fun delete(id: UUID)
+
     fun setAppearance(id: UUID, appearance: Appearance)
 
     /** 車 [id] の走った距離に [distance] ブロックを足し、[drivers] を運転したことのある人に加える。 */

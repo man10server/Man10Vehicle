@@ -60,6 +60,13 @@ class Garage(
                 }
             }
         }
+        vehicles.onScrapped = { id ->
+            background.run({ repository.delete(id) }) { result ->
+                result.exceptionOrNull()?.let { e ->
+                    plugin.logger.log(Level.SEVERE, "廃車になった車 $id の登録を消せませんでした", e)
+                }
+            }
+        }
     }
 
     /** [registrant] に登録された車の一覧を [viewer] に表示する。車ごとに鍵を再発行するボタンを付ける。 */
