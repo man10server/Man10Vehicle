@@ -29,14 +29,40 @@ data class Performance(
         }
     }
 
-    private companion object {
+    companion object {
+        /**
+         * 車の諸元表と同じ見方で書いた値から、走行性能を作る。1 ブロックを 1 m として換算する。
+         * [maxSpeedKmh] は最高速度（km/h）、[zeroTo100Seconds] は 0→100 km/h にかかる秒数、
+         * [turningRadius] は最小回転半径（m）、[brakingDistance] は 100 km/h から止まるまでの距離（m）。
+         * 加速とブレーキは、最高速度が 100 km/h に届かない車でも、同じ強さとして読む。
+         */
+        fun ofCatalog(maxSpeedKmh: Double, zeroTo100Seconds: Double, turningRadius: Double, brakingDistance: Double): Performance {
+            val maxSpeed = maxSpeedKmh / KMH_PER_SPEED
+            return Performance(
+                maxSpeed = maxSpeed,
+                acceleration = HUNDRED / zeroTo100Seconds / TICKS_PER_SECOND,
+                // 最高速度で 1 tick に進む弧の、中心から見た角度。
+                turnRate = Math.toDegrees(maxSpeed / turningRadius),
+                // 一定の強さで減速して、v² ÷ (2 × 距離) の減速度。
+                braking = HUNDRED * HUNDRED / (2 * brakingDistance),
+            )
+        }
+
+        private const val TICKS_PER_SECOND = 20.0
+
+        // 1 ブロック/tick を km/h にした値（20 tick/秒 × 3.6）。
+        private const val KMH_PER_SPEED = TICKS_PER_SECOND * 3.6
+
+        // 100 km/h を、ブロック/tick にした値。
+        private const val HUNDRED = 100.0 / KMH_PER_SPEED
+
         // 後退の最高速度。前進の最高速度に対する割合。
-        const val REVERSE_RATIO = 0.375
+        private const val REVERSE_RATIO = 0.375
 
         // だれも操作していない間、1 tick ごとに残る速度の割合。
-        const val FRICTION = 0.9
+        private const val FRICTION = 0.9
 
         // これより遅くなったら止まったことにする速度（ブロック/tick）。
-        const val STOP_SPEED = 0.005
+        private const val STOP_SPEED = 0.005
     }
 }
