@@ -179,8 +179,8 @@ data class Settings(
             require(paintColors.size in 1..PaintSpec.MAX_COLORS) { "paint.colors の色は 1〜${PaintSpec.MAX_COLORS} 個にしてください（現在 ${paintColors.size} 個）" }
             val paint = PaintSpec(costAt(config, "paint.cost"), paintColors)
             val repairCost = costAt(config, "repair.cost")
-            // 項目のない config.yml（この設定ができる前のもの）では、半額。
-            val scrapRepairRate = config.getDouble("repair.scrap_rate", 0.5)
+            // 項目のない config.yml（この設定ができる前のもの）では、価格の 1 割。
+            val scrapRepairRate = config.getDouble("repair.scrap_rate", 0.1)
             require(scrapRepairRate >= 0.0) { "repair.scrap_rate は 0 以上にしてください（現在の値: $scrapRepairRate）" }
             val parking = ParkingSpec(config.getStringList("parking.worlds"), config.getInt("parking.limit"))
             require(parking.limit >= 0) { "parking.limit は 0 以上にしてください（現在の値: ${parking.limit}）" }
