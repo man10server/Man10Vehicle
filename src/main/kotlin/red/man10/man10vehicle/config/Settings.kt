@@ -3,6 +3,7 @@ package red.man10.man10vehicle.config
 import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
+import red.man10.man10vehicle.garage.KeySpec
 import red.man10.man10vehicle.model.PaintColor
 import red.man10.man10vehicle.model.PaintSpec
 import red.man10.man10vehicle.model.VehicleModel
@@ -63,6 +64,7 @@ data class Settings(
     /** 廃車になった車を修理する費用。その車の価格に対する割合で表す。 */
     val scrapRepairRate: Double,
     val ticket: TicketSpec,
+    val key: KeySpec,
     val paint: PaintSpec,
     /** 車を使えるワールドの名前（config.yml に書かれたとおり）。ほかのワールドでは車を出せない。 */
     val allowedWorlds: List<String>,
@@ -188,6 +190,16 @@ data class Settings(
             )
             require(ticket.name.isNotBlank()) { "ticket.name を書いてください" }
             require(ticket.customModelData >= 0) { "ticket.custom_model_data は 0 以上にしてください（現在の値: ${ticket.customModelData}）" }
+            // 項目のない config.yml（この設定ができる前のもの）では、Man10 のリソースパックの「車の鍵」。
+            val keyMaterial = config.getString("key.material", "IRON_SHOVEL").orEmpty()
+            val key = KeySpec(
+                material = requireNotNull(Material.matchMaterial(keyMaterial)?.takeIf { it.isItem && !it.isAir }) {
+                    "key.material: $keyMaterial というアイテムはありません"
+                },
+                customModelData = config.getInt("key.custom_model_data", 31),
+            )
+            require(!key.material.isBlock) { "key.material には、ブロックとして置けないアイテムを書いてください（現在の値: $keyMaterial）" }
+            require(key.customModelData >= 0) { "key.custom_model_data は 0 以上にしてください（現在の値: ${key.customModelData}）" }
             val paintColors = config.getMapList("paint.colors").mapIndexed { index, color ->
                 val at = "paint.colors[$index]"
                 val name = color["name"]?.toString()
@@ -219,6 +231,7 @@ data class Settings(
                 repairCost,
                 scrapRepairRate,
                 ticket,
+                key,
                 paint,
                 config.getStringList("allowed_worlds"),
                 parking,

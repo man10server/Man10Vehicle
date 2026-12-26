@@ -123,7 +123,7 @@ class Garage(
     fun onUse(event: PlayerInteractEvent) {
         if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
         val key = keys.read(event.item) ?: return
-        // 鍵はトリップワイヤーフックなので、キャンセルしないとクリックで設置されてしまう。
+        // 鍵のアイテムは、右クリックで働くことがある（シャベルなら道を作る）。鍵として使うときは、止めておく。
         event.isCancelled = true
         val player = event.player
         // スニーク中に鍵を使ったときは強化画面が開く。それは Garage の担当ではない。

@@ -6,7 +6,9 @@ import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemFlag
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.meta.ItemMeta
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.storage.VehicleRecord
@@ -15,8 +17,18 @@ import java.util.UUID
 /** 鍵のアイテムに書かれた、開けられるはずの車。今も開けられるかどうかは、車の登録情報を見て判断する。 */
 data class KeyData(val vehicleId: UUID, val version: Int)
 
-/** 登録された車の鍵のアイテムを作り、読み取る。車の鍵を持っている人が、その車の持ち主になる。 */
-class VehicleKeys(plugin: Plugin) {
+/**
+ * 鍵にするアイテム。[customModelData] でリソースパックのモデルを選ぶ。0 ならアイテムの見た目を変えない。
+ * [material] は、ブロックとして置けないもの。置けるアイテムの鍵は、このプラグインのないサーバーで右クリックすると、
+ * 置かれて、ただのブロックになってしまう。
+ */
+data class KeySpec(val material: Material, val customModelData: Int)
+
+/**
+ * 登録された車の鍵のアイテムを作り、読み取る。車の鍵を持っている人が、その車の持ち主になる。
+ * 鍵かどうかは、アイテムに書き込んだ車の情報で見分ける。アイテムの種類や見た目では見分けない。
+ */
+class VehicleKeys(plugin: Plugin, private val spec: () -> KeySpec) {
 
     private val idKey = NamespacedKey(plugin, "vehicle_id")
     private val versionKey = NamespacedKey(plugin, "key_version")
@@ -26,8 +38,10 @@ class VehicleKeys(plugin: Plugin) {
      * [glint] なら、鍵をエンチャントされたアイテムのように光らせる。
      */
     fun create(record: VehicleRecord, modelName: String, registrantName: String, glint: Boolean): ItemStack {
-        val key = ItemStack(Material.TRIPWIRE_HOOK)
+        val spec = spec()
+        val key = ItemStack(spec.material)
         key.editMeta { meta ->
+            dress(meta, spec)
             meta.displayName(plain("車の鍵: ${record.name}", NamedTextColor.GOLD))
             meta.lore(
                 listOf(
@@ -66,6 +80,21 @@ class VehicleKeys(plugin: Plugin) {
 
     /** [player] が鍵 [key] を持ち物のどこかに持っているか。 */
     fun holds(player: Player, key: KeyData): Boolean = player.inventory.contents.any { read(it) == key }
+
+    /** 鍵の、[spec] で決まる見た目を [meta] に付ける。 */
+    private fun dress(meta: ItemMeta, spec: KeySpec) {
+        if (spec.customModelData != 0) {
+            // リソースパックが昔から照合に使ってきた番号は、このコンポーネントの最初の float にあたる。
+            val model = meta.customModelDataComponent
+            model.floats = listOf(spec.customModelData.toFloat())
+            meta.setCustomModelDataComponent(model)
+        } else {
+            meta.setCustomModelDataComponent(null)
+        }
+        // 道具を鍵にしても、使って壊れることがないようにする。道具としての説明は出さない。
+        meta.isUnbreakable = true
+        meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ATTRIBUTES)
+    }
 
     // アイテムの名前と説明文は、指定しないと斜体になる。
     private fun plain(text: String, color: NamedTextColor): Component =
