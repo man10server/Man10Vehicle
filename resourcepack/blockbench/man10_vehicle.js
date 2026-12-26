@@ -116,6 +116,7 @@
 		}
 		return {
 			name: cube.name,
+			cube,
 			from: cube.from.map((value, axis) => Math.min(value, cube.to[axis]) - inflate),
 			to: cube.to.map((value, axis) => Math.max(value, cube.from[axis]) + inflate),
 			rotation: turned.length ? { axis: turned[0], angle: cube.rotation[turned[0]], origin: cube.origin.slice() } : null,
@@ -132,6 +133,8 @@
 		}
 		return {
 			name: box.name + ' 左',
+			cube: box.cube,
+			copy: true,
 			from: [16 - box.to[0], box.from[1], box.from[2]],
 			to: [16 - box.from[0], box.to[1], box.to[2]],
 			rotation: box.rotation && {
@@ -278,8 +281,9 @@
 
 	/** 色の違う面が、同じ向きでごく近くに重なっている箱の組。離れて見たときにちらつく。 */
 	function flickering(boxes) {
-		const pairs = new Set();
-		const flat = boxes.filter(box => !box.rotation);
+		const pairs = new Map();
+		// 左に写した箱は、右側の箱と同じ組になるので見ない。
+		const flat = boxes.filter(box => !box.rotation && !box.copy);
 		flat.forEach((one, index) => {
 			for (const other of flat.slice(index + 1)) {
 				for (const side in one.faces) {
@@ -288,11 +292,14 @@
 					if (Math.abs(one[end][axis] - other[end][axis]) >= FLICKER - 1e-6) continue;
 					const overlaps = [0, 1, 2].every(along => along === axis
 						|| Math.min(one.to[along], other.to[along]) - Math.max(one.from[along], other.from[along]) > 0.05);
-					if (overlaps) pairs.add(`「${one.name}」と「${other.name}」`);
+					if (!overlaps || pairs.has(one.cube.uuid + other.cube.uuid)) continue;
+					// 箱の名前が同じでも見分けられるよう、素材も添える。
+					const label = box => `「${box.name}」（${box.faces[side].material.name}）`;
+					pairs.set(one.cube.uuid + other.cube.uuid, { label: `${label(one)}と${label(other)}`, cubes: [one.cube, other.cube] });
 				}
 			}
 		});
-		return [...pairs].filter(pair => !pair.includes(' 左」'));
+		return [...pairs.values()];
 	}
 
 	// --- テクスチャ -----------------------------------------------------------------------------
@@ -361,7 +368,7 @@
 	 * errors があるときは書き出せない。warnings は、書き出せるが、直したほうがよいこと。
 	 */
 	function build() {
-		const settings = settingsOf(Project), unit = unitOf(settings), problems = { errors: [], warnings: [] };
+		const settings = settingsOf(Project), unit = unitOf(settings), problems = { errors: [], warnings: [], flicker: [] };
 		const { errors, warnings } = problems;
 		const files = {}, textures = {};
 		const ref = `${CATEGORY}/${settings.id}`;
@@ -464,8 +471,7 @@
 			faces += countFaces(bodyModel);
 			parts.push(add('body', bodyModel));
 		}
-		const flicker = flickering(visible);
-		if (flicker.length) warnings.push(`次の箱は、色の違う面がほぼ同じ位置に重なっていて、ちらつきます。0.1 以上離してください: ${flicker.slice(0, 5).join('、')}${flicker.length > 5 ? ` ほか ${flicker.length - 5} 組` : ''}`);
+		problems.flicker = flickering(visible);
 
 		// タイヤ。形は前輪のものを使い、後輪は位置だけを使う。
 		const front = wheels.find(wheel => wheel.steers);
@@ -721,6 +727,20 @@
 		Blockbench.showMessageBox({ title, message, icon, width: 640, buttons: ['OK'] });
 	}
 
+	// ちらつく箱を選ぶリンクの目印と、並べる数。
+	const PICK = ID + '_pick', MAX_PICKS = 8;
+
+	/** [cubes] だけを選び、一覧でも見えるようにする。 */
+	function selectCubes(cubes) {
+		const present = cubes.filter(cube => Cube.all.includes(cube));
+		if (!present.length) return;
+		if (!Modes.edit) Modes.options.edit.select();
+		unselectAllElements();
+		for (const cube of present) cube.markAsSelected();
+		updateSelection();
+		present[0].showInOutliner();
+	}
+
 	function exportCar() {
 		let built;
 		try {
@@ -729,9 +749,15 @@
 			console.error(error);
 			return say('書き出せませんでした', '予想していない問題が起きました: ' + escaped(String(error)), 'error');
 		}
-		const { errors, warnings } = built.problems;
+		const { errors, warnings, flicker } = built.problems;
 		if (errors.length) return say('書き出す前に、直してください', list(errors), 'error');
 		const settings = built.settings;
+		const notes = [];
+		if (flicker.length) {
+			const shown = flicker.slice(0, MAX_PICKS).map(({ label }, index) => `[${escaped(label)}](#${PICK}${index})`);
+			notes.push(`- 次の箱は、色の違う面がほぼ同じ位置に重なっていて、ちらつきます。0.1 以上離してください。押すと、その箱を選びます: ${shown.join('、')}${flicker.length > MAX_PICKS ? ` ほか ${flicker.length - MAX_PICKS} 組` : ''}`);
+		}
+		if (warnings.length) notes.push(list(warnings));
 		new Dialog({
 			id: ID + '_export',
 			title: `「${settings.name}」を書き出す`,
@@ -739,7 +765,20 @@
 			buttons: ['書き出す', 'やめる'],
 			form: {
 				pack: { type: 'folder', label: 'リソースパック', value: settings.exported_to || localStorage.getItem(ID + '_pack') || '', description: 'assets が入っているフォルダ。空のフォルダを選ぶと、この車だけのリソースパックになります' },
-				...(warnings.length ? { warnings: { type: 'info', text: `**このままでも書き出せますが、確かめてください**\n\n${list(warnings)}` } } : {}),
+				...(notes.length ? { warnings: { type: 'info', text: `**このままでも書き出せますが、確かめてください**\n\n${notes.join('\n')}` } } : {}),
+			},
+			onOpen() {
+				for (const link of this.object.querySelectorAll(`a[href^="#${PICK}"]`)) {
+					const { cubes } = flicker[Number(link.getAttribute('href').slice(PICK.length + 1))];
+					// href を残すと、Blockbench がブラウザーで開こうとする。
+					link.removeAttribute('href');
+					link.classList.add(PICK);
+					link.addEventListener('click', () => {
+						this.hide();
+						selectCubes(cubes);
+						Blockbench.showQuickMessage('重なっている箱を選びました。どちらかを 0.1 以上ずらしてください', 4000);
+					});
+				}
 			},
 			onConfirm({ pack }) {
 				if (!pack) {
@@ -1229,6 +1268,7 @@
 		.m10v .materials img { width: 18px; height: 18px; image-rendering: pixelated; border: 1px solid var(--color-border); flex: none; }
 		.m10v .main { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 		.m10v .main button { width: 100%; }
+		a.man10_vehicle_pick { color: var(--color-accent); text-decoration: underline; cursor: pointer; }
 	`;
 
 	const component = {
