@@ -34,14 +34,14 @@ RIGHT = "右側（左は自動）"
 MATERIALS = [
     ("塗装", "paint", (208, 32, 42, 255)),
     ("サブ塗装", "paint2", (240, 240, 240, 255)),
-    ("黒", "black", sample.SOLIDS["black"]),
-    ("濃い灰", "dark", sample.SOLIDS["dark"]),
-    ("銀", "silver", sample.SOLIDS["silver"]),
-    ("シート", "seat", sample.SOLIDS["seat"]),
-    ("ガラス", "glass", sample.SOLIDS["glass"]),
-    ("ヘッドライト", "lamp_head", sample.SOLIDS["lamp_head"]),
-    ("ブレーキランプ", "lamp_brake", sample.SOLIDS["lamp_brake"]),
-    ("タイヤ", "tire", sample.SOLIDS["tire"]),
+    ("黒", "black", sample.material_colour("black")),
+    ("濃い灰", "dark", sample.material_colour("dark")),
+    ("銀", "silver", sample.material_colour("silver")),
+    ("シート", "seat", sample.material_colour("seat")),
+    ("ガラス", "glass", sample.material_colour("glass")),
+    ("ヘッドライト", "lamp_head", sample.material_colour("lamp_head")),
+    ("ブレーキランプ", "lamp_brake", sample.material_colour("lamp_brake")),
+    ("タイヤ", "tire", sample.material_colour("tire")),
     ("人形", "dummy", (120, 200, 140, 255)),
 ]
 RIM_NAMES = {"five": "5本スポーク", "mesh": "メッシュ", "dish": "ディッシュ"}

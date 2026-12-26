@@ -416,20 +416,40 @@ def lamp_part(lamp):
 
 # --- テクスチャ -------------------------------------------------------------------------------
 
-SOLIDS = {
-    "paint": (255, 255, 255, 255),
-    "black": (22, 22, 24, 255),
-    "dark": (54, 56, 60, 255),
-    "silver": (186, 189, 195, 255),
-    "seat": (92, 38, 34, 255),
-    "tire": (24, 24, 24, 255),
-    "glass": (30, 40, 52, 96),
+# Man10 のリソースパックに共通で入っている、1 色のテクスチャ（textures/man10/common/<名前>.png）と、その色。
+# Man10 のリソースパックでは、1 色のテクスチャは車ごとに足さず、ここから選ぶ決まりになっている。
+COMMON = "man10/common"
+COMMON_COLOURS = {
+    "white": (255, 255, 255, 255),
+    "lightgray": (211, 211, 211, 255),
+    "silver": (192, 192, 192, 255),
+    "cornsilk": (255, 248, 220, 255),
+    "gray12": (51, 51, 51, 255),
+    "gray14": (17, 17, 17, 255),
+}
+# 素材のうち、共通のテクスチャを使うもの。
+SHARED = {
+    "paint": "white",
+    "black": "gray14",
+    "dark": "gray12",
+    "silver": "silver",
+    "tire": "gray14",
     # 消えているランプと、点いているランプ。
-    "lamp_head": (206, 211, 216, 255),
-    "lamp_head_on": (255, 250, 225, 255),
+    "lamp_head": "lightgray",
+    "lamp_head_on": "cornsilk",
+}
+# この車だけの、1 色のテクスチャ。
+SOLIDS = {
+    "seat": (92, 38, 34, 255),
+    "glass": (30, 40, 52, 96),
     "lamp_brake": (112, 14, 16, 255),
     "lamp_brake_on": (255, 45, 35, 255),
 }
+
+
+def material_colour(name):
+    """素材 [name] の色。"""
+    return COMMON_COLOURS[SHARED[name]] if name in SHARED else SOLIDS[name]
 
 
 def solid(path, colour, size=16):
@@ -536,19 +556,26 @@ def main():
     textures = os.path.join(assets, "textures", registration.CATEGORY, CAR)
     os.makedirs(textures)
     # モデルの中から、ほかのモデルやテクスチャを指すときの名前。
-    ref = texture = f"{registration.CATEGORY}/{CAR}"
+    ref = f"{registration.CATEGORY}/{CAR}"
+
+    def texture(name):
+        return f"{COMMON}/{SHARED[name]}" if name in SHARED else f"{ref}/{name}"
 
     write_json(os.path.join(pack, "pack.mcmeta"), {"pack": {"pack_format": 64, "description": "Man10Vehicle sample car"}})
     write_json(os.path.join(assets, "atlases", "blocks.json"), registration.ATLAS)
 
     for name, value in SOLIDS.items():
         solid(os.path.join(textures, name + ".png"), value)
+    # 共通のテクスチャは、Man10 のリソースパックには初めから入っている。このパックだけでも見えるよう、使う分を入れておく。
+    os.makedirs(os.path.join(assets, "textures", *COMMON.split("/")))
+    for name in sorted(set(SHARED.values())):
+        solid(os.path.join(assets, "textures", *COMMON.split("/"), name + ".png"), COMMON_COLOURS[name])
     for rim in RIMS:
         rim_texture(os.path.join(textures, f"rim_{rim}.png"), rim)
 
     def part(file, built, textures_used):
         """車のパーツを 1 つ書き出し、アイテムモデル定義から参照するときの名前を返す。"""
-        model = {"format_version": FORMAT_VERSION, "parent": f"{ref}/base", "textures": {key: f"{texture}/{value}" for key, value in textures_used.items()}}
+        model = {"format_version": FORMAT_VERSION, "parent": f"{ref}/base", "textures": {key: texture(value) for key, value in textures_used.items()}}
         model["elements"] = built.elements
         model["groups"] = built.groups
         write_model(os.path.join(models, file + ".json"), model)
@@ -556,7 +583,7 @@ def main():
 
     def variant(of, file, textures_used):
         """別のパーツのテクスチャだけを差し替えたパーツを書き出す。"""
-        write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/{of}", "textures": {key: f"{texture}/{value}" for key, value in textures_used.items()}})
+        write_model(os.path.join(models, file + ".json"), {"parent": f"{ref}/{of}", "textures": {key: texture(value) for key, value in textures_used.items()}})
         return f"minecraft:{ref}/{file}"
 
     # 全パーツの親。画面のスロット・手・地面・額縁での見え方だけを決める。ワールドに出た車の大きさには関わらない。

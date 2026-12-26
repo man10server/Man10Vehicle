@@ -2,14 +2,14 @@
   "format_version": "1.21.6",
   "parent": "man10/vehicle/sample/base",
   "textures": {
-    "paint": "man10/vehicle/sample/paint",
-    "black": "man10/vehicle/sample/black",
-    "dark": "man10/vehicle/sample/dark",
-    "silver": "man10/vehicle/sample/silver",
+    "paint": "man10/common/white",
+    "black": "man10/common/gray14",
+    "dark": "man10/common/gray12",
+    "silver": "man10/common/silver",
     "seat": "man10/vehicle/sample/seat",
-    "lamp_head": "man10/vehicle/sample/lamp_head",
+    "lamp_head": "man10/common/lightgray",
     "lamp_brake": "man10/vehicle/sample/lamp_brake",
-    "particle": "man10/vehicle/sample/paint"
+    "particle": "man10/common/white"
   },
   "elements": [
     {"name": "hood", "from": [-1.5, 5.9, -12.0], "to": [17.5, 6.9, 2.0801], "rotation": {"angle": -6.1155, "axis": "x", "origin": [8, 6.9, -12.0]}, "faces": {"north": {"uv": [0, 0, 16, 16], "texture": "#paint", "tintindex": 0}, "east": {"uv": [0, 0, 16, 16], "texture": "#paint", "tintindex": 0}, "south": {"uv": [0, 0, 16, 16], "texture": "#paint", "tintindex": 0}, "west": {"uv": [0, 0, 16, 16], "texture": "#paint", "tintindex": 0}, "up": {"uv": [0, 0, 16, 16], "texture": "#paint", "tintindex": 0}, "down": {"uv": [0, 0, 16, 16], "texture": "#paint", "tintindex": 0}}},

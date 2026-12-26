@@ -44,22 +44,32 @@
 		kei_truck: { name: '軽トラック', wheelbase: 1.9, width: 1.4, front: 0.6, rear: 0.7, floor: 0.25, diameter: 0.52, tyre: 0.16 },
 	};
 
+	// Man10 のリソースパックに共通で入っている、1 色のテクスチャ（textures/man10/common/<名前>.png）と、その色。
+	// Man10 のリソースパックでは、1 色のテクスチャは車ごとに足さず、ここから選ぶ決まりになっている。
+	const COMMON_COLORS = {
+		white: [255, 255, 255], lightgray: [211, 211, 211], silver: [192, 192, 192], cornsilk: [255, 248, 220],
+		gray12: [51, 51, 51], gray14: [17, 17, 17],
+	};
+	const COMMON = 'man10/common';
+
 	// テクスチャの名前と、書き出すときの扱い。リムは「リム <id> <表示名>」という名前で、いくつでも足せる。
+	// 1 色の素材は、同じ色の共通のテクスチャがあれば、それを指す。色を合わせる前の色（was）のままの素材は、common を指す。
+	// 塗装は、ゲームで色を掛けるための白い絵にして書き出すので、1 色なら何色でも白を指す。
 	const MATERIALS = {
-		'塗装': { file: 'paint', slot: SLOT.body },
-		'サブ塗装': { file: 'paint2', slot: SLOT.sub },
-		'黒': { file: 'black' },
-		'濃い灰': { file: 'dark' },
-		'銀': { file: 'silver' },
+		'塗装': { file: 'paint', slot: SLOT.body, common: 'white' },
+		'サブ塗装': { file: 'paint2', slot: SLOT.sub, common: 'white' },
+		'黒': { file: 'black', common: 'gray14', was: [22, 22, 24] },
+		'濃い灰': { file: 'dark', common: 'gray12', was: [54, 56, 60] },
+		'銀': { file: 'silver', common: 'silver', was: [186, 189, 195] },
 		'シート': { file: 'seat' },
 		'ガラス': { file: 'glass', glass: true },
-		'ヘッドライト': { file: 'lamp_head', lamp: 'head' },
+		'ヘッドライト': { file: 'lamp_head', lamp: 'head', common: 'lightgray', was: [206, 211, 216] },
 		'ブレーキランプ': { file: 'lamp_brake', lamp: 'brake' },
-		'タイヤ': { file: 'tire' },
+		'タイヤ': { file: 'tire', common: 'gray14', was: [24, 24, 24] },
 		'人形': { file: 'dummy', dummy: true },
 	};
-	// 点灯したランプの色と、プラグインが立てるフラグの番号。
-	const LAMPS = { brake: { flag: 0, color: [255, 45, 35] }, head: { flag: 1, color: [255, 250, 225] } };
+	// 点灯したランプと、プラグインが立てるフラグの番号。色は、共通のテクスチャ（common）か、ここで決めた色（color）。
+	const LAMPS = { brake: { flag: 0, color: [255, 45, 35] }, head: { flag: 1, common: 'cornsilk' } };
 	const WHEELS_APART = 2;
 	// プラグインは、窓を車体と別に表示する（ゲームが車体を先に描くので、窓越しの車体が消えない）。
 	// 1 つ目が立っていると車体から窓を外し、2 つ目が立っていると窓だけを描く。
@@ -364,6 +374,9 @@
 		return best;
 	}
 
+	/** [r, g, b] の色を、1 つの数にする。 */
+	const rgb = color => color[0] << 16 | color[1] << 8 | color[2];
+
 	const brightness = (r, g, b) => r * 0.299 + g * 0.587 + b * 0.114;
 
 	/** [texture] の濃淡だけを残し、一番多い色を [color] に置き換えた絵。[color] が白なら、ゲームで塗装するための絵になる。 */
@@ -404,7 +417,8 @@
 	 * いま開いている車から、書き出すファイルと config.yml の設定を作る。
 	 * errors があるときは書き出せない。warnings は、書き出せるが、直したほうがよいこと。
 	 */
-	function build() {
+	/** 車を書き出す中身にする。[packCommons] は、書き出し先のリソースパックに入っている共通のテクスチャ（名前と色の組）。 */
+	function build(packCommons = []) {
 		const settings = settingsOf(Project), unit = unitOf(settings), problems = { errors: [], warnings: [], flicker: [] };
 		const { errors, warnings } = problems;
 		const files = {}, textures = {};
@@ -433,10 +447,54 @@
 		});
 		const centred = boxes => boxes.map(box => move(box, [0, 0, shift]));
 
+		// 絵が 1 色かどうか。
+		const plainness = new Map();
+		const isPlain = texture => {
+			if (!plainness.has(texture)) {
+				const { data } = pixelsOf(texture).image;
+				plainness.set(texture, data.every((value, at) => value === data[at % 4]));
+			}
+			return plainness.get(texture);
+		};
+
+		// 共通のテクスチャの、色ごとの名前。同じ色がいくつもあれば、このプラグインが決めている名前を先に使う。
+		const palette = new Map();
+		for (const [name, color] of [...Object.entries(COMMON_COLORS), ...packCommons]) {
+			if (!palette.has(rgb(color))) palette.set(rgb(color), name);
+		}
+		// 共通のテクスチャのうち、この車が使うものと、1 色なのに共通のテクスチャに同じ色がなかった素材。
+		const commons = new Set(), uncommon = new Map();
+		/** 素材 [material] が共通のテクスチャで足りるなら、その名前。足りなければ null。 */
+		const commonOf = material => {
+			if (material.rim || !isPlain(material.texture)) return null;
+			const now = pixelsOf(material.texture).image.data.slice(0, 4);
+			if (now[3] !== 255) return null;
+			if (material.slot === SLOT.body || material.slot === SLOT.sub) return material.common;
+			const color = rgb(now);
+			if (material.common && (color === rgb(COMMON_COLORS[material.common]) || (material.was && color === rgb(material.was)))) return material.common;
+			if (!palette.has(color)) uncommon.set(material.file, { name: material.name, color });
+			return palette.get(color) ?? null;
+		};
+		/** 素材 [material] のテクスチャを、モデルから指すときの名前。車ごとの絵が要るなら、書き出すものに加える。 */
 		const useTexture = material => {
 			if (material.dummy) errors.push('座席の人形の素材が、車の部品に使われています');
+			const common = commonOf(material);
+			if (common) {
+				commons.add(common);
+				return `${COMMON}/${common}`;
+			}
 			textures[material.file] ??= material;
-			return material.file;
+			return `${ref}/${material.file}`;
+		};
+		/** 点灯した [lamp] のテクスチャを、モデルから指すときの名前。 */
+		const useGlow = lamp => {
+			const { color } = LAMPS[lamp], common = LAMPS[lamp].common ?? palette.get(rgb(color));
+			if (common) {
+				commons.add(common);
+				return `${COMMON}/${common}`;
+			}
+			files[`textures/${ref}/lamp_${lamp}_on.png`] = solid(color);
+			return `${ref}/lamp_${lamp}_on`;
 		};
 
 		/** [boxes] のうち [pick] に合う面を、モデル 1 つ分の JSON にする。面がなければ null。 */
@@ -448,8 +506,8 @@
 					const face = box.faces[side];
 					if (!face || !pick(face.material)) continue;
 					const { material } = face;
-					const key = glow ? `lamp_${material.lamp}_on` : useTexture(material);
-					used[key] = `${ref}/${key}`;
+					const key = glow ? `lamp_${material.lamp}_on` : material.file;
+					used[key] ??= glow ? useGlow(material.lamp) : useTexture(material);
 					// 1 色の素材は、箱の大きさに関係なく、絵の全体を貼る。
 					const plain = glow || (Object.hasOwn(MATERIALS, material.name) && isPlain(material.texture));
 					const resolution = [Project.texture_width, Project.texture_height];
@@ -471,15 +529,6 @@
 			if (!elements.length) return null;
 			return { format_version: '1.21.6', parent: `${ref}/base`, textures: used, elements };
 		};
-		const plainness = new Map();
-		const isPlain = texture => {
-			if (!plainness.has(texture)) {
-				const { data } = pixelsOf(texture).image;
-				plainness.set(texture, data.every((value, at) => value === data[at % 4]));
-			}
-			return plainness.get(texture);
-		};
-
 		const sub = Texture.all.find(texture => materialOf(texture).slot === SLOT.sub);
 		const base = paint();
 		const colors = [{ name: 'ボディ', color: base ? mainColor(base) : 0xFFFFFF }, { name: 'ホイール', color: RIM_COLOR }];
@@ -504,7 +553,7 @@
 		const parts = [];
 		const bodyModel = model(visible, material => !material.glass);
 		if (bodyModel) {
-			bodyModel.textures.particle = `${ref}/${useTexture(base ? materialOf(base) : visible[0].faces[Object.keys(visible[0].faces)[0]].material)}`;
+			bodyModel.textures.particle = useTexture(base ? materialOf(base) : visible[0].faces[Object.keys(visible[0].faces)[0]].material);
 			faces += countFaces(bodyModel);
 			parts.push(add('body', bodyModel));
 		}
@@ -604,7 +653,6 @@
 			}
 			faces += countFaces(json);
 			parts.push(flagged(LAMPS[lamp].flag, add(`lamp_${lamp}`, json), EMPTY));
-			files[`textures/${ref}/lamp_${lamp}_on.png`] = solid(LAMPS[lamp].color);
 		}
 		// ハンドル。車体の中の位置に置いたものと、プラグインが別に表示して回す、ハンドルの中心を基準にしたもの。
 		const steering = steeringOf(problems);
@@ -681,7 +729,10 @@
 				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt,
 			},
 		});
-		return { problems, settings, files, config, faces, car };
+		// 共通のテクスチャにない色には、いちばん近い色を添える。
+		const near = color => [...palette].map(([other, name]) => ({ name, color: other, far: [16, 8, 0].reduce((sum, shift) => sum + ((color >> shift & 255) - (other >> shift & 255)) ** 2, 0) }))
+			.reduce((best, each) => each.far < best.far ? each : best);
+		return { problems, settings, files, config, faces, car, commons: [...commons], uncommon: [...uncommon.values()].map(each => ({ ...each, near: near(each.color) })) };
 	}
 
 	const quoted = text => /^[^\s\-?:,\[\]{}#&*!|>'"%@`][^:#,\[\]{}'"]*$/.test(text) && !/^(true|false|null|yes|no|on|off|~|[\d.+-]+)$/i.test(text.trim())
@@ -734,7 +785,7 @@
 	const ITEM = 'golden_shovel';
 	const UNREGISTERED = { type: 'minecraft:model', model: 'minecraft:item/golden_shovel' };
 
-	/** 番号の登録（items/golden_shovel.json）の内容 [current] に、[number] 番として [model] を足す。ほかの番号は変えない。 */
+	/** 番号の登録（items/golden_shovel.json）の内容 [current] に、[number] 番として [model] を足す。ほかの番号は変えない。書き込む文章は [registered] が作る。 */
 	function register(current, number, model, id) {
 		const definition = current ?? { model: { type: 'minecraft:range_dispatch', property: 'minecraft:custom_model_data', entries: [], fallback: UNREGISTERED } };
 		const dispatch = definition.model;
@@ -755,6 +806,93 @@
 		return definition;
 	}
 
+	/** JSON の文章 [text] の [at] から始まる値の、終わりの位置。 */
+	function valueEnd(text, at) {
+		if (text[at] === '"') {
+			for (at++; text[at] !== '"'; at++) if (text[at] === '\\') at++;
+			return at + 1;
+		}
+		if (text[at] !== '{' && text[at] !== '[') {
+			while (at < text.length && !/[\s,\]}]/.test(text[at])) at++;
+			return at;
+		}
+		for (let depth = 0; at < text.length; at++) {
+			if (text[at] === '"') at = valueEnd(text, at) - 1;
+			else if (text[at] === '{' || text[at] === '[') depth++;
+			else if ((text[at] === '}' || text[at] === ']') && !--depth) return at + 1;
+		}
+		throw 'JSON が途中で終わっています';
+	}
+
+	/** JSON の文章 [text] の [at] から始まる配列か object の、中身の値の位置。object なら、名前（key）も付く。 */
+	function childrenOf(text, at) {
+		const children = [], keyed = text[at] === '{', close = keyed ? '}' : ']';
+		const skip = from => {
+			while (/[\s,:]/.test(text[from])) from++;
+			return from;
+		};
+		for (let next = skip(at + 1); text[next] !== close;) {
+			let key;
+			if (keyed) {
+				const end = valueEnd(text, next);
+				key = JSON.parse(text.slice(next, end));
+				next = skip(end);
+			}
+			const end = valueEnd(text, next);
+			children.push({ key, start: next, end });
+			next = skip(end);
+		}
+		return children;
+	}
+
+	/**
+	 * 番号の登録の文章 [text] の entries に、[threshold] 番の [model] を入れた文章。
+	 * ほかの項目は 1 文字も変えない。項目が 1 行ずつ始まる書き方でなければ null。
+	 */
+	function withEntry(text, threshold, model) {
+		const root = childrenOf(text, text.search(/\S/)).find(child => child.key === 'model');
+		const list = childrenOf(text, root.start).find(child => child.key === 'entries');
+		const entries = childrenOf(text, list.start).map(entry => ({ ...entry, text: text.slice(entry.start, entry.end) }));
+		if (!entries.length) return null;
+		// 字下げと改行は、いまの書き方に合わせる。
+		const indents = entries.map(entry => text.slice(text.lastIndexOf('\n', entry.start) + 1, entry.start));
+		const indent = indents[0], eol = text.includes('\r\n') ? '\r\n' : '\n';
+		if (indents.some(each => each !== indent || /\S/.test(each))) return null;
+		// entries は 3 段目なので、字下げの 3 分の 1 が 1 段分。
+		const step = indent.length && indent.length % 3 === 0 ? indent.slice(0, indent.length / 3) : '  ';
+		// ほかの番号が 17.0 のように書かれていれば、同じ書き方にする。
+		const decimal = entries.some(entry => /"threshold"\s*:\s*-?\d+\.\d/.test(entry.text));
+		const written = JSON.stringify({ threshold, model }, null, step)
+			.replace(/("threshold": -?\d+)(,?)$/m, (all, number, comma) => decimal ? `${number}.0${comma}` : all)
+			.split('\n').join(eol + indent);
+		const thresholdOf = entry => JSON.parse(entry.text).threshold;
+		const existing = entries.find(entry => thresholdOf(entry) === threshold);
+		if (existing) {
+			// 中身が同じなら、書き方も変えない。
+			if (JSON.stringify(JSON.parse(existing.text)) === JSON.stringify({ threshold, model })) return text;
+			return text.slice(0, existing.start) + written + text.slice(existing.end);
+		}
+		const next = entries.find(entry => thresholdOf(entry) > threshold);
+		if (next) return text.slice(0, next.start) + written + ',' + eol + indent + text.slice(next.start);
+		const last = entries.at(-1);
+		return text.slice(0, last.end) + ',' + eol + indent + written + text.slice(last.end);
+	}
+
+	/**
+	 * 番号の登録（items/golden_shovel.json）の文章 [text] に、[number] 番として [model] を足した文章。
+	 * ほかのアイテムと一緒に使うファイルなので、この車の項目だけを書き換え、ほかの部分は 1 文字も変えない。
+	 */
+	function registered(text, number, model, id) {
+		const whole = definition => JSON.stringify(definition, null, 2) + '\n';
+		if (text === null) return whole(register(null, number, model, id));
+		// 番号がほかのアイテムと重なっていないかは、ここで確かめる。
+		const definition = register(JSON.parse(text), number, model, id);
+		let next = withEntry(text, number, model);
+		// 「渡された数以下で、最も大きい番号」が選ばれるので、次の番号が空いていれば、元の見た目に戻す。
+		if (next !== null && !JSON.parse(next).model.entries.some(entry => entry.threshold === number + 1)) next = withEntry(next, number + 1, UNREGISTERED);
+		return next ?? whole(definition);
+	}
+
 	/** モデルの JSON。箱は 1 つずつ 1 行に書く。 */
 	function modelText(json) {
 		const { elements, ...rest } = json;
@@ -762,12 +900,16 @@
 		return (elements ? `${text.slice(0, -2)},\n  "elements": [\n${elements.map(element => '    ' + JSON.stringify(element)).join(',\n')}\n  ]\n}` : text) + '\n';
 	}
 
+	const png = canvas => Buffer.from(canvas.toDataURL('image/png').split(',')[1], 'base64');
+
 	/** [built] を、リソースパックのフォルダ [pack] に書き込む。途中でやめることがあるので、先にすべての中身を決めてから書く。 */
 	function writePack(fs, path, pack, built) {
 		const { id, number } = built.settings, assets = path.join(pack, 'assets', 'minecraft'), writes = [];
 		const read = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 		const registration = path.join(assets, 'items', ITEM + '.json');
-		writes.push([registration, JSON.stringify(register(read(registration), number, built.car, id), null, 2) + '\n']);
+		const current = fs.existsSync(registration) ? fs.readFileSync(registration, 'utf8') : null;
+		const next = registered(current, number, built.car, id);
+		if (next !== current) writes.push([registration, next]);
 		// textures/man10 の絵を、ゲームに読ませるための設定。
 		const atlasFile = path.join(assets, 'atlases', 'blocks.json'), atlas = read(atlasFile) ?? { sources: [] };
 		if (!atlas.sources.some(source => source.source === 'man10' && source.prefix === 'man10/')) {
@@ -777,8 +919,13 @@
 		const meta = path.join(pack, 'pack.mcmeta');
 		if (!fs.existsSync(meta)) writes.push([meta, JSON.stringify({ pack: { pack_format: 64, description: 'Man10Vehicle' } }, null, 2) + '\n']);
 		for (const [name, content] of Object.entries(built.files)) {
-			const data = content instanceof HTMLCanvasElement ? Buffer.from(content.toDataURL('image/png').split(',')[1], 'base64') : modelText(content);
+			const data = content instanceof HTMLCanvasElement ? png(content) : modelText(content);
 			writes.push([path.join(assets, ...name.split('/')), data]);
+		}
+		// 共通のテクスチャは、Man10 のリソースパックには初めから入っている。入っていないパックにだけ足す。
+		for (const name of built.commons) {
+			const file = path.join(assets, 'textures', ...COMMON.split('/'), name + '.png');
+			if (!fs.existsSync(file) && COMMON_COLORS[name]) writes.push([file, png(solid(COMMON_COLORS[name]))]);
 		}
 		writes.push([path.join(pack, `config-${id}.yml`), '# config.yml の models: の中に貼り付けてください。\n' + built.config]);
 		for (const [file, data] of writes) {
@@ -855,27 +1002,56 @@
 					return false;
 				}
 				this.hide();
-				exportTo(pack, built);
+				exportTo(pack);
 			},
 		}).show();
 	}
 
-	function exportTo(pack, built, confirmed = false) {
+	/** リソースパック [pack] に入っている共通のテクスチャのうち、1 色のものの名前と色。 */
+	async function commonsIn(fs, path, pack) {
+		const folder = path.join(pack, 'assets', 'minecraft', 'textures', ...COMMON.split('/'));
+		if (!fs.existsSync(folder)) return [];
+		// 動く絵（.mcmeta が付いたもの）は、1 色に見えても使わない。
+		const names = fs.readdirSync(folder).filter(name => /^[a-z0-9_.-]+\.png$/.test(name) && !fs.existsSync(path.join(folder, name + '.mcmeta'))).sort();
+		const found = await Promise.all(names.map(async name => {
+			try {
+				const image = await createImageBitmap(new Blob([fs.readFileSync(path.join(folder, name))]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+				const canvas = document.createElement('canvas');
+				canvas.width = image.width;
+				canvas.height = image.height;
+				const context = canvas.getContext('2d');
+				context.drawImage(image, 0, 0);
+				const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+				return data[3] === 255 && data.every((value, at) => value === data[at % 4]) ? [name.slice(0, -4), [data[0], data[1], data[2]]] : null;
+			} catch (error) {
+				console.warn(`${name}: ${error}`);
+				return null;
+			}
+		}));
+		return found.filter(Boolean);
+	}
+
+	async function exportTo(pack, confirmed = false) {
 		const fs = requireNativeModule('fs', { scope: pack, message: '選んだリソースパックに、車のファイルを書き込みます。' });
 		if (!fs) return;
-		const path = requireNativeModule('path'), { id } = built.settings;
+		const path = requireNativeModule('path'), { id } = settingsOf(Project);
 		const ask = message => Blockbench.showMessageBox({ title: '確認', message, icon: 'warning', buttons: ['書き込む', 'やめる'], confirm: 0, cancel: 1 }, button => {
-			if (button === 0) exportTo(pack, built, true);
+			if (button === 0) exportTo(pack, true);
 		});
 		try {
 			if (!confirmed) {
 				const contents = fs.readdirSync(pack).filter(name => !name.startsWith('.'));
 				if (contents.length && !contents.includes('assets')) return ask('このフォルダには assets がなく、リソースパックではないようです。ここに書き込みますか？');
-				if (built.settings.exported_to !== pack && fs.existsSync(path.join(pack, 'assets', 'minecraft', 'models', ...CATEGORY.split('/'), id))) {
+				if (settingsOf(Project).exported_to !== pack && fs.existsSync(path.join(pack, 'assets', 'minecraft', 'models', ...CATEGORY.split('/'), id))) {
 					return ask(`このリソースパックには、すでに ${escaped(id)} という車があります。上書きしますか？`);
 				}
 			}
+			// 1 色の素材を、書き出し先に入っている共通のテクスチャに合わせるので、ここで組み立て直す。
+			const packCommons = await commonsIn(fs, path, pack), built = build(packCommons);
+			if (built.problems.errors.length) return say('書き出す前に、直してください', list(built.problems.errors), 'error');
 			const count = writePack(fs, path, pack, built);
+			// 共通のテクスチャを持たないパック（この車だけのパックなど）では、知らせても合わせようがない。
+			const uncommon = packCommons.length ? built.uncommon.map(({ name, color, near }) => `${escaped(name)}（${hex(color)}。近い色は ${escaped(near.name)} ${hex(near.color)}）`) : [];
 			localStorage.setItem(ID + '_pack', pack);
 			Project[ID] = { ...settingsOf(Project), exported_to: pack };
 			Project.saved = false;
@@ -886,6 +1062,7 @@
 				singleButton: true,
 				form: {
 					done: { type: 'info', text: `${count} 個のファイルを書き込みました（面の数: ${built.faces}）。\n\n次の設定を、サーバーの config.yml の models: の中に貼り付けてください。同じものを config-${escaped(id)}.yml にも保存しました。` },
+					...(uncommon.length ? { uncommon: { type: 'info', text: `次の 1 色の素材は、このリソースパックの共通のテクスチャ（textures/${COMMON}）に同じ色がないので、この車のフォルダに書きました。共通の色に塗り直すと、共通のテクスチャを使います: ${uncommon.join('、')}` } } : {}),
 					config: { type: 'textarea', label: 'config.yml', value: built.config, height: 320, share_text: true, full_width: true },
 				},
 			}).show();
