@@ -23,6 +23,8 @@
 
 	// グループの名前の始まり。どれでもないものは、車体として扱う。
 	const FRONT_WHEEL = '前輪', REAR_WHEEL = '後輪', SEATS = '座席', OPTIONS = 'オプション';
+	// 形の違うホイールを入れるグループの名前。車体のグループ（「ホイールアーチ」など）と区別するため、この名前ちょうどのものだけを使う。
+	const WHEEL_SHAPES = 'ホイール';
 	// 名前にこれが入ったグループの中身は、左側にも写す。
 	const MIRRORED = '左は自動';
 	// 回るハンドルを入れるグループの名前の始まり。どのグループの中にあってもよい。
@@ -285,6 +287,8 @@
 
 	const wheelsOf = () => [...groupsNamed(FRONT_WHEEL), ...groupsNamed(REAR_WHEEL)].map(measureWheel).filter(Boolean);
 
+	const isWheelShapes = node => node instanceof Group && node.name.normalize('NFC').trim() === WHEEL_SHAPES;
+
 	/** 座席の人形ごとの、座面の中心の位置。最初の 1 つが運転席。 */
 	function seatsOf() {
 		const seats = [];
@@ -324,7 +328,7 @@
 
 	function bodyNodes() {
 		const others = [FRONT_WHEEL, REAR_WHEEL, SEATS, OPTIONS];
-		return Outliner.root.filter(node => !(node instanceof Group && others.some(start => node.name.startsWith(start))));
+		return Outliner.root.filter(node => !(node instanceof Group && others.some(start => node.name.startsWith(start))) && !isWheelShapes(node));
 	}
 
 	/** 「<id> <表示名>」という名前を分ける。id がなければ null。 */
@@ -604,48 +608,95 @@
 		const front = wheels.find(wheel => wheel.steers);
 		const tyre = [];
 		eachCube(front.group, cube => tyre.push(boxOf(cube, problems)));
-		const rims = Texture.all.map(materialOf).filter(material => material.rim);
-		if (!rims.length) errors.push('「リム」のテクスチャがありません');
-		const placed = [], lone = [];
-		for (const box of tyre) {
-			const middle = move(box, front.centre.map(value => 8 - value));
-			lone.push(middle);
-			// 1 本だけのタイヤは左右どちらにも付くので、外側の部品（リム）を内側にも付ける。
-			if (!usesMaterial(box, material => material.file === 'tire')) lone.push(mirrored(middle));
-		}
-		for (const wheel of wheels) {
-			for (const box of tyre) {
-				const there = move(box, wheel.centre.map((value, axis) => value - front.centre[axis] + (axis === 2 ? shift : 0)));
-				placed.push(there, mirrored(there));
+		/** 中心が [centre] にあるタイヤ 1 本分の [boxes] を、モデルの中心に置いたもの（lone）と、車の 4 か所に置いたもの（placed）。 */
+		const laid = (boxes, centre) => {
+			const lone = [], placed = [];
+			for (const box of boxes) {
+				const middle = move(box, centre.map(value => 8 - value));
+				lone.push(middle);
+				// 1 本だけのタイヤは左右どちらにも付くので、外側の部品（リム）を内側にも付ける。
+				if (!usesMaterial(box, material => material.file === 'tire')) lone.push(mirrored(middle));
 			}
+			for (const wheel of wheels) {
+				for (const box of boxes) {
+					const there = move(box, wheel.centre.map((value, axis) => value - centre[axis] + (axis === 2 ? shift : 0)));
+					placed.push(there, mirrored(there));
+				}
+			}
+			return { lone, placed };
+		};
+		for (const wheel of wheels) {
 			if (Math.abs(wheel.radius - front.radius) > 0.05 || Math.abs(wheel.width - front.width) > 0.05) warnings.push(`「${wheel.group.name}」の大きさが前輪と違います。ゲームでは、すべてのタイヤが前輪の形になります`);
 			if (Math.abs(wheel.bottom) * unit >= 0.01) warnings.push(`「${wheel.group.name}」が地面${wheel.bottom > 0 ? 'から' : 'に'} ${Math.abs(cm(wheel.bottom))} cm ${wheel.bottom > 0 ? '浮いて' : '埋まって'}います。パネルの「タイヤを地面に付ける」で直せます`);
 		}
-		const rimmed = (shape, boxes) => {
-			const json = model(boxes);
-			// リムの絵の名前を揃え、ほかの種類では、その絵だけを差し替える。
-			const used = Object.keys(json.textures).filter(key => key.startsWith('rim_'));
-			for (const key of used) delete json.textures[key];
-			json.textures.rim = `${ref}/${rims[0].file}`;
-			for (const element of json.elements) for (const face of Object.values(element.faces)) if (used.includes(face.texture.slice(1))) face.texture = '#rim';
-			if (shape === 'wheels') faces += countFaces(json);
-			rims.forEach((material, index) => {
-				useTexture(material);
-				save(`${shape}_${material.rim.id}`, index ? { parent: `${ref}/${shape}_${rims[0].rim.id}`, textures: { rim: `${ref}/${material.file}` } } : json);
-			});
-			const each = rims.map(({ rim }) => [rim.id, shown(`${shape}_${rim.id}`)]);
+		// ホイールの種類。リムの絵 1 枚が、前輪の形のままの 1 種類。「ホイール」のグループの中のグループ 1 つが、形ごと違う 1 種類。
+		const kinds = Texture.all.map(materialOf).filter(material => material.rim).map(material => ({ ...material.rim, material }));
+		for (const group of Outliner.root.filter(node => isWheelShapes(node) && node.export !== false).flatMap(group => group.children)) {
+			if (group.export === false) continue;
+			if (!(group instanceof Group)) {
+				if (group instanceof Cube) errors.push(`「${WHEEL_SHAPES}」の中の箱「${group.name}」は、「<id> <表示名>」という名前のグループに入れてください`);
+				continue;
+			}
+			const choice = choiceName(group.name), measured = measureWheel(group);
+			if (!choice || kinds.some(kind => kind.id === choice.id && kind.boxes)) {
+				errors.push(`「${WHEEL_SHAPES}」の中のグループ「${group.name}」は、「deep ディープ」のように、重ならない半角の id と表示名を並べた名前にしてください`);
+				continue;
+			}
+			if (!measured) {
+				errors.push(`「${WHEEL_SHAPES}」の中のグループ「${group.name}」に、箱がありません`);
+				continue;
+			}
+			if (Math.abs(measured.radius - front.radius) > 0.05) warnings.push(`「${WHEEL_SHAPES}」の「${group.name}」の半径が前輪と違います。ゲームでは、前輪の半径で地面に付いて転がります`);
+			const boxes = [];
+			eachCube(group, cube => boxes.push(boxOf(cube, problems)));
+			const kind = { ...choice, ...laid(boxes, measured.centre), boxes };
+			// リムと同じ id なら、そのリムの種類を、この形で書き出す。
+			const rim = kinds.findIndex(each => each.id === choice.id);
+			if (rim < 0) kinds.push(kind);
+			else kinds[rim] = choice.name === choice.id ? { ...kind, name: kinds[rim].name } : kind;
+		}
+		if (!kinds.length) errors.push(`「リム」のテクスチャか、「${WHEEL_SHAPES}」のグループがありません`);
+		const { lone, placed } = laid(tyre, front.centre);
+		const rimmed = shape => {
+			const rims = kinds.filter(kind => !kind.boxes);
+			let most = 0;
+			if (rims.length) {
+				const json = model(shape === 'wheels' ? placed : lone);
+				// リムの絵の名前を揃え、ほかの種類では、その絵だけを差し替える。
+				const used = Object.keys(json.textures).filter(key => key.startsWith('rim_'));
+				for (const key of used) delete json.textures[key];
+				json.textures.rim = `${ref}/${rims[0].material.file}`;
+				for (const element of json.elements) for (const face of Object.values(element.faces)) if (used.includes(face.texture.slice(1))) face.texture = '#rim';
+				most = countFaces(json);
+				rims.forEach(({ id, material }, index) => {
+					useTexture(material);
+					save(`${shape}_${id}`, index ? { parent: `${ref}/${shape}_${rims[0].id}`, textures: { rim: `${ref}/${material.file}` } } : json);
+				});
+			}
+			for (const kind of kinds.filter(kind => kind.boxes)) {
+				const json = model(shape === 'wheels' ? kind.placed : kind.lone);
+				if (!json) {
+					if (shape === 'wheels') errors.push(`「${WHEEL_SHAPES}」の「${kind.name}」に、テクスチャを貼った面がありません`);
+					continue;
+				}
+				most = Math.max(most, countFaces(json));
+				save(`${shape}_${kind.id}`, json);
+			}
+			// 面の数は、いちばん多い種類で数える。
+			if (shape === 'wheels') faces += most;
+			const each = kinds.map(({ id }) => [id, shown(`${shape}_${id}`)]);
 			return each.length > 1 ? chosen(0, each.slice(1), each[0][1]) : each[0][1];
 		};
 		// プラグインが車体と別に表示して転がす、タイヤ 1 本。
 		let wheel = null;
-		if (rims.length) {
-			parts.push(flagged(WHEELS_APART, EMPTY, rimmed('wheels', placed)));
-			wheel = rimmed('wheel', lone);
+		if (kinds.length) {
+			parts.push(flagged(WHEELS_APART, EMPTY, rimmed('wheels')));
+			wheel = rimmed('wheel');
 		}
 
 		// 付け替えられるパーツ。0 番はホイール、1 番はクラクション。
 		const options = [
-			{ name: 'ホイール', icon: 'MUSIC_DISC_STAL', choices: rims.map(({ rim }, index) => ({ ...rim, cost: index ? 'money: 20000' : null })) },
+			{ name: 'ホイール', icon: 'MUSIC_DISC_STAL', choices: kinds.map(({ id, name }, index) => ({ id, name, cost: index ? 'money: 20000' : null })) },
 			{
 				name: 'クラクション', icon: 'GOAT_HORN', choices: [
 					{ id: 'horn', name: 'ノーマル', sound: 'minecraft:item.goat_horn.sound.1' },
