@@ -51,11 +51,15 @@ class VehicleCommand(
                 Command.SINGLE_SUCCESS
             }
             .then(buyCommand())
-            .then(Commands.literal("tune").executes(withKey { player, key -> menus.open(player, key) }))
-            .then(Commands.literal("status").executes(withKey { player, key -> workshop.status(player, key) }))
-            .then(Commands.literal("park").executes(withKey { player, key -> parking.park(player, key) }))
+            .then(userCommand("tune").executes(withKey { player, key -> menus.open(player, key) }))
+            .then(userCommand("status").executes(withKey { player, key -> workshop.status(player, key) }))
+            .then(userCommand("park").executes(withKey { player, key -> parking.park(player, key) }))
             .then(adminCommand())
             .build()
+
+    /** 鍵を手に持って使うコマンド [name]。使う人の権限が必要。 */
+    private fun userCommand(name: String): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal(name).requires { it.sender.hasPermission(Permissions.USER) }
 
     /** `admin` 以下。管理者の権限が必要。 */
     private fun adminCommand(): LiteralArgumentBuilder<CommandSourceStack> =
