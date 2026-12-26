@@ -48,7 +48,7 @@ class Man10Vehicle : JavaPlugin() {
         val repository = storage(initial.mysql)
         val settings = SettingsStore(this, initial)
 
-        val keys = VehicleKeys(this)
+        val keys = VehicleKeys(this) { settings.current.key }
         val vehicles = VehicleManager(this, keys, settings).also { vehicles = it }
         val tickets = Tickets(this) { settings.current.ticket }
         val payments = Payments(this, tickets)
