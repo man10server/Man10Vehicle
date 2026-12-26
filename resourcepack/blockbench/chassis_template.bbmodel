@@ -16,8 +16,7 @@
     "acceleration": 0.2,
     "turn_rate": 4,
     "durability": 15,
-    "price": 3,
-    "trunk": 9
+    "price": 3
   },
   "resolution": {
     "width": 16,
