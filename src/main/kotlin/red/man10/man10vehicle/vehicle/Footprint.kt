@@ -1,93 +1,126 @@
 package red.man10.man10vehicle.vehicle
 
-import org.bukkit.FluidCollisionMode
 import org.bukkit.Location
 import org.bukkit.World
-import org.bukkit.util.Vector
+import org.bukkit.util.BoundingBox
 import red.man10.man10vehicle.model.VehicleModel
-import kotlin.math.ceil
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * 車体の底面（車が地面に占める範囲）と、地形との当たり判定。
- * 底面に格子状の調査点を置き、各点から上下にブロックを探して、乗れる地面の高さや障害物の有無を調べる。
+ * 車体の底面（車が地面に占める長方形）と、地形との当たり判定。
+ * 底面にかかるブロックを順に見て、その当たり判定の形と底面が重なるかどうかで、乗れる地面の高さや障害物の有無を調べる。
+ * 柵の柱のような細いものや、ブロックの角だけがかかっているときも見落とさない。
  */
 internal class Footprint(private val model: VehicleModel) {
 
-    /** 調査点 1 つ。底面の中心から右に [right]、前に [forward] ブロックの位置。 */
-    private class Probe(val right: Double, val forward: Double)
+    // 壁ちょうどに寄せた車が、触れているだけの壁に塞がれないように、底面をわずかに小さく見る。
+    private val halfWidth = model.width / 2 - EDGE_MARGIN
+    private val halfLength = model.length / 2 - EDGE_MARGIN
 
-    // 底面の端も含めて等間隔に並べた調査点。間隔を 1 ブロック未満にして、2 点の間にブロックが丸ごと収まらないようにしている。
-    private val probes: List<Probe> = run {
-        val across = ceil(model.width / PROBE_SPACING).toInt()
-        val along = ceil(model.length / PROBE_SPACING).toInt()
-        (0..across).flatMap { i ->
-            (0..along).map { j ->
-                Probe(-model.width / 2 + model.width * i / across, -model.length / 2 + model.length * j / along)
+    /** 中心が ([x], [z])、前が [heading] を向いた底面。 */
+    private inner class Base(val x: Double, val z: Double, heading: Float) {
+        // 車の前の向きは (-sin, cos)、右の向きは (-cos, -sin)。
+        private val sin = sin(Math.toRadians(heading.toDouble()))
+        private val cos = cos(Math.toRadians(heading.toDouble()))
+
+        /** 底面が、中心から x と z の方向にそれぞれどこまで届くか。 */
+        val reachX = halfWidth * abs(cos) + halfLength * abs(sin)
+        val reachZ = halfWidth * abs(sin) + halfLength * abs(cos)
+
+        /** 上から見て、x が [minX]〜[maxX]、z が [minZ]〜[maxZ] の長方形と重なっているかどうか。 */
+        fun overlaps(minX: Double, maxX: Double, minZ: Double, maxZ: Double): Boolean {
+            val dx = (minX + maxX) / 2 - x
+            val dz = (minZ + maxZ) / 2 - z
+            val halfX = (maxX - minX) / 2
+            val halfZ = (maxZ - minZ) / 2
+            // 2 つの長方形は、どちらかの辺の向きで見て隙間があれば、重なっていない。
+            return abs(dx) < reachX + halfX &&
+                abs(dz) < reachZ + halfZ &&
+                abs(dx * cos + dz * sin) < halfWidth + halfX * abs(cos) + halfZ * abs(sin) &&
+                abs(dz * cos - dx * sin) < halfLength + halfX * abs(sin) + halfZ * abs(cos)
+        }
+
+        /** 中心から、ブロック ([blockX], [blockZ]) の中にある [box] の中心までの、水平の距離の 2 乗。 */
+        fun distanceSquared(blockX: Int, blockZ: Int, box: BoundingBox): Double {
+            val dx = blockX + box.centerX - x
+            val dz = blockZ + box.centerZ - z
+            return dx * dx + dz * dz
+        }
+    }
+
+    /**
+     * [base] に少しでもかかる、高さ [low] から [high] までのブロックの当たり判定の形を、上の段から順に [visit] へ渡す。
+     * 渡すのは、ブロックの座標と、その中での形。[visit] が false を返すか、読み込まれていないチャンクにかかっていれば、
+     * そこでやめて false を返す。[enough] が true を返したら、それより下の段は見ない。
+     */
+    private inline fun shapes(
+        world: World,
+        base: Base,
+        low: Double,
+        high: Double,
+        enough: (layer: Int) -> Boolean,
+        visit: (blockX: Int, blockY: Int, blockZ: Int, box: BoundingBox) -> Boolean,
+    ): Boolean {
+        val columnsX = Location.locToBlock(base.x - base.reachX)..Location.locToBlock(base.x + base.reachX)
+        val columnsZ = Location.locToBlock(base.z - base.reachZ)..Location.locToBlock(base.z + base.reachZ)
+        for (chunkX in (columnsX.first shr 4)..(columnsX.last shr 4)) {
+            for (chunkZ in (columnsZ.first shr 4)..(columnsZ.last shr 4)) {
+                if (!world.isChunkLoaded(chunkX, chunkZ)) return false
             }
         }
-    }
-
-    // 車の向きに合わせて回した調査点の位置（底面の中心からの x と z のずれ）。
-    // 1 tick の間に何度も調べるが、向きが変わるのは多くても 1 回なので、向きが変わったときだけ計算し直す。
-    private val offsetX = DoubleArray(probes.size)
-    private val offsetZ = DoubleArray(probes.size)
-    private var turnedTo = Float.NaN
-
-    /** 調査点を、向き [heading] に合わせて回す。前回と同じ向きなら何もしない。 */
-    private fun turnTo(heading: Float) {
-        if (heading == turnedTo) return
-        turnedTo = heading
-        val radians = Math.toRadians(heading.toDouble())
-        val cos = cos(radians)
-        val sin = sin(radians)
-        probes.forEachIndexed { index, probe ->
-            offsetX[index] = -probe.right * cos - probe.forward * sin
-            offsetZ[index] = -probe.right * sin + probe.forward * cos
+        // 柵のように、自分のブロックより上まで伸びている形があるので、その分だけ下の段から見る。
+        for (blockY in Location.locToBlock(high) downTo Location.locToBlock(low - OVERHANG)) {
+            if (enough(blockY)) return true
+            for (blockX in columnsX) {
+                for (blockZ in columnsZ) {
+                    if (!base.overlaps(blockX.toDouble(), blockX + 1.0, blockZ.toDouble(), blockZ + 1.0)) continue
+                    val block = world.getBlockAt(blockX, blockY, blockZ)
+                    if (block.isEmpty) continue
+                    for (box in block.collisionShape.boundingBoxes) {
+                        if (blockY + box.minY >= high || blockY + box.maxY < low) continue
+                        if (!base.overlaps(blockX + box.minX, blockX + box.maxX, blockZ + box.minZ, blockZ + box.maxZ)) continue
+                        if (!visit(blockX, blockY, blockZ, box)) return false
+                    }
+                }
+            }
         }
+        return true
     }
 
-    /** ([x], [z]) のあるチャンクが読み込まれているかどうか。 */
-    private fun isLoaded(world: World, x: Double, z: Double): Boolean =
-        world.isChunkLoaded(Location.locToBlock(x) shr 4, Location.locToBlock(z) shr 4)
+    /** 車がいまいる位置と向き。底面の中心が ([x], [z])。 */
+    class Place(val x: Double, val z: Double, val heading: Float)
 
     /**
      * 底面の中心が ([x], [z])、向きが [heading] のときに、車体が乗る地面の高さを返す。
      * 高さ [base] から来たものとして、1 段上から [reach] 下までの範囲で、底面の下にある一番高い面を探す。
      * その範囲に地面がなければ NaN を、底面の一部が 1 段より高いものにめり込むなら null を返す。
+     *
+     * [from] は、そこへ動く前の車の位置。動く前からめり込んでいたもの（車の中に置かれたブロックなど）からは、
+     * 離れていく動きだけを通す。そうしないと、めり込んだ車が二度と動けなくなる。
      */
-    fun ground(world: World, x: Double, base: Double, z: Double, heading: Float, reach: Double): Double? {
-        turnTo(heading)
-        val top = base + STEP_HEIGHT + PROBE_MARGIN
+    fun ground(world: World, x: Double, base: Double, z: Double, heading: Float, reach: Double, from: Place? = null): Double? {
+        val there = Base(x, z, heading)
+        val here = from?.let { Base(it.x, it.z, it.heading) }
         var ground = Double.NaN
-        // 隣り合う調査点はたいてい同じチャンクにあるので、チャンクが変わったときだけ読み込みを確かめる。
-        var chunkX = Int.MIN_VALUE
-        var chunkZ = Int.MIN_VALUE
-        for (index in offsetX.indices) {
-            val probeX = x + offsetX[index]
-            val probeZ = z + offsetZ[index]
-            val inChunkX = Location.locToBlock(probeX) shr 4
-            val inChunkZ = Location.locToBlock(probeZ) shr 4
-            if (inChunkX != chunkX || inChunkZ != chunkZ) {
-                if (!world.isChunkLoaded(inChunkX, inChunkZ)) return null
-                chunkX = inChunkX
-                chunkZ = inChunkZ
+        val clear = shapes(
+            world, there, base - PROBE_MARGIN - reach, base + STEP_HEIGHT + PROBE_MARGIN,
+            // これより下の段は、一番高く伸びる形でも、見つけた地面より高くならない。
+            enough = { layer -> ground >= layer + 1 + OVERHANG },
+        ) { blockX, blockY, blockZ, box ->
+            val height = blockY + box.maxY
+            if (height <= base + STEP_HEIGHT) {
+                if (ground.isNaN() || height > ground) ground = height
+                true
+            } else {
+                here != null &&
+                    here.overlaps(blockX + box.minX, blockX + box.maxX, blockZ + box.minZ, blockZ + box.maxZ) &&
+                    there.distanceSquared(blockX, blockZ, box) > here.distanceSquared(blockX, blockZ, box)
             }
-            val hit = world.rayTraceBlocks(
-                Location(world, probeX, top, probeZ),
-                DOWN,
-                STEP_HEIGHT + PROBE_MARGIN * 2 + reach,
-                FluidCollisionMode.NEVER,
-                true,
-            ) ?: continue
-            // ブロックの中から始まった調査は、始点の高さで当たったと報告される。その高さは 1 段の上限を超える。
-            val height = hit.hitPosition.y
-            if (height > base + STEP_HEIGHT) return null
-            if (ground.isNaN() || height > ground) ground = height
         }
-        return ground
+        return if (clear) ground else null
     }
 
     /**
@@ -95,30 +128,23 @@ internal class Footprint(private val model: VehicleModel) {
      * 走るときに乗り越えられる 1 段の高さから屋根までの間に、底面の上を塞ぐものがなければ置ける。
      */
     fun fits(ground: Location, heading: Float): Boolean {
-        turnTo(heading)
-        val world = ground.world
-        val from = ground.y + STEP_HEIGHT + PROBE_MARGIN
-        // ブロックの中から始まった調査はすぐに当たるので、1 段より低い車でも壁を見つけられる。
-        val room = max(model.height - STEP_HEIGHT - PROBE_MARGIN, PROBE_MARGIN)
-        return offsetX.indices.none { index ->
-            val probeX = ground.x + offsetX[index]
-            val probeZ = ground.z + offsetZ[index]
-            !isLoaded(world, probeX, probeZ) ||
-                world.rayTraceBlocks(Location(world, probeX, from, probeZ), UP, room, FluidCollisionMode.NEVER, true) != null
-        }
+        val low = ground.y + STEP_HEIGHT + PROBE_MARGIN
+        // 1 段より低い車でも、壁の中には置けないようにする。
+        val high = max(ground.y + model.height, low + PROBE_MARGIN)
+        return shapes(ground.world, Base(ground.x, ground.z, heading), low, high, enough = { false }) { _, _, _, _ -> false }
     }
 
     private companion object {
         // 車が乗り越えられる段差の高さ（ブロック）。
         const val STEP_HEIGHT = 1.0
 
-        // 調査の始点と終点を、面からわずかにずらす幅。面ちょうどの位置から始めると、当たり方が安定しない。
+        // 調べる高さの範囲を、面からわずかに広げる幅。
         const val PROBE_MARGIN = 0.01
 
-        // 調査点の間隔の上限（ブロック）。
-        const val PROBE_SPACING = 0.9
+        // 底面を、実際の大きさより小さく見る幅（片側）。
+        const val EDGE_MARGIN = 0.001
 
-        val DOWN = Vector(0, -1, 0)
-        val UP = Vector(0, 1, 0)
+        // 当たり判定の形が、自分のブロックより上に伸びる高さの上限。柵や塀は、高さが 1.5 ブロックある。
+        const val OVERHANG = 0.5
     }
 }

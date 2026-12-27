@@ -25,7 +25,7 @@ internal class Outline(
     private val halfLength = model.length / 2
     private val top = bottom + model.height
 
-    // 車の右と前の向き（長さ 1）。[Footprint] の調査点と同じ決まり。
+    // 車の右と前の向き（長さ 1）。[Footprint] の底面と同じ決まり。
     private val rightX: Double
     private val rightZ: Double
     private val forwardX: Double

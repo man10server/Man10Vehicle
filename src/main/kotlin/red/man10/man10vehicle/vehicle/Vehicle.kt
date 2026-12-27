@@ -244,6 +244,8 @@ class Vehicle private constructor(
         val others = obstacles(this)
         val border = border
         var place = border?.let { AreaBorder.Pose(x, y, z, previousHeading) }
+        // 車がいまいる位置と向き。曲がった先の向きは、少しでも進めるまでは決まらない。
+        var here = Footprint.Place(x, z, previousHeading)
         var pose = if (others.isEmpty()) null else Outline(world, x, z, previousHeading, model, y)
 
         /**
@@ -258,7 +260,7 @@ class Vehicle private constructor(
 
         /** 底面の中心を ([toX], [toZ]) に進めたときの地面の高さ。ほかの車や地形に塞がれて進めなければ null。 */
         fun groundAt(toX: Double, toZ: Double): Double? =
-            if (blocker(toX, toZ) != null) null else footprint.ground(world, toX, y, toZ, heading, 0.0)
+            if (blocker(toX, toZ) != null) null else footprint.ground(world, toX, y, toZ, heading, 0.0, here)
 
         /** 底面の中心を ([toX], [toZ])、地面の高さ [ground] に進めると、車で入れない場所に踏み込むか。 */
         fun leavesArea(toX: Double, toZ: Double, ground: Double): Boolean {
@@ -293,6 +295,7 @@ class Vehicle private constructor(
                         x += strideX * part
                         z += strideZ * part
                         if (!closer.isNaN()) y = closer
+                        here = Footprint.Place(x, z, heading)
                         if (place != null) place = AreaBorder.Pose(x, y, z, heading)
                     }
                     part /= 2
@@ -307,6 +310,7 @@ class Vehicle private constructor(
             z += strideZ
             onLevelGround = ground == y
             if (!ground.isNaN()) y = ground
+            here = Footprint.Place(x, z, heading)
             if (pose != null) pose = Outline(world, x, z, heading, model, y)
             if (place != null) place = AreaBorder.Pose(x, y, z, heading)
         }
