@@ -18,10 +18,9 @@ VARIANTS = 4
 LEVEL = 0.2
 
 # 以下は、変えるときは EngineSound.kt も揃える。
-# 走行中の音の、名前・回転数・長さ（秒）。回転数の低い順。
-VOICES = [("idle", 750, 0.8), ("low", 2700, 0.5), ("mid", 4000, 0.5), ("high", 5600, 0.5)]
+# 走行中の音の、名前・回転数・長さ（秒）。回転数の低い順。アイドリングの回転数は、車種ごとの idle。
+VOICES = [("idle", None, 0.8), ("low", 2700, 0.5), ("mid", 4000, 0.5), ("high", 5600, 0.5)]
 BLEND_WIDTH = 0.3
-IDLE_RPM = 850
 # 空ぶかしで回す回転数（上限の回転数に対する割合）と、上がる・下がるのにかかる秒数。
 REV_RATIO = 0.85
 REV_UP, REV_DOWN = 0.4, 1.0
@@ -29,25 +28,34 @@ REV_UP, REV_DOWN = 0.4, 1.0
 REV_TAIL = 0.3
 
 # 車種ごとの、録音の使い方。
+#   idle:    アイドリングの回転数。車種のファイルの engine.idle と揃える。
 #   redline: 上限の回転数。車種のファイルの engine.redline と揃える。
-#   steady:  回転数が一定の録音。録音の回転数と、切り出す場所（秒）。
-#   sweep:   回転が上がり続けている録音。その範囲（秒）、始めの爆発の周波数（Hz）、調べる幅（秒）、切り出す場所の回転数。
+#   steady:  回転数が一定の録音。録音の回転数と、切り出す場所（秒）。実際と違う回転数を書くと、その分だけ音の高さが変わる。
+#   sweep:   回転が上がり続けている録音。その範囲（秒）、始めの爆発の周波数（Hz）、調べる幅（秒）。
+#            回転がゆっくり上がるところを使う。速いと、切り出した音の中で響きが動いて、つないだときにうねる。
+#   at:      sweep のうち、切り出す場所の回転数。
 #   tone:    響きを似せる録音。周波数ごとの強さを、この録音に近づける。
+#   rev:     空ぶかしの音だけ、走行中と違う録音を使うときに書く。すぐに通り過ぎるので、回転が速く上がる録音でもよい。
 #   shape:   音の仕上げ。残す周波数の範囲（Hz）、300 Hz より下と 1.2 kHz より上を変える量（dB）。
-FR_S = dict(file="183654.ogg", sweep=(5.8, 22.0, 82.0, 0.35), shape=(50, 3500, 5, -7))
-F20C = dict(file="F20C.ogg", shape=(50, 8000, 0, 0), notch=300, tone="509626.ogg")
+FR_S = dict(file="183654.ogg", sweep=(5.8, 22.0, 82.0, 0.35))
+F20C = dict(file="F20C.ogg", notch=300, tone="509626.ogg", shape=(50, 8000, 0, 0))
 CARS = {
-    "iwagame": dict(redline=6300, voices={
+    "iwagame": dict(idle=850, redline=6300, voices={
         "idle": dict(file="522225.ogg", steady=(750, [2, 7, 12, 17]), shape=(35, 7000, 0, 0)),
-        "low": dict(FR_S, at=2700),
-        "mid": dict(FR_S, at=4000),
-        "high": dict(FR_S, at=5600),
+        "low": dict(FR_S, at=2700, shape=(50, 3500, 5, -7)),
+        "mid": dict(FR_S, at=4000, shape=(50, 3500, 5, -7)),
+        "high": dict(FR_S, at=5600, shape=(50, 3500, 5, -7)),
     }),
-    "tofu": dict(redline=7600, voices={
-        "idle": dict(file="509628.ogg", steady=(870, [2.5, 3.1, 3.7, 4.3]), shape=(35, 7000, -8, 0)),
+    "tofu": dict(idle=1700, redline=7600, voices={
+        # 録音は 870 回転。そのままでは低くこもるので、およそ 1 オクターブ上げる。
+        "idle": dict(file="509628.ogg", steady=(870, [2.5, 3.0, 3.5, 4.0]), shape=(50, 7000, -4, 0)),
+        "low": dict(FR_S, at=2700, tone="509626.ogg", shape=(50, 8000, 0, 0)),
+        "mid": dict(FR_S, at=4000, tone="509626.ogg", shape=(50, 8000, 0, 0)),
+        # 上まで回したときに録音のままの高さに近くなるよう、高めの回転数のところを使う。
+        "high": dict(F20C, sweep=(122.9, 126.3, 231.0, 0.2), at=7340),
+    }, rev={
         "low": dict(F20C, sweep=(43.4, 46.3, 64.0, 0.2), at=2900),
         "mid": dict(F20C, sweep=(43.4, 46.3, 64.0, 0.2), at=4000),
-        # 上まで回したときに録音のままの高さに近くなるよう、高めの回転数のところを使う。
         "high": dict(F20C, sweep=(46.75, 48.8, 160.0, 0.12), at=6400),
     }),
 }
@@ -118,10 +126,6 @@ def level(x):
 def cut(spec, folder, rpm, seconds):
     """[spec] の録音から、回転数を [rpm] に揃えた [seconds] 秒の音を [VARIANTS] 個切り出す。"""
     x, rate = load(Path(folder) / spec["file"])
-    if "tone" in spec:
-        start, end = spec["sweep"][:2]
-        x = retone(x, rate, resonance(x[int(start * rate):int(end * rate)], rate), resonance(*load(Path(folder) / spec["tone"])))
-    x = shape(x, rate, *spec["shape"], notch=spec.get("notch"))
     time = np.arange(int(seconds * RATE)) / RATE
     if "steady" in spec:
         recorded, starts = spec["steady"]
@@ -137,6 +141,11 @@ def cut(spec, folder, rpm, seconds):
         centers = middle + (np.arange(VARIANTS) - (VARIANTS - 1) / 2) * 0.45 * rpm / 30
         centers = np.clip(centers, turned[0] + half, turned[-1] - half)
         places = [np.interp(center + (time - seconds / 2) * rpm / 30, turned, fine) for center in centers]
+    if "tone" in spec:
+        # 響きは回転数で変わるので、切り出すところだけで比べる。
+        used = x[int(places[0][0] * rate):int(places[-1][-1] * rate)]
+        x = retone(x, rate, resonance(used, rate), resonance(*load(Path(folder) / spec["tone"])))
+    x = shape(x, rate, *spec["shape"], notch=spec.get("notch"))
     return [level(np.interp(at * rate, np.arange(len(x)), x)) for at in places]
 
 
@@ -158,10 +167,10 @@ def sustain(grains, rpm, seconds):
     return out[hop:]
 
 
-def share(index, rpm):
-    """回転数 [rpm] で、[index] 番目の音をどれだけ混ぜるか。EngineSound.kt の share と同じ。"""
-    own = VOICES[index][1]
-    down, up = VOICES[max(index - 1, 0)][1], VOICES[min(index + 1, len(VOICES) - 1)][1]
+def share(index, rpm, own_rpm):
+    """録ったときの回転数が [own_rpm] の音のうち、回転数 [rpm] で、[index] 番目の音をどれだけ混ぜるか。EngineSound.kt の share と同じ。"""
+    own = own_rpm[index]
+    down, up = own_rpm[max(index - 1, 0)], own_rpm[min(index + 1, len(own_rpm) - 1)]
     next_rpm = np.where(rpm < own, down, up)
     same = next_rpm == own
     away = np.log(rpm / own) / np.log(np.where(same, own * 2, next_rpm) / own)
@@ -169,12 +178,12 @@ def share(index, rpm):
     return np.where(same, 1.0, np.cos(away * np.pi / 2))
 
 
-def rev(layers, rpm, loudness, head):
+def rev(layers, own_rpm, rpm, loudness, head):
     """回転数が [rpm] のとおりに動くエンジンの音。[loudness] は時刻ごとの大きさ、[head] は出だしをなめらかにする秒数。"""
     out = np.zeros(len(rpm))
-    for index, (_, own, _) in enumerate(VOICES):
+    for index, own in enumerate(own_rpm):
         place = np.cumsum(rpm / own)
-        out += np.interp(place, np.arange(len(layers[index])), layers[index]) * share(index, rpm)
+        out += np.interp(place, np.arange(len(layers[index])), layers[index]) * share(index, rpm, own_rpm)
     out *= loudness
     n, m = int(head * RATE), int(REV_TAIL * RATE)
     out[:n] *= np.sin(np.linspace(0, np.pi / 2, n))
@@ -190,11 +199,14 @@ def main(car, folder, out):
         sf.write(out / f"{name}.ogg", x, RATE, format="OGG", subtype="VORBIS")
 
     layers = []
-    top = spec["redline"] * REV_RATIO
-    for name, rpm, seconds in VOICES:
+    idle, top = spec["idle"], spec["redline"] * REV_RATIO
+    own_rpm = [rpm or idle for _, rpm, _ in VOICES]
+    for (name, _, seconds), rpm in zip(VOICES, own_rpm):
         grains = cut(spec["voices"][name], folder, rpm, seconds)
         for i, grain in enumerate(grains):
             write(f"{name}_{i + 1}", fade(grain))
+        if name in spec.get("rev", {}):
+            grains = cut(spec["rev"][name], folder, rpm, seconds)
         layers.append(sustain(grains, rpm, (REV_DOWN + REV_TAIL) * max(1.0, top / rpm) + 1))
 
     def curve(seconds, source, target, speed):
@@ -206,10 +218,10 @@ def main(car, folder, out):
     def loudness(rpm, load):
         return (0.45 + 0.55 * load) * (0.55 + 0.45 * rpm / spec["redline"])
 
-    up = curve(REV_UP, IDLE_RPM, top, 0.8)
-    write("rev_up", rev(layers, up, loudness(up, np.clip(np.arange(len(up)) / RATE / 0.08, 0, 1)), 0.03))
-    down = curve(REV_DOWN, top, IDLE_RPM, 3.0)
-    write("rev_down", rev(layers, down, loudness(down, np.exp(-np.arange(len(down)) / RATE / 0.12)), 0.05))
+    up = curve(REV_UP, idle, top, 0.8)
+    write("rev_up", rev(layers, own_rpm, up, loudness(up, np.clip(np.arange(len(up)) / RATE / 0.08, 0, 1)), 0.03))
+    down = curve(REV_DOWN, top, idle, 3.0)
+    write("rev_down", rev(layers, own_rpm, down, loudness(down, np.exp(-np.arange(len(down)) / RATE / 0.12)), 0.05))
 
 
 if __name__ == "__main__":

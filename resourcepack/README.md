@@ -58,9 +58,9 @@ Man10 側の金のシャベルの乗り物は、ただの金のシャベルに�
   | 車種 | 使い道 | ファイル名 | 録音 | ライセンス |
   |---|---|---|---|---|
   | `tofu` | アイドリング | `509628.ogg` | [4A-GE Engine Starting and Loop](https://freesound.org/s/509628/)（qopsinonstudios） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-  | `tofu` | 走行中・空ぶかし | `F20C.ogg` | [2002-Honda-F20C.ogg](https://commons.wikimedia.org/wiki/File:2002-Honda-F20C.ogg)（Tyler Riddle） | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+  | `tofu` | 走行中（高回転）・空ぶかし | `F20C.ogg` | [2002-Honda-F20C.ogg](https://commons.wikimedia.org/wiki/File:2002-Honda-F20C.ogg)（Tyler Riddle） | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
   | `tofu` | 響きの手本 | `509626.ogg` | [4A-GE Engine Loop 1](https://freesound.org/s/509626/)（qopsinonstudios） | CC0 |
   | `iwagame` | アイドリング | `522225.ogg` | [Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02](https://freesound.org/s/522225/)（Nox_Sound） | CC0 |
-  | `iwagame` | 走行中・空ぶかし | `183654.ogg` | [DynoJet Scion FR-S](https://freesound.org/s/183654/)（dezoris） | CC0 |
+  | `iwagame`・`tofu` | 走行中（`tofu` は中低回転）・`iwagame` の空ぶかし | `183654.ogg` | [DynoJet Scion FR-S](https://freesound.org/s/183654/)（dezoris） | CC0 |
 
   CC BY の 2 つは、音を配るときに、作者名・ライセンス・加工したことの表示が要ります。
