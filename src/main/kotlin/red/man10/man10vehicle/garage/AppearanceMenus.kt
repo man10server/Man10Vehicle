@@ -63,7 +63,7 @@ class AppearanceMenus(
             spread(model.colors.size).forEachIndexed { index, column ->
                 val lore = listOf(
                     labelled("色", colorName(model, record, index)),
-                    labelled("費用", Messages.price(payments.describe(settings.paint.cost))),
+                    labelled("費用", Messages.price(payments.describe(settings.paintCost(model)))),
                     Component.empty(),
                     Component.text("クリックで色を選ぶ", NamedTextColor.GREEN),
                 )
@@ -102,7 +102,7 @@ class AppearanceMenus(
                     menu.inventory.setItem(at, swatch(color.rgb, name, listOf(Component.text("現在の色", NamedTextColor.GOLD)), glint = true))
                 } else {
                     val lore = listOf(
-                        labelled("費用", Messages.price(payments.describe(settings.paint.cost))),
+                        labelled("費用", Messages.price(payments.describe(settings.paintCost(model)))),
                         Component.empty(),
                         Component.text("クリックで塗装", NamedTextColor.GREEN),
                     )

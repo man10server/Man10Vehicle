@@ -50,6 +50,8 @@ class VehicleModel(
     val voucherNote: String?,
     /** 廃車になったこの車種の車を修理する費用。決めていなければ null で、車の価格から計算する。 */
     val scrapRepair: Cost?,
+    /** この車種の車を 1 か所塗装する費用。決めていなければ null で、全車種共通の費用になる。 */
+    val paintCost: Cost?,
     /** 塗装できる色の枠。アイテムモデルが色を受け取る順に並べる。 */
     val colors: List<ColorSlot>,
     /** 付け替えられるパーツ。アイテムモデルが選択肢を受け取る順に並べる。 */
@@ -282,6 +284,10 @@ class VehicleModel(
                 scrapRepair = section.get("scrap_repair")?.let {
                     require(it is ConfigurationSection) { "$path.scrap_repair は、price と同じ書き方で書いてください" }
                     Cost.parse(it.getValues(false), "$path.scrap_repair")
+                },
+                paintCost = section.get("paint_cost", null)?.let {
+                    require(it is ConfigurationSection) { "$path.paint_cost は、price と同じ書き方で書いてください" }
+                    Cost.parse(it.getValues(false), "$path.paint_cost")
                 },
                 colors = colors,
                 options = options,
