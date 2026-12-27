@@ -11,6 +11,7 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.ItemMeta
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.setModelNumber
 import red.man10.man10vehicle.storage.VehicleRecord
 import java.util.UUID
 
@@ -104,14 +105,7 @@ class VehicleKeys(plugin: Plugin, private val spec: () -> KeySpec) {
     private fun dress(meta: ItemMeta, spec: KeySpec) {
         // 同じ車の鍵は中身が同じなので、重ねられるアイテムだと 1 つに重なってしまう。
         meta.setMaxStackSize(1)
-        if (spec.customModelData != 0) {
-            // リソースパックが昔から照合に使ってきた番号は、このコンポーネントの最初の float にあたる。
-            val model = meta.customModelDataComponent
-            model.floats = listOf(spec.customModelData.toFloat())
-            meta.setCustomModelDataComponent(model)
-        } else {
-            meta.setCustomModelDataComponent(null)
-        }
+        meta.setModelNumber(spec.customModelData)
         // 道具を鍵にしても、使って壊れることがないようにする。道具としての説明は出さない。
         meta.isUnbreakable = true
         meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ATTRIBUTES)

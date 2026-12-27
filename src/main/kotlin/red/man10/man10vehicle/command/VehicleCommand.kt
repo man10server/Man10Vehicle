@@ -68,6 +68,7 @@ class VehicleCommand(
             .then(listCommand())
             .then(Commands.literal("give").then(onlinePlayerArgument().then(modelArgument().executes(::giveVehicle))))
             .then(ticketCommand())
+            .then(voucherCommand())
             .then(Commands.literal("reload").executes(::reload))
             .then(stressCommand())
             .then(worldCommand())
@@ -90,6 +91,19 @@ class VehicleCommand(
                     Commands.argument("amount", IntegerArgumentType.integer(1, MAX_TICKETS_AT_ONCE))
                         .executes { context -> giveTickets(context, IntegerArgumentType.getInteger(context, "amount")) },
                 ),
+        )
+
+    /** `admin voucher <プレイヤー> <車種> [枚数]`: その車種の納車券を渡す。枚数を省くと 1 枚。 */
+    private fun voucherCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("voucher").then(
+            onlinePlayerArgument().then(
+                modelArgument()
+                    .executes { context -> giveVouchers(context, 1) }
+                    .then(
+                        Commands.argument("amount", IntegerArgumentType.integer(1, MAX_TICKETS_AT_ONCE))
+                            .executes { context -> giveVouchers(context, IntegerArgumentType.getInteger(context, "amount")) },
+                    ),
+            ),
         )
 
     /** `admin world`: 車を使えるワールドの一覧。`add` と `remove` で増減する。 */
@@ -130,7 +144,7 @@ class VehicleCommand(
             .requires { it.sender.hasPermission(Permissions.BUY) }
             .executes(playerOnly { player -> dealer.showCatalog(player) })
             .then(
-                modelArgument()
+                modelArgument { it.forSale }
                     .executes(playerOnly { player, context -> modelNamed(context)?.let { dealer.buy(player, it, null) } })
                     .then(
                         Commands.argument("name", StringArgumentType.greedyString()).executes(
@@ -181,10 +195,10 @@ class VehicleCommand(
             )
     }
 
-    /** 車種の名前。その時点の config.yml にある車種を補完候補に出す。 */
-    private fun modelArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
+    /** 車種の名前。その時点の設定にある車種のうち、[suggested] に当てはまるものを補完候補に出す。 */
+    private fun modelArgument(suggested: (VehicleModel) -> Boolean = { true }): RequiredArgumentBuilder<CommandSourceStack, String> =
         Commands.argument("model", StringArgumentType.word()).suggests { _, builder ->
-            store.current.models.keys.forEach { builder.suggest(it) }
+            store.current.models.values.filter(suggested).forEach { builder.suggest(it.id) }
             builder.buildFuture()
         }
 
@@ -232,6 +246,14 @@ class VehicleCommand(
         if (sender != receiver) {
             sender.sendMessage(Messages.success("${receiver.name} に${tickets.name}を $amount 枚渡しました。"))
         }
+        return Command.SINGLE_SUCCESS
+    }
+
+    /** 指定された車種の納車券を、指定されたプレイヤーに渡す。コンソールからも実行できる。 */
+    private fun giveVouchers(context: CommandContext<CommandSourceStack>, amount: Int): Int {
+        val receiver = onlinePlayerNamed(context) ?: return 0
+        val model = modelNamed(context) ?: return 0
+        dealer.giveVouchers(context.source.sender, receiver, model, amount)
         return Command.SINGLE_SUCCESS
     }
 

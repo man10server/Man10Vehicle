@@ -4,6 +4,7 @@ import org.bukkit.Material
 import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.garage.KeySpec
+import red.man10.man10vehicle.garage.VoucherSpec
 import red.man10.man10vehicle.model.PaintColor
 import red.man10.man10vehicle.model.PaintSpec
 import red.man10.man10vehicle.model.VehicleModel
@@ -64,6 +65,7 @@ data class Settings(
     /** 廃車になった車を修理する費用。その車の価格に対する割合で表す。 */
     val scrapRepairRate: Double,
     val ticket: TicketSpec,
+    val voucher: VoucherSpec,
     val key: KeySpec,
     val paint: PaintSpec,
     /** 車を使えるワールドの名前（config.yml に書かれたとおり）。ほかのワールドでは車を出せない。 */
@@ -190,6 +192,21 @@ data class Settings(
             )
             require(ticket.name.isNotBlank()) { "ticket.name を書いてください" }
             require(ticket.customModelData >= 0) { "ticket.custom_model_data は 0 以上にしてください（現在の値: ${ticket.customModelData}）" }
+            val voucherMaterial = config.getString("voucher.material").orEmpty()
+            val voucher = VoucherSpec(
+                material = requireNotNull(Material.matchMaterial(voucherMaterial)?.takeIf { it.isItem && !it.isAir }) {
+                    "voucher.material: $voucherMaterial というアイテムはありません"
+                },
+                name = config.getString("voucher.name").orEmpty(),
+                lore = config.getStringList("voucher.lore"),
+                usedName = config.getString("voucher.used_name").orEmpty(),
+                usedLore = config.getStringList("voucher.used_lore"),
+                customModelData = config.getInt("voucher.custom_model_data"),
+            )
+            require(!voucher.material.isBlock) { "voucher.material には、ブロックとして置けないアイテムを書いてください（現在の値: $voucherMaterial）" }
+            require(voucher.name.isNotBlank()) { "voucher.name を書いてください" }
+            require(voucher.usedName.isNotBlank()) { "voucher.used_name を書いてください" }
+            require(voucher.customModelData >= 0) { "voucher.custom_model_data は 0 以上にしてください（現在の値: ${voucher.customModelData}）" }
             // 項目のない config.yml（この設定ができる前のもの）では、Man10 のリソースパックの「車の鍵」。
             val keyMaterial = config.getString("key.material", "IRON_SHOVEL").orEmpty()
             val key = KeySpec(
@@ -231,6 +248,7 @@ data class Settings(
                 repairCost,
                 scrapRepairRate,
                 ticket,
+                voucher,
                 key,
                 paint,
                 config.getStringList("allowed_worlds"),

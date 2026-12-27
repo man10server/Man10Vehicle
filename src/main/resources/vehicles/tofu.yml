@@ -28,6 +28,11 @@
 #   durability:       耐久力。ダメージを受ける衝突にこの回数まで耐え、尽きると廃車になります（修理するまで出せなくなります）。
 #   price_multiplier: カスタマイズの価格の倍率（省略すると 1.0）。config.yml の upgrades の基準価格に掛けます。
 #   price:            車の価格。書き方は upgrades の costs と同じです。
+#   for_sale:         false にすると、/vehicle buy で買えなくなります（省略すると true）。限定車などに使います。
+#                     false の車種は、納車券（/vehicle admin voucher）などで配ります。
+#                     price は廃車の修理の費用にも使うので、false にしても書いておきます。
+#   voucher_note:     納車券の説明文に足す一言（省略できます）。<gold> のような MiniMessage の書式で色を付けられます。
+#                     例: voucher_note: '<aqua>2026年 夏イベント限定'
 #   scrap_repair:     廃車になったときの修理の費用（省略できます）。書き方は price と同じです。
 #                     省略すると、price に config.yml の repair.scrap_rate を掛けた額になります。
 #   wheels:           タイヤ（省略可）。書くと、タイヤを車体とは別に表示して動かします。

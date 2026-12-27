@@ -42,8 +42,12 @@ class VehicleModel(
     val durability: Int,
     /** この車種の強化の費用は、基本の費用のこの倍数になる。 */
     val priceMultiplier: Double,
-    /** 1 台買う費用。 */
+    /** 1 台買う費用。売らない車種でも、廃車の修理の費用の計算に使う。 */
     val price: Cost,
+    /** /vehicle buy で売るか。売らない車種は、納車券か管理者からしか手に入らない。 */
+    val forSale: Boolean,
+    /** この車種の納車券の説明文に足す一言（MiniMessage）。なければ null。 */
+    val voucherNote: String?,
     /** 廃車になったこの車種の車を修理する費用。決めていなければ null で、車の価格から計算する。 */
     val scrapRepair: Cost?,
     /** 塗装できる色の枠。アイテムモデルが色を受け取る順に並べる。 */
@@ -253,6 +257,9 @@ class VehicleModel(
                 Steering(at("right"), at("up"), at("forward"), at("tilt", 0.0), turn)
             }
 
+            val forSale = section.get("for_sale", true)
+            require(forSale is Boolean) { "$path.for_sale には true か false を書いてください" }
+
             val durability = number("durability").toInt()
             require(durability >= 1) { "$path.durability は 1 以上にしてください（現在の値: $durability）" }
             val price = requireNotNull(section.get("price", null) as? ConfigurationSection) { "$path.price がありません" }
@@ -270,6 +277,8 @@ class VehicleModel(
                 durability = durability,
                 priceMultiplier = if (section.isSet("price_multiplier")) positive("price_multiplier") else 1.0,
                 price = Cost.parse(price.getValues(false), "$path.price"),
+                forSale = forSale,
+                voucherNote = section.getString("voucher_note", null)?.takeIf { it.isNotBlank() },
                 scrapRepair = section.get("scrap_repair")?.let {
                     require(it is ConfigurationSection) { "$path.scrap_repair は、price と同じ書き方で書いてください" }
                     Cost.parse(it.getValues(false), "$path.scrap_repair")

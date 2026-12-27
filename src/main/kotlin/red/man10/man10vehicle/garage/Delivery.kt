@@ -11,10 +11,10 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 
-/** 車を買った人への納車の演出。本人をメッセージと音と花火で祝い、サーバーの全員にチャットで知らせる。 */
+/** 車を買った人や、納車券を使った人への納車の演出。本人をメッセージと音と花火で祝い、サーバーの全員にチャットで知らせる。 */
 internal class Delivery(private val plugin: Plugin) {
 
-    /** [player] が買った車種 [model] の納車を祝う。 */
+    /** [player] への、車種 [model] の納車を祝う。 */
     fun celebrate(player: Player, model: VehicleModel) {
         // 車の名前は買った人が自由に付けられるので、全員に見せる文には車種の名前を使う。
         plugin.server.broadcast(
