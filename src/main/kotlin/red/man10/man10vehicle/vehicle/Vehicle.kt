@@ -73,6 +73,13 @@ class Vehicle private constructor(
      */
     internal var obstacles: (Vehicle) -> List<Outline> = { emptyList() }
 
+    /** 車で入れない場所の境界。決めていなければ、どこへでも進める。 */
+    internal var border: AreaBorder? = null
+
+    /** 直前の tick に、車で入れない場所の手前で止められたかどうか。 */
+    var turnedAway = false
+        private set
+
     // だれも操作しないまま止まっている tick 数。足元の地面を確かめる間隔を数える。
     private var idleTicks = 0
 
@@ -149,6 +156,7 @@ class Vehicle private constructor(
      * 途中で何かにぶつかったらそれを返し、何もなければ null を返す。
      */
     fun tick(turnView: Boolean, steeringTicks: Int): Impact? {
+        turnedAway = false
         if (!entities.isValid) return null
         val controls = driverControls() ?: autopilot
         steer(controls?.steer ?: 0, steeringTicks)
@@ -234,6 +242,8 @@ class Vehicle private constructor(
         val fromZ = z
         // 近くにほかの車がいるときだけ、車同士の重なりを調べる。
         val others = obstacles(this)
+        val border = border
+        var place = border?.let { AreaBorder.Pose(x, y, z, previousHeading) }
         var pose = if (others.isEmpty()) null else Outline(world, x, z, previousHeading, model, y)
 
         /**
@@ -250,6 +260,13 @@ class Vehicle private constructor(
         fun groundAt(toX: Double, toZ: Double): Double? =
             if (blocker(toX, toZ) != null) null else footprint.ground(world, toX, y, toZ, heading, 0.0)
 
+        /** 底面の中心を ([toX], [toZ])、地面の高さ [ground] に進めると、車で入れない場所に踏み込むか。 */
+        fun leavesArea(toX: Double, toZ: Double, ground: Double): Boolean {
+            val now = place ?: return false
+            val height = if (ground.isNaN()) y else ground
+            return border?.crosses(world, now, AreaBorder.Pose(toX, height, toZ, heading)) == true
+        }
+
         // 速い車は、短い歩幅に分けて進める。一度に進むと、歩幅より薄い壁を飛び越えてしまう。
         val steps = ceil(abs(speed) / MAX_STRIDE).toInt()
         val radians = Math.toRadians(heading.toDouble())
@@ -257,8 +274,10 @@ class Vehicle private constructor(
         val strideZ = cos(radians) * speed / steps
         repeat(steps) {
             val ground = groundAt(x + strideX, z + strideZ)
-            if (ground == null) {
+            val away = ground != null && leavesArea(x + strideX, z + strideZ, ground)
+            if (ground == null || away) {
                 onLevelGround = false
+                turnedAway = away
                 val blocking = blocker(x + strideX, z + strideZ)
                 struckVehicle = blocking != null
                 struck = blocking?.vehicle
@@ -270,23 +289,26 @@ class Vehicle private constructor(
                 var part = 0.5
                 while (abs(speed) / steps * part >= CONTACT_GAP) {
                     val closer = groundAt(x + strideX * part, z + strideZ * part)
-                    if (closer != null) {
+                    if (closer != null && !leavesArea(x + strideX * part, z + strideZ * part, closer)) {
                         x += strideX * part
                         z += strideZ * part
                         if (!closer.isNaN()) y = closer
+                        if (place != null) place = AreaBorder.Pose(x, y, z, heading)
                     }
                     part /= 2
                 }
                 speed = 0.0
                 // 少しも進めなかったなら、向きも変えない。その場で回ることになってしまうため。
                 if (x == fromX && z == fromZ) heading = previousHeading
-                return hit
+                // 境界は壁ではないので、ぶつかったことにはしない。
+                return if (away) 0.0 else hit
             }
             x += strideX
             z += strideZ
             onLevelGround = ground == y
             if (!ground.isNaN()) y = ground
             if (pose != null) pose = Outline(world, x, z, heading, model, y)
+            if (place != null) place = AreaBorder.Pose(x, y, z, heading)
         }
         return 0.0
     }

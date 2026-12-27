@@ -107,6 +107,7 @@ class Parking(
             player.world != at.world || player.location.distance(at) > REACH -> "車の近くで実行してください。"
             vehicle.hasRiders -> "全員が降りてから実行してください。"
             !vehicle.isStopped -> "車が止まってから実行してください。"
+            !vehicles.isInArea(vehicle.model, at, vehicle.heading) -> "車が入れない場所には展示できません。"
             else -> null
         }
         if (refusal != null) {

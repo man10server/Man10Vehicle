@@ -24,7 +24,9 @@ import red.man10.man10vehicle.storage.MysqlVehicleRepository
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.payment.Tickets
+import red.man10.man10vehicle.vehicle.DrivingAreas
 import red.man10.man10vehicle.vehicle.VehicleManager
+import java.util.logging.Level
 
 /** プラグインの入口。設定を読み、各クラスを組み立てて、イベントとコマンドを登録する。 */
 class Man10Vehicle : JavaPlugin() {
@@ -36,6 +38,20 @@ class Man10Vehicle : JavaPlugin() {
     private var history: HistoryRecorder? = null
     private var locks: VehicleLocks? = null
     private var parking: Parking? = null
+
+    // 車が走れる場所。WorldGuard がなければ null で、どこでも走れる。
+    private var areas: DrivingAreas? = null
+
+    override fun onLoad() {
+        // WorldGuard は、有効になった後ではフラグを受け付けない。
+        if (server.pluginManager.getPlugin("WorldGuard") == null) return
+        areas = try {
+            WorldGuardAreas.register()
+        } catch (e: IllegalStateException) {
+            logger.log(Level.WARNING, "WorldGuard にフラグを登録できませんでした。車で入れない場所の設定は効きません", e)
+            null
+        }
+    }
 
     override fun onEnable() {
         val initial = try {
@@ -50,7 +66,7 @@ class Man10Vehicle : JavaPlugin() {
         val settings = SettingsStore(this, initial)
 
         val keys = VehicleKeys(this) { settings.current.key }
-        val vehicles = VehicleManager(this, keys, settings).also { vehicles = it }
+        val vehicles = VehicleManager(this, keys, settings, areas).also { vehicles = it }
         val tickets = Tickets(this) { settings.current.ticket }
         val payments = Payments(this, tickets)
         val background = Background(this)

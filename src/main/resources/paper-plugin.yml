@@ -10,6 +10,16 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    # 車で入れない場所は、WorldGuard のリージョンのフラグ man10-vehicle で決める。WorldGuard がなければ、どこでも走れる。
+    WorldGuard:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    # WorldGuard の場所の指定に、WorldEdit のクラスを使う。
+    WorldEdit:
+      load: BEFORE
+      required: false
+      join-classpath: true
 permissions:
   man10vehicle.buy:
     description: /vehicle buy で車を購入できる
