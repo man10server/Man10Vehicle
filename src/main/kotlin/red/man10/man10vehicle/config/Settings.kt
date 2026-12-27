@@ -107,14 +107,13 @@ data class Settings(
         )
     }
 
-    /** [tuning] の強化をした車が、衝突してもダメージを受けない確率。 */
-    /**
-     * ダメージが [damage] の [model] の車を修理する費用。耐久力が尽きた車（廃車）は、車の価格に [scrapRepairRate] を掛けた額
-     * （端数は切り上げ）か、車種で決めた額。それ以外は [repairCost]。
-     */
-    fun repairCost(model: VehicleModel, damage: Int): Cost =
-        if (damage >= model.durability) model.scrapRepair ?: (model.price * scrapRepairRate) else repairCost
+    /** ダメージが [damage] の [model] の車を修理する費用。耐久力が尽きた車（廃車）は [scrapCost]、それ以外は [repairCost]。 */
+    fun repairCost(model: VehicleModel, damage: Int): Cost = if (damage >= model.durability) scrapCost(model) else repairCost
 
+    /** 廃車になった [model] の車を修理する費用。車の価格に [scrapRepairRate] を掛けた額（端数は切り上げ）か、車種で決めた額。 */
+    fun scrapCost(model: VehicleModel): Cost = model.scrapRepair ?: (model.price * scrapRepairRate)
+
+    /** [tuning] の強化をした車が、衝突してもダメージを受けない確率。 */
     fun toughness(tuning: Tuning): Double = upgrade(Upgrade.TOUGHNESS).effect(tuning.level(Upgrade.TOUGHNESS))
 
     /** [tuning] の強化をした車の鍵を光らせるか。 */

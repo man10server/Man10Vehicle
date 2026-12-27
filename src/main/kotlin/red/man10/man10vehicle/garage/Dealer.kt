@@ -3,6 +3,7 @@ package red.man10.man10vehicle.garage
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -96,7 +97,7 @@ class Dealer(
                 player.sendMessage(
                     Messages.success("「${record.name}」を購入しました。").append(Messages.note(" (ナンバー ${record.plate})")),
                 )
-                player.sendMessage(Messages.detail("鍵を持って右クリックで車が出ます！"))
+                guide(player)
             }
         }
     }
@@ -165,7 +166,7 @@ class Dealer(
             player.sendMessage(
                 Messages.success("「${record.name}」を受け取りました。").append(Messages.note(" (ナンバー ${record.plate})")),
             )
-            player.sendMessage(Messages.detail("鍵を持って右クリックで車が出ます！"))
+            guide(player)
         }
     }
 
@@ -179,7 +180,7 @@ class Dealer(
             receiver.sendMessage(
                 Messages.success("「${record.name}」の鍵を受け取りました。").append(Messages.note(" (ナンバー ${record.plate})")),
             )
-            receiver.sendMessage(Messages.detail("鍵を持って右クリックで車が出ます！"))
+            guide(receiver)
             if (sender != receiver) {
                 sender.sendMessage(Messages.success("${receiver.name} に「${record.name}」(${record.plate}) を渡しました。"))
             }
@@ -212,6 +213,14 @@ class Dealer(
             if (dropped && player.isOnline) {
                 player.sendMessage(Messages.warn("持ち物がいっぱいなので鍵を足元に落としました。"))
             }
+        }
+    }
+
+    /** 車を受け取った [player] に、車の出し方と、走らせる前に知っておくべきことを伝える。 */
+    private fun guide(player: Player) {
+        player.sendMessage(Messages.detail("鍵を持って右クリックで車が出ます！"))
+        if (settings.sinkDepth > 0.0) {
+            player.sendMessage(Messages.line(Component.text("水や溶岩に入ると一発で廃車になります！", NamedTextColor.RED, TextDecoration.BOLD)))
         }
     }
 
