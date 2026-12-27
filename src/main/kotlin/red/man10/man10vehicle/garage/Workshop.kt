@@ -70,7 +70,7 @@ class Workshop(
                     },
                 )
             }
-            player.sendMessage(Messages.detail("カスタマイズは、鍵を持って /vehicle tune でできます。"))
+            player.sendMessage(Messages.detail("鍵を持って /vehicle tune で強化やカスタムができます。"))
         }
     }
 
@@ -90,7 +90,7 @@ class Workshop(
                     val tuning = record.tuning.with(upgrade, level + 1)
                     vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
                     if (settings.keyGlints(tuning)) keys.glint(player, key)
-                    player.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level + 1} にしました。"))
+                    player.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level + 1} に強化しました。"))
                 }
             }
         }
@@ -107,7 +107,7 @@ class Workshop(
                 if (record == null || model == null) return@lookUp finish(false)
                 val level = record.tuning.level(upgrade)
                 val cost = settings.downgradeCost(model, upgrade, level.coerceAtLeast(1))
-                val refusal = if (level <= 0) Messages.warn("${upgrade.displayName}は強化していません。") else payments.shortfall(player, cost)
+                val refusal = if (level <= 0) Messages.warn("${upgrade.displayName}はまだ強化していません。") else payments.shortfall(player, cost)
                 if (refusal != null) {
                     player.sendMessage(refusal)
                     return@lookUp finish(false)
@@ -134,7 +134,7 @@ class Workshop(
                 if (record == null || model == null) return@lookUp finish(false)
                 val scrapped = record.damage >= model.durability
                 val cost = settings.repairCost(model, record.damage)
-                val refusal = if (record.damage == 0) Messages.warn("この車は傷んでいません。") else payments.shortfall(player, cost)
+                val refusal = if (record.damage == 0) Messages.warn("修理の必要はありません。") else payments.shortfall(player, cost)
                 if (refusal != null) {
                     player.sendMessage(refusal)
                     return@lookUp finish(false)
@@ -142,7 +142,7 @@ class Workshop(
                 payAndSave(player, cost, "車 ${record.id} の修理", "修理", finish, { repository.setDamage(record.id, 0); true }) {
                     vehicles.repair(record.id)
                     player.sendMessage(
-                        Messages.success(if (scrapped) "廃車になった「${record.name}」を修理しました。鍵を使うと、また出せます。" else "「${record.name}」を修理しました。"),
+                        Messages.success(if (scrapped) "廃車になった「${record.name}」を修理しました。鍵でまた出せます。" else "「${record.name}」を修理しました。"),
                     )
                 }
             }
@@ -157,7 +157,7 @@ class Workshop(
         restyle(player, key, done) { record, model ->
             val part = model.colors.getOrNull(slot) ?: return@restyle null
             if (model.colorOf(record.appearance, slot) == color.rgb) {
-                player.sendMessage(Messages.warn("${part.name}はすでに${color.name}です。"))
+                player.sendMessage(Messages.warn("${part.name}はもう${color.name}です。"))
                 return@restyle null
             }
             Restyle(record.appearance.withColor(slot, color.rgb), settings.paint.cost, "${part.name}を${color.name}に塗装しました。")
@@ -173,7 +173,7 @@ class Workshop(
             val part = model.options.getOrNull(option) ?: return@restyle null
             val choice = part.choices.find { it.id == choiceId } ?: return@restyle null
             if (model.choiceOf(record.appearance, option) === choice) {
-                player.sendMessage(Messages.warn("${part.name}はすでに「${choice.name}」です。"))
+                player.sendMessage(Messages.warn("${part.name}はもう「${choice.name}」です。"))
                 return@restyle null
             }
             Restyle(record.appearance.withChoice(option, choice.id), choice.cost, "${part.name}を「${choice.name}」に変更しました。")
@@ -245,7 +245,7 @@ class Workshop(
             } else {
                 result.exceptionOrNull()?.let { plugin.logger.log(Level.SEVERE, "${subject}を保存できませんでした", it) }
                 payments.refund(player, cost)
-                player.sendMessage(Messages.error("${what}を保存できなかったため、費用はお返ししました。"))
+                player.sendMessage(Messages.error("${what}できなかったため費用を返金しました。"))
                 finish(false)
             }
         }

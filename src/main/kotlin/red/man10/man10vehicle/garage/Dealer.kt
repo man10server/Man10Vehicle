@@ -52,7 +52,7 @@ class Dealer(
                     .append(Messages.price(payments.describe(model.price))),
             )
         }
-        player.sendMessage(Messages.detail("/vehicle buy <車種> [名前] で購入できます。"))
+        player.sendMessage(Messages.detail("/vehicle buy <車種> [名前] で購入！"))
     }
 
     /** 車種 [model] の車をその費用で [player] に売る。車の名前は [givenName]、なければ車種の名前にする。 */
@@ -60,26 +60,26 @@ class Dealer(
         val name = givenName?.trim() ?: model.displayName
         if (name.isEmpty() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() || it == '§' }) {
             player.sendMessage(
-                Messages.error("車の名前は $MAX_NAME_LENGTH 文字以内にしてください。").append(Messages.note(" (装飾コードは使えません)")),
+                Messages.error("車の名前は $MAX_NAME_LENGTH 文字までです。").append(Messages.note(" (装飾コードは使えません)")),
             )
             return
         }
         val cost = model.price
         val shortfall = payments.shortfall(player, cost)
         if (shortfall != null || !payments.charge(player, cost)) {
-            player.sendMessage(shortfall ?: Messages.error("代金を支払えませんでした。"))
+            player.sendMessage(shortfall ?: Messages.error("支払いに失敗しました。"))
             return
         }
         register(player, model, name) { record ->
             if (record == null) {
                 payments.refund(player, cost)
-                player.sendMessage(Messages.error("データベースに保存できず、購入できませんでした。"))
-                player.sendMessage(Messages.detail("代金はお返ししました。"))
+                player.sendMessage(Messages.error("データベースに保存できず購入できませんでした。"))
+                player.sendMessage(Messages.detail("代金は返金しました。"))
             } else {
                 player.sendMessage(
-                    Messages.success("「${record.name}」を購入し、鍵を渡しました。").append(Messages.note(" (ナンバー ${record.plate})")),
+                    Messages.success("「${record.name}」を購入しました。").append(Messages.note(" (ナンバー ${record.plate})")),
                 )
-                player.sendMessage(Messages.detail("鍵を持って右クリックすると車が出ます。"))
+                player.sendMessage(Messages.detail("鍵を持って右クリックで車が出ます！"))
             }
         }
     }
@@ -94,7 +94,7 @@ class Dealer(
             receiver.sendMessage(
                 Messages.success("「${record.name}」の鍵を受け取りました。").append(Messages.note(" (ナンバー ${record.plate})")),
             )
-            receiver.sendMessage(Messages.detail("鍵を持って右クリックすると車が出ます。"))
+            receiver.sendMessage(Messages.detail("鍵を持って右クリックで車が出ます！"))
             if (sender != receiver) {
                 sender.sendMessage(Messages.success("${receiver.name} に「${record.name}」(${record.plate}) を渡しました。"))
             }
@@ -118,7 +118,7 @@ class Dealer(
             val dropped = player.giveOrDrop(key)
             then(record)
             if (dropped && player.isOnline) {
-                player.sendMessage(Messages.warn("持ち物がいっぱいなので、鍵を足元に落としました。"))
+                player.sendMessage(Messages.warn("持ち物がいっぱいなので鍵を足元に落としました。"))
             }
         }
     }

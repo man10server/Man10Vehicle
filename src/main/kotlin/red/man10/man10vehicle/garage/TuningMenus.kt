@@ -109,7 +109,7 @@ class TuningMenus(
                 Material.BRUSH,
                 Component.text("カスタム", NamedTextColor.AQUA, TextDecoration.BOLD),
                 listOf(
-                    Component.text("色やパーツを変えて、見た目をカスタマイズ", NamedTextColor.GRAY),
+                    Component.text("色やパーツを変えて見た目をカスタム", NamedTextColor.GRAY),
                     Component.empty(),
                     Component.text("クリックで開く", NamedTextColor.GREEN),
                 ),
@@ -213,7 +213,7 @@ class TuningMenus(
         val lore = ArrayList<Component>()
         lore += label
         if (record.damage > 0) {
-            if (scrapped) lore += Component.text("廃車になっています。修理するまで出せません", NamedTextColor.RED)
+            if (scrapped) lore += Component.text("廃車です。修理するまで出せません", NamedTextColor.RED)
             lore += labelled("費用", Messages.price(payments.describe(settings.repairCost(model, record.damage))))
             lore += Component.empty()
             lore += Component.text("クリックで修理", NamedTextColor.GREEN)
@@ -240,7 +240,7 @@ class TuningMenus(
         val what = when {
             upgrade.multiplies -> "性能"
             upgrade == Upgrade.KEY_GLINT -> "鍵"
-            else -> "ダメージを受けない確率"
+            else -> "ダメージを防ぐ確率"
         }
         val value = Component.text(write(now), NamedTextColor.WHITE)
         return labelled(

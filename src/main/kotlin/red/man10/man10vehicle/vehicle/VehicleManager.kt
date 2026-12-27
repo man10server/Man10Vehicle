@@ -378,7 +378,7 @@ class VehicleManager(
             onDamaged(active.key.vehicleId, condition.damage)
         }
         remove(active)
-        val news = Messages.error(headline).append(Messages.note(" 修理するまで、この車は出せません。$BROKEN_HELP"))
+        val news = Messages.error(headline).append(Messages.note(" 修理するまでこの車は出せません。$BROKEN_HELP"))
         riders.forEach { it.sendMessage(news) }
         explode(at, riders)
         // 出した人が乗っていなければ、その人にも知らせる。
@@ -418,7 +418,7 @@ class VehicleManager(
             }
             // 車を出した後で、そのワールドが「車を使えるワールド」から外されることがある。
             if (!settings.current.allows(active.vehicle.location.world)) {
-                val news = Messages.warn("このワールドでは車を使えなくなったため、車をしまいました。")
+                val news = Messages.warn("このワールドでは車を使えなくなったため車をしまいました。")
                 active.vehicle.seats.mapNotNull { it.rider }.forEach { it.sendMessage(news) }
                 leaving += active
                 continue

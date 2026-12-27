@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.Location
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -93,7 +94,7 @@ class Parking(
                 when {
                     record == null -> Unit
                     record.parkingSpot != null -> showParkedNotice(player, key, record)
-                    else -> player.sendMessage(Messages.error("車を出して、展示したい場所に停めてから実行してください。"))
+                    else -> player.sendMessage(Messages.error("車を出して展示したい場所に停めてから実行してください。"))
                 }
             }
             return
@@ -102,9 +103,9 @@ class Parking(
         val unrestricted = player.hasPermission(Permissions.ADMIN)
         val refusal = when {
             vehicles.keyOf(key.vehicleId) != key -> "この鍵は無効になっています。"
-            !unrestricted && !settings.parking.allows(at.world) -> "このワールドには車を展示できません。"
-            player.world != at.world || player.location.distance(at) > REACH -> "展示する車の近くで実行してください。"
-            vehicle.hasRiders -> "全員が車から降りてから実行してください。"
+            !unrestricted && !settings.parking.allows(at.world) -> "このワールドでは車を展示できません。"
+            player.world != at.world || player.location.distance(at) > REACH -> "車の近くで実行してください。"
+            vehicle.hasRiders -> "全員が降りてから実行してください。"
             !vehicle.isStopped -> "車が止まってから実行してください。"
             else -> null
         }
@@ -114,7 +115,7 @@ class Parking(
         }
         if (!unrestricted && !BuildCheck.allows(player, VehicleEntities.corners(vehicle.model, at, vehicle.heading))) {
             player.sendMessage(Messages.error("ここには車を展示できません。"))
-            player.sendMessage(Messages.detail("車の四隅がすべて、自分が建築できる土地に入るように停めてください。"))
+            player.sendMessage(Messages.detail("車全体が自分の建築できる土地に入るように停めてください。"))
             return
         }
         if (!saving.add(player.uniqueId)) return
@@ -135,14 +136,14 @@ class Parking(
                 return@run
             }
             when (outcome) {
-                ParkResult.LIMIT -> player.sendMessage(Messages.error("展示できる車は 1 人 $limit 台までです。"))
-                ParkResult.NOT_ACTIVE -> player.sendMessage(Messages.error("車がしまわれたため、展示できませんでした。"))
+                ParkResult.LIMIT -> player.sendMessage(Messages.error("展示できるのは 1 人 $limit 台までです。"))
+                ParkResult.NOT_ACTIVE -> player.sendMessage(Messages.error("車がしまわれたため展示できませんでした。"))
                 ParkResult.PARKED -> {
                     changes++
                     vehicles.putAway(key.vehicleId)
                     if (record != null) addOrUpdate(record)
                     player.sendMessage(Messages.success("「${record?.name}」を展示しました。"))
-                    player.sendMessage(Messages.detail("やめるには、鍵を使うか、スニークしながら車を右クリックしてください。"))
+                    player.sendMessage(Messages.detail("やめるときは鍵を使うか車をスニーク右クリック！"))
                 }
             }
         }
@@ -155,13 +156,13 @@ class Parking(
         player.sendMessage(Messages.warn("「${record.name}」は展示中です。").append(Messages.note(" (${spot.world} $place)")))
         val unparkButton = buttonAction { clicker ->
             if (!keys.holds(clicker, key)) {
-                clicker.sendMessage(Messages.error("展示をやめるには、この車の鍵が必要です。"))
+                clicker.sendMessage(Messages.error("展示をやめるにはこの車の鍵が必要です。"))
                 return@buttonAction
             }
             // ボタンを出してから、鍵が再発行されているかもしれない。
             lookup.lookUp(clicker, key) { now -> if (now != null) unpark(clicker, now) }
         }
-        player.sendMessage(Messages.line(Messages.button("展示をやめる", "クリックすると、また鍵で車を出せるようになります", unparkButton)))
+        player.sendMessage(Messages.line(Messages.button("展示をやめる", "また鍵で車を出せるようになります", unparkButton)))
     }
 
     /** 車 [id] を展示していれば、見た目を [look] に、クラクションの音を [horn] に変える。 */
@@ -220,9 +221,9 @@ class Parking(
             seat == null -> {
                 // 空席があるのに座れなかったのは、ほかのプラグインが最後の段階で止めたから。
                 val vacant = display.seats.any { it.rider == null }
-                player.sendMessage(Messages.error(if (vacant) "いまは、この車に乗れません。" else "空いている座席がありません。"))
+                player.sendMessage(Messages.error(if (vacant) "いまはこの車に乗れません。" else "空いている座席がありません。"))
             }
-            seat === display.seats.first() -> player.sendActionBar(Component.text(DRIVER_HELP, NamedTextColor.GREEN))
+            seat === display.seats.first() -> player.sendActionBar(Component.text(DRIVER_HELP, NamedTextColor.GREEN, TextDecoration.BOLD))
         }
     }
 
@@ -235,7 +236,7 @@ class Parking(
         val lines = history.describe(record) + ("展示" to "$parker (${HistoryRecorder.DATE.format(spot.parkedAt)} から)")
         for ((label, value) in lines) player.sendMessage(Messages.info(label).append(Messages.note("  $value")))
         val removeButton = buttonAction { clicker -> removeByButton(clicker, record.id) }
-        player.sendMessage(Messages.line(Messages.button("撤去", "鍵を持っている人と、この場所に建築できる人が撤去できます", removeButton)))
+        player.sendMessage(Messages.line(Messages.button("撤去", "鍵を持っている人かここに建築できる人が撤去できます", removeButton)))
     }
 
     /** [player] が、その場で展示中の車 [id] を撤去しようとした。 */
@@ -250,11 +251,11 @@ class Parking(
             val at = entry.spot.at()
             val model = settings.model(record.model)
             if (at == null || model == null || player.world != at.world || player.location.distance(at) > REACH) {
-                player.sendMessage(Messages.error("展示されている車の近くで実行してください。"))
+                player.sendMessage(Messages.error("車の近くで実行してください。"))
                 return
             }
             if (!BuildCheck.allows(player, VehicleEntities.corners(model, at, entry.spot.yaw))) {
-                player.sendMessage(Messages.error("撤去できるのは、鍵を持っている人と、この場所に建築できる人だけです。"))
+                player.sendMessage(Messages.error("撤去できるのは鍵を持っている人かここに建築できる人だけです。"))
                 return
             }
         }
@@ -275,10 +276,10 @@ class Parking(
                 player.sendMessage(Messages.warn("この車はもう展示されていません。"))
                 return@run
             }
-            player.sendMessage(Messages.success("「${record.name}」の展示をやめました。").append(Messages.note(" 車は鍵でまた出せます。")))
+            player.sendMessage(Messages.success("「${record.name}」の展示をやめました。").append(Messages.note(" 鍵でまた出せます。")))
             val parker = record.parkingSpot?.parkedBy?.takeIf { it != player.uniqueId }?.let(plugin.server::getPlayer) ?: return@run
-            parker.sendMessage(Messages.warn("${player.name} が、展示中の「${record.name}」を撤去しました。"))
-            parker.sendMessage(Messages.detail("車はなくなっていません。鍵を使うと、また出せます。"))
+            parker.sendMessage(Messages.warn("${player.name} が展示中の「${record.name}」を撤去しました。"))
+            parker.sendMessage(Messages.detail("車は鍵でまた出せます。"))
         }
     }
 
@@ -359,7 +360,7 @@ class Parking(
     )
 
     private companion object {
-        const val DRIVER_HELP = "スペース ブレーキランプ ・ F ライト ・ 左クリック ホーン ・ スニーク 降りる"
+        const val DRIVER_HELP = "スペース ブレーキランプ・F ライト・左クリック ホーン・スニーク 降りる"
 
         // 展示の一覧を読み直す間隔と、表示を合わせる間隔（tick）。
         const val REFRESH_TICKS = 20L * 60

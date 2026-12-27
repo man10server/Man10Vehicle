@@ -30,7 +30,7 @@ class Payments(private val plugin: Plugin, private val tickets: Tickets) {
     fun refusal(player: Player, cost: Cost): Component? {
         if (cost.money > 0.0) {
             val money = money
-                ?: return Messages.error("このサーバーではお金での支払いが使えません。")
+                ?: return Messages.error("このサーバーではお金で支払えません。")
             if (!money.has(player, cost.money)) return Messages.error("お金が足りません。")
         }
         if (tickets.count(player) < cost.tickets) {

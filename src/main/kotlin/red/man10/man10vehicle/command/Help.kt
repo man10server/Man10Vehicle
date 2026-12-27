@@ -41,7 +41,7 @@ class Help(private val tickets: Tickets) {
                 "admin reload" to "config.yml を読み直す",
                 "admin stress start <台数> [車種] [straight|idle]" to "負荷測定用の車を出す",
                 "admin stress stop" to "負荷測定用の車をしまう",
-                "admin world [add|remove <ワールド>]" to "使えるワールド",
+                "admin world [add|remove <ワールド>]" to "車を使えるワールドの設定",
             )
         }
     }

@@ -3,6 +3,7 @@ package red.man10.man10vehicle.vehicle
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.NamespacedKey
 import org.bukkit.Sound
 import org.bukkit.SoundCategory
@@ -62,7 +63,7 @@ internal class VehicleListener(
             if (active.condition.isBroken) {
                 player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")))
             } else {
-                player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN))
+                player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN, TextDecoration.BOLD))
                 Speedometer.hold(active, HELP_TICKS)
                 val left = active.condition.durability - active.condition.damage
                 if (left <= VehicleManager.LOW_DURABILITY) {
@@ -75,8 +76,8 @@ internal class VehicleListener(
             val driverSeat = vehicle.seats.first()
             val message = when {
                 // 座れる席は空いているのに、座らせられなかった。ほかのプラグインが、最後の段階で止めている。
-                vehicle.seats.any { it.rider == null && (mayDrive || it !== driverSeat) } -> "いまは、この車に乗れません。"
-                !mayDrive && driverSeat.rider == null -> "運転席に座るには、この車の鍵が必要です。"
+                vehicle.seats.any { it.rider == null && (mayDrive || it !== driverSeat) } -> "いまはこの車に乗れません。"
+                !mayDrive && driverSeat.rider == null -> "運転席に座るにはこの車の鍵が必要です。"
                 else -> "空いている座席がありません。"
             }
             player.sendMessage(Messages.error(message))
@@ -198,7 +199,7 @@ internal class VehicleListener(
         // ただ降りただけの人を、サーバーが座席からどれだけ離れた所に置くことがあるか（ブロック）。
         const val GOT_OUT_RANGE = 3.0
 
-        const val DRIVING_HELP = "W/S 前後 ・ A/D 旋回 ・ スペース ブレーキ ・ F ライト ・ 左クリック ホーン ・ スニーク 降りる"
+        const val DRIVING_HELP = "W/S/A/D 運転・スペース ブレーキ・F ライト・左クリック ホーン・スニーク 降りる"
 
         // 操作の案内を読ませておく時間（tick）。
         const val HELP_TICKS = 60
