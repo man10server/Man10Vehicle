@@ -53,9 +53,6 @@ internal class ActiveVehicle(
     // 同じ衝突を、ぶつかった側とぶつけられた側の両方で数えないために覚えておく。
     var collidedAt: Int? = null
 
-    // 最後にクラクションを鳴らしたサーバー tick。
-    var honked = 0
-
     // このサーバー tick までは、速度計を出さない（アクションバーに出したほかの文を読ませるため）。
     var meterHeldUntil = 0
 
@@ -159,6 +156,9 @@ class VehicleManager(
 
     /** [entity] が当たり判定か座席になっている車。どの車のものでもなければ null。 */
     internal fun activeOf(entity: Entity): ActiveVehicle? = byEntity[entity.uniqueId]
+
+    /** [entity] が座席になっている、人が乗れる車。どの車の座席でもなければ null。 */
+    internal fun rideableOf(entity: Entity): Rideable? = activeOf(entity)?.vehicle?.takeIf { it.seatOn(entity) != null }
 
     /**
      * [key] の車を [ground] に出す。車種は [model]、見た目は [look]、走行性能は [performance]、傷み具合は [condition]。

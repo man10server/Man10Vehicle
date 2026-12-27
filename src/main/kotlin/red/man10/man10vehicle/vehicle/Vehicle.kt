@@ -3,7 +3,6 @@ package red.man10.man10vehicle.vehicle
 import org.bukkit.Fluid
 import org.bukkit.Location
 import org.bukkit.World
-import org.bukkit.entity.Entity
 import org.bukkit.entity.Interaction
 import org.bukkit.entity.Player
 import red.man10.man10vehicle.model.VehicleModel
@@ -21,12 +20,12 @@ import kotlin.math.sin
  * ワールド上の見た目は [VehicleEntities]、地形との当たり判定は [Footprint] が受け持つ。
  */
 class Vehicle private constructor(
-    val model: VehicleModel,
+    override val model: VehicleModel,
     private val entities: VehicleEntities,
     /** 走行性能。車を出している間にも、強化で変わることがある。 */
     var performance: Performance,
     heading: Float,
-) {
+) : Rideable {
     /** 1 tick 分の操作。[throttle] と [steer] は -1・0・1 のどれかで、後退と左がマイナス。 */
     class Controls(val throttle: Int, val steer: Int, val brake: Boolean)
 
@@ -87,11 +86,11 @@ class Vehicle private constructor(
     /** 運転席にだれもいない間、車を動かす操作。null なら、惰性で止まる。 */
     var autopilot: Controls? = null
 
-    /** クラクション。クラクションのない車は null。 */
-    var horn: VehicleModel.Horn? = null
+    override var horn: VehicleModel.Horn? = null
 
-    /** ヘッドライトが点いているかどうか。運転手が切り替える。 */
-    var headlights = false
+    override var honked = 0
+
+    override var headlights = false
         set(value) {
             field = value
             entities.light(braking, value)
@@ -99,12 +98,11 @@ class Vehicle private constructor(
 
     val hitbox: Interaction get() = entities.hitbox
 
-    val seats: List<Seat> get() = entities.seats
+    override val seats: List<Seat> get() = entities.seats
 
     val isValid: Boolean get() = entities.isValid
 
-    /** 底面の中心の位置。車が乗っている地面の高さにある。 */
-    val location: Location get() = entities.location
+    override val location: Location get() = entities.location
 
     /** 車がいま占めている範囲。 */
     internal fun outline(): Outline = Outline(entities.world, x, z, heading, model, y, this)
@@ -127,22 +125,13 @@ class Vehicle private constructor(
     /** 車の速度（ブロック/tick）。後退中はマイナス。 */
     val velocity: Double get() = speed
 
-    fun seatOn(carrier: Entity): Seat? = entities.seatOn(carrier)
+    override fun isSeating(player: Player): Boolean = entities.seating == player
 
-    /** いま、この車が [player] を座席に座らせている途中かどうか。 */
-    fun isSeating(player: Player): Boolean = entities.seating == player
+    override fun board(player: Player, mayDrive: Boolean): Seat? = entities.board(player, mayDrive)
 
-    /**
-     * [player] を、空いている座席のうち一番近いものに座らせて、その座席を返す。座れる席がなければ null。
-     * [mayDrive] でなければ、運転席には座らせない。
-     */
-    fun board(player: Player, mayDrive: Boolean): Seat? = entities.board(player, mayDrive)
+    override fun exitLocation(seat: Seat): Location? = entities.exitLocation(seat)
 
-    /** [seat] から降りた人が立つ場所（車のすぐ横の地面）。そこが塞がっていれば null。 */
-    fun exitLocation(seat: Seat): Location? = entities.exitLocation(seat)
-
-    /** [seat] に座っている人を降ろして、車の横に立たせる。 */
-    fun unseat(seat: Seat) = entities.unseat(seat)
+    override fun unseat(seat: Seat) = entities.unseat(seat)
 
     /** 見た目を [look] に変える。点いているランプは点いたままにする。 */
     fun restyle(look: VehicleModel.Look) = entities.restyle(look)
