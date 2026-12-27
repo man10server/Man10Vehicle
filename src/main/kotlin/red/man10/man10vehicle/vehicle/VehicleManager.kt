@@ -3,10 +3,7 @@ package red.man10.man10vehicle.vehicle
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
-import org.bukkit.Particle
 import org.bukkit.Sound
-import org.bukkit.damage.DamageSource
-import org.bukkit.damage.DamageType
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
@@ -106,7 +103,10 @@ class VehicleManager(
 
     private var ticks = 0
 
+    private val explosion = Explosion()
+
     init {
+        plugin.server.pluginManager.registerEvents(explosion, plugin)
         plugin.server.pluginManager.registerEvents(VehicleListener(plugin, keys, this), plugin)
         plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 1L, 1L)
     }
@@ -379,7 +379,7 @@ class VehicleManager(
 
     /**
      * 耐久力が尽きたか、水や溶岩に沈んだ [active] を廃車にする。[sound] を鳴らし、乗っている人を降ろして、車をワールドから消す。
-     * 車は爆発して、乗っていた人は全員死ぬ。
+     * 車は爆発して、乗っていた人は全員死ぬ（[Explosion]）。
      * 廃車になった車は、耐久力が尽きた車として登録に残り、修理するまで出せない。
      * 乗っていた人と出した人には、[headline] で理由を知らせる。
      */
@@ -397,27 +397,10 @@ class VehicleManager(
         remove(active)
         val news = Messages.error(headline).append(Messages.note(" 修理するまでこの車は出せません。$BROKEN_HELP"))
         riders.forEach { it.sendMessage(news) }
-        explode(at, riders)
+        explosion.at(at, riders)
         // 出した人が乗っていなければ、その人にも知らせる。
         val bringer = plugin.server.getPlayer(active.bringer)
         if (bringer != null && bringer !in riders) bringer.sendMessage(news)
-    }
-
-    /**
-     * 廃車になった車を、[at] で爆発させる。爆発は見た目と音だけで、ブロックも、周りのエンティティも壊さない
-     * （本物の爆発は、ブロックを壊さない設定でも、額縁や絵を壊してしまう）。乗っていた [riders] は、巻き込まれて死ぬ。
-     */
-    private fun explode(at: Location, riders: List<Player>) {
-        val centre = at.clone().add(0.0, EXPLOSION_HEIGHT, 0.0)
-        at.world.spawnParticle(Particle.EXPLOSION_EMITTER, centre, 1)
-        at.world.playSound(centre, Sound.ENTITY_GENERIC_EXPLODE, EXPLOSION_VOLUME, EXPLOSION_PITCH)
-        val blast = DamageSource.builder(DamageType.EXPLOSION).withDamageLocation(centre).build()
-        for (rider in riders) {
-            // 死んだ理由が「爆発」になるよう、まず爆発のダメージとして与える。
-            rider.damage(LETHAL_DAMAGE, blast)
-            // クリエイティブの人や、防具などでダメージを受けなかった人も、残さず死なせる。
-            if (!rider.isDead) rider.health = 0.0
-        }
     }
 
     /**
@@ -507,12 +490,6 @@ class VehicleManager(
 
         // これより低い落下では着地の音を鳴らさない高さ（ブロック）。ハーフブロックを下りる程度では鳴らさない。
         private const val BUMP_FALL = 1.0
-
-        // 廃車の爆発。車の底から中心までの高さ（ブロック）、音の大きさと高さ、乗っていた人に与えるダメージ。
-        private const val EXPLOSION_HEIGHT = 0.6
-        private const val EXPLOSION_VOLUME = 2.0f
-        private const val EXPLOSION_PITCH = 1.0f
-        private const val LETHAL_DAMAGE = 10000.0
 
         private const val BUMP_VOLUME = 0.6f
         private const val BUMP_PITCH = 0.7f
