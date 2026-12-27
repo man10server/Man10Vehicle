@@ -89,9 +89,9 @@ class VehicleModel(
 
     /**
      * エンジン音。[sound] は、リソースパックにある音の名前の、「.idle」「.low」「.rev_up」などより前の部分。
-     * [gears] は変速機の段数、[redline] は加速中に変速するまで回す回転数、[volume] は音の大きさで、数え方は [Horn] と同じ。
+     * [gears] は変速機の段数、[idle] は止まっているときの回転数、[redline] は加速中に変速するまで回す回転数、[volume] は音の大きさで、数え方は [Horn] と同じ。
      */
-    class Engine(val sound: String, val gears: Int, val redline: Double, val volume: Float)
+    class Engine(val sound: String, val gears: Int, val idle: Double, val redline: Double, val volume: Float)
 
     /** 見た目が [appearance] の車のクラクション。クラクションがなければ null。 */
     fun hornOf(appearance: Appearance): Horn? = options.indices.firstNotNullOfOrNull { choiceOf(appearance, it).horn }
@@ -271,6 +271,10 @@ class VehicleModel(
                 val at = "$path.engine"
                 val gears = part.get("gears", DEFAULT_GEARS)
                 require(gears is Int && gears in 1..MAX_GEARS) { "$at.gears には 1〜$MAX_GEARS の整数を書いてください（現在の値: $gears）" }
+                val idle = part.get("idle", DEFAULT_IDLE)
+                require(idle is Number && idle.toDouble() in MIN_IDLE..MAX_IDLE) {
+                    "$at.idle には、${MIN_IDLE.toInt()}〜${MAX_IDLE.toInt()} の数を書いてください（現在の値: $idle）"
+                }
                 val redline = part.get("redline", DEFAULT_REDLINE)
                 require(redline is Number && redline.toDouble() in MIN_REDLINE..MAX_REDLINE) {
                     "$at.redline には、${MIN_REDLINE.toInt()}〜${MAX_REDLINE.toInt()} の数を書いてください（現在の値: $redline）"
@@ -279,7 +283,7 @@ class VehicleModel(
                 require(volume is Number && volume.toDouble() > 0.0 && volume.toDouble() <= MAX_ENGINE_VOLUME) {
                     "$at.volume は、0 より大きく $MAX_ENGINE_VOLUME 以下の数にしてください（現在の値: $volume）"
                 }
-                Engine(text(part.get("sound", null), "$at.sound"), gears, redline.toDouble(), volume.toFloat())
+                Engine(text(part.get("sound", null), "$at.sound"), gears, idle.toDouble(), redline.toDouble(), volume.toFloat())
             }
 
             val forSale = section.get("for_sale", true)
@@ -337,6 +341,9 @@ class VehicleModel(
         // エンジン音の、書かなかったときの段数・回転数・大きさと、書ける範囲。
         private const val DEFAULT_GEARS = 4
         private const val MAX_GEARS = 10
+        private const val DEFAULT_IDLE = 850.0
+        private const val MIN_IDLE = 500.0
+        private const val MAX_IDLE = 2000.0
         private const val DEFAULT_REDLINE = 6300.0
         private const val MIN_REDLINE = 3000.0
         private const val MAX_REDLINE = 11000.0

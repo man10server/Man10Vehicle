@@ -33,14 +33,14 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
 
     // 回転数の低い順。録ったときの回転数と長さは、resourcepack/tools/engine.py と揃える。
     private val voices = listOf(
-        Voice("${engine.sound}.idle", 750.0, 0.8),
+        Voice("${engine.sound}.idle", engine.idle, 0.8),
         Voice("${engine.sound}.low", 2700.0, 0.5),
         Voice("${engine.sound}.mid", 4000.0, 0.5),
         Voice("${engine.sound}.high", 5600.0, 0.5),
     )
 
     private var gear = 1
-    private var rpm = IDLE_RPM
+    private var rpm = engine.idle
 
     // エンジンにかかっている力。アクセルを離しているときが 0、踏んでいるときが 1。
     private var load = 0.0
@@ -81,7 +81,7 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
 
     private fun stop() {
         gear = 1
-        rpm = IDLE_RPM
+        rpm = engine.idle
         load = 0.0
         shifting = 0
         rev = Rev.NONE
@@ -97,7 +97,7 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
         }
         if (revTicks > 0) revTicks--
         when (rev) {
-            Rev.NONE -> if (standing >= REV_STANDING && vehicle.accelerating && rpm < REV_FROM) play(vehicle, Rev.UP, "rev_up", REV_UP_TICKS)
+            Rev.NONE -> if (standing >= REV_STANDING && vehicle.accelerating && rpm < engine.idle * REV_FROM) play(vehicle, Rev.UP, "rev_up", REV_UP_TICKS)
             // 途中でアクセルを離しても、上がりきるまでは待つ。
             Rev.UP -> if (revTicks == 0) {
                 if (vehicle.accelerating) rev = Rev.HELD else play(vehicle, Rev.DOWN, "rev_down", REV_DOWN_TICKS)
@@ -113,7 +113,7 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
                 load = 1.0
             }
             Rev.DOWN -> {
-                rpm = IDLE_RPM
+                rpm = engine.idle
                 load = 0.0
             }
         }
@@ -145,8 +145,8 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
             // 空ぶかしで回しきったまま。
             accelerating && rev == Rev.HELD -> engine.redline * REV_RATIO
             // 動き出しは、クラッチを滑らせながらつなぐ。
-            accelerating && gear == 1 -> max(rpmAt(ratio), LAUNCH_RPM)
-            else -> max(rpmAt(ratio), IDLE_RPM)
+            accelerating && gear == 1 -> max(rpmAt(ratio), engine.idle + LAUNCH_RPM)
+            else -> max(rpmAt(ratio), engine.idle)
         }
         rpm += (target - rpm) * if (shifting > 0) SHIFT_RESPONSE else if (target > rpm) RISE_RESPONSE else FALL_RESPONSE
         // 最高速度に達したら、アクセルは速さを保つ分だけでよい。
@@ -188,16 +188,16 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
         // 合わせきれない回転数の音まで混ざって、調子が外れて聞こえる。
         const val BLEND_WIDTH = 0.3
 
-        const val IDLE_RPM = 850.0
-        const val LAUNCH_RPM = 2200.0
+        // 動き出しで、アイドリングよりどれだけ高く回すか。
+        const val LAUNCH_RPM = 1350.0
 
         // 空ぶかしで回す回転数（上限の回転数に対する割合）と、上がる・下がる音の長さ。resourcepack/tools/engine.py と揃える。
         const val REV_RATIO = 0.85
         const val REV_UP_TICKS = 8
         const val REV_DOWN_TICKS = 20
 
-        // これより回転数が下がっていれば、次の空ぶかしを始められる。
-        const val REV_FROM = 1500.0
+        // 回転数がここまで下がっていれば、次の空ぶかしを始められる（アイドリングの回転数に対する割合）。
+        const val REV_FROM = 1.3
         const val REV_STANDING = 2
 
         // 変速する速さ。シフトアップはそのギアの、シフトダウンは 1 つ下のギアの、回しきる速さに対する割合。
