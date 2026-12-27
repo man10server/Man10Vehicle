@@ -17,7 +17,7 @@
 
 	const ID = 'man10_vehicle';
 	const CATEGORY = 'man10/vehicle';
-	// 色の枠の番号。config.yml の colors の順番で、面の tintindex もこの番号にする。
+	// 色の枠の番号。車種のファイルの colors は、この順に並べる。塗る面のない枠は書き出さず、後ろの番号を詰める。
 	const SLOT = { body: 0, rim: 1, sub: 2 };
 	const RIM_COLOR = 0xC0C0C0;
 
@@ -626,13 +626,14 @@
 		};
 		const sub = Texture.all.find(texture => materialOf(texture).slot === SLOT.sub);
 		const base = paint();
-		const colors = [{ name: 'ボディ', color: base ? mainColor(base) : 0xFFFFFF }, { name: 'ホイール', color: RIM_COLOR }];
-		const usesSub = Cube.all.some(cube => cube.export !== false && SIDES.some(side => {
-			const texture = cube.faces[side].texture !== null && cube.faces[side].getTexture();
-			return texture && texture === sub;
-		}));
-		if (usesSub) colors.push({ name: 'サブカラー', color: mainColor(sub) });
-		const tints = colors.map(({ color }, index) => ({ type: 'minecraft:custom_model_data', index, default: color }));
+		// 色の枠ごとの、表示名と最初の色。
+		const slots = {
+			[SLOT.body]: { name: 'ボディ', color: base ? mainColor(base) : 0xFFFFFF },
+			[SLOT.rim]: { name: 'ホイール', color: RIM_COLOR },
+			[SLOT.sub]: { name: 'サブカラー', color: sub ? mainColor(sub) : 0xFFFFFF },
+		};
+		// どのモデルにも付ける色の一覧。どの枠を使うかは、すべてのモデルができてから決まるので、最後に入れる。
+		const tints = [];
 		// 車体のポリゴン（箱）の数。付け替えパーツは、いちばん多い選択肢で数える。
 		let boxes = 0;
 		const save = (name, json) => { files[`models/${ref}/${name}.json`] = json; };
@@ -858,6 +859,13 @@
 		});
 
 		const placesOf = wheel => [1, -1].map(side => ({ right: side * (wheel.centre[0] - 8) * unit, forward: (8 - wheel.centre[2] - shift) * unit, steers: wheel.steers }));
+		// 塗る面がある色の枠だけを、車種のファイルに書く。面の番号も、詰めた後の順番に合わせる。
+		const painted = Object.values(files).flatMap(file => file.elements ?? []).flatMap(element => Object.values(element.faces)).filter(face => face.tintindex !== undefined);
+		const usedSlots = Object.values(SLOT).filter(slot => painted.some(face => face.tintindex === slot));
+		for (const face of painted) face.tintindex = usedSlots.indexOf(face.tintindex);
+		const colors = usedSlots.map(slot => slots[slot]);
+		tints.push(...colors.map(({ color }, index) => ({ type: 'minecraft:custom_model_data', index, default: color })));
+
 		const config = configOf(settings, {
 			size: { width: size.width * unit, length: size.length * unit, height: size.height * unit },
 			seats: seatLines, radius: front.centre[1] * unit, places: wheels.flatMap(placesOf), glass: !!glass, colors, options,
@@ -902,7 +910,7 @@
 			...places.map(place => `    - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
 			...(glass ? ['glass: true'] : []),
 			...(steering ? [`steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)} }`] : []),
-			'colors:',
+			...(colors.length ? ['colors:'] : []),
 			...colors.map(({ name, color }) => `  - { name: ${quoted(name)}, default: '${hex(color)}' }`),
 			'options:',
 		];
