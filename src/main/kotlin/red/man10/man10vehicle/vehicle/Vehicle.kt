@@ -98,7 +98,7 @@ class Vehicle private constructor(
 
     val hitbox: Interaction get() = entities.hitbox
 
-    override val seats: List<Seat> get() = entities.seats
+    override val seats: List<Seat> get() = entities.seats.all
 
     val isValid: Boolean get() = entities.isValid
 
@@ -120,18 +120,18 @@ class Vehicle private constructor(
     /** 地面の上で止まっているかどうか。 */
     val isStopped: Boolean get() = speed == 0.0 && fallSpeed == 0.0
 
-    val hasRiders: Boolean get() = entities.hasRiders
+    val hasRiders: Boolean get() = entities.seats.hasRiders
 
     /** 車の速度（ブロック/tick）。後退中はマイナス。 */
     val velocity: Double get() = speed
 
-    override fun isSeating(player: Player): Boolean = entities.seating == player
+    override fun isSeating(player: Player): Boolean = entities.seats.seating == player
 
     override fun board(player: Player, mayDrive: Boolean): Seat? = entities.board(player, mayDrive)
 
-    override fun exitLocation(seat: Seat): Location? = entities.exitLocation(seat)
+    override fun exitLocation(seat: Seat): Location? = entities.seats.exitLocation(seat, location, heading)
 
-    override fun unseat(seat: Seat) = entities.unseat(seat)
+    override fun unseat(seat: Seat) = entities.seats.unseat(seat, location, heading)
 
     /** 見た目を [look] に変える。点いているランプは点いたままにする。 */
     fun restyle(look: VehicleModel.Look) = entities.restyle(look)
@@ -192,7 +192,7 @@ class Vehicle private constructor(
 
     /** 運転席に座っている人が、いま押しているキー。運転席にだれもいなければ null。 */
     private fun driverControls(): Controls? {
-        val input = entities.driver?.currentInput ?: return null
+        val input = entities.seats.driver?.currentInput ?: return null
         return Controls(axis(input.isForward, input.isBackward), axis(input.isRight, input.isLeft), input.isJump)
     }
 

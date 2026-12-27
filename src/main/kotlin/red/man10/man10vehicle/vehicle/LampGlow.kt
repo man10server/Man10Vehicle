@@ -7,6 +7,7 @@ import org.bukkit.block.BlockFace
 import org.bukkit.block.data.BlockData
 import org.bukkit.block.data.type.Light
 import org.bukkit.entity.Player
+import red.man10.man10vehicle.model.VehicleModel
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -34,7 +35,7 @@ internal class LampGlow {
      * 光のブロックを並べる帯。車の前後方向の線の上で、底面の中心から前へ [from]〜[to] ブロックの範囲（後ろはマイナス）。
      * 置いた光のブロックは、車が進んで [from] より [trail] ブロック後ろになるまで残す。
      */
-    class Strip(val from: Double, val to: Double, val trail: Double)
+    private class Strip(val from: Double, val to: Double, val trail: Double)
 
     /** プレイヤーに見せている光のブロック 1 つ。置いた位置は ([x], [z])、明るさは [level]。 */
     private class FakeLight(val block: Block, val level: Int, val x: Double, val z: Double) {
@@ -125,12 +126,23 @@ internal class LampGlow {
 
     /**
      * 明かりを、車のいまの位置とランプの状態に合わせる。[viewers] は車が見えているプレイヤー、
-     * [ground] は車の底面の中心、[heading] は車の前が向いている方角。
-     * [headStrip] と [brakeStrip] は、ヘッドライトとブレーキランプが照らす帯で、消えているランプは null。
+     * [ground] は [model] の車の底面の中心、[heading] は車の前が向いている方角。明るさは [spec] のとおり。
+     * ヘッドライトは車の前の道を、ブレーキランプは車のすぐ後ろを照らす。
      */
-    fun show(viewers: Set<Player>, ground: Location, heading: Float, headStrip: Strip?, headLevel: Int, brakeStrip: Strip?, brakeLevel: Int) {
-        head.show(viewers, ground, heading, headStrip, headLevel)
-        brake.show(viewers, ground, heading, brakeStrip, brakeLevel)
+    fun show(
+        viewers: Set<Player>,
+        model: VehicleModel,
+        ground: Location,
+        heading: Float,
+        braking: Boolean,
+        headlights: Boolean,
+        spec: LampGlowSpec,
+    ) {
+        val front = model.length / 2
+        val ahead = if (headlights) Strip(front + HEAD_START, front + HEAD_START + HEAD_REACH, HEAD_TRAIL) else null
+        val behind = if (braking) Strip(-(front + BRAKE_START), -(front + BRAKE_START), BRAKE_TRAIL) else null
+        head.show(viewers, ground, heading, ahead, spec.headlights)
+        brake.show(viewers, ground, heading, behind, spec.brake)
     }
 
     /** すべての明かりを消す。 */
@@ -142,6 +154,17 @@ internal class LampGlow {
     companion object {
         /** 光のブロックの明るさの上限。 */
         const val MAX_LEVEL = 15
+
+        // ヘッドライトの明かりを並べる範囲。車の前端からこれだけ先に始まり、そこからこれだけ先まで続く（ブロック）。
+        private const val HEAD_START = 1.0
+        private const val HEAD_REACH = 10.0
+
+        // ブレーキランプの明かりを、車の後端からどれだけ離して置くか（ブロック）。
+        private const val BRAKE_START = 0.5
+
+        // 置いた明かりを、車が進んでどれだけ後ろになるまで残すか（ブロック）。車のまわりの明るさを変えないために残す。
+        private const val HEAD_TRAIL = 8.0
+        private const val BRAKE_TRAIL = 6.0
 
         // 帯の上に光のブロックを並べる間隔（ブロック）と、これより近くにすでにあれば置かない距離。
         // 距離のほうを小さくしておくと、点けたときには間隔どおりに並び、走っている間は帯の先にだけ足される。

@@ -23,9 +23,10 @@ internal class ParkedVehicle private constructor(
     private val glass: ItemDisplay?,
 ) : Rideable {
 
-    // だれも乗っていなければ空。
-    override var seats: List<Seat> = emptyList()
-        private set
+    // 出している座席。だれも乗っていなければ null。
+    private var cabin: Seats? = null
+
+    override val seats: List<Seat> get() = cabin?.all.orEmpty()
 
     override var honked = 0
 
@@ -34,9 +35,6 @@ internal class ParkedVehicle private constructor(
     // 車体にいま描いているランプの状態。
     private var braking = false
     private var headlightsShown = false
-
-    // 座席に座らせている途中の人。
-    private var seating: Player? = null
 
     // 点灯したランプの明かりと、だれかが乗ってからの tick 数。
     private val glow = LampGlow()
@@ -47,38 +45,34 @@ internal class ParkedVehicle private constructor(
 
     override val location: Location get() = ground.clone()
 
-    override fun isSeating(player: Player): Boolean = seating == player
+    override fun isSeating(player: Player): Boolean = cabin?.seating == player
 
     override fun board(player: Player, mayDrive: Boolean): Seat? {
-        if (seats.isEmpty()) seats = VehicleEntities.spawnSeats(model, ground, heading)
-        val seat = VehicleEntities.nearestSeat(seats, player, ground, heading, mayDrive) ?: return null
-        seating = player
-        try {
-            return if (seat.carrier.addPassenger(player)) seat else null
-        } finally {
-            seating = null
-        }
+        val cabin = cabin ?: Seats.spawn(model, ground, heading).also { cabin = it }
+        return cabin.nearest(player, mayDrive, ground, heading)?.takeIf { cabin.sit(player, it) }
     }
 
-    override fun exitLocation(seat: Seat): Location? = VehicleEntities.exitLocation(model, seat, ground, heading)
+    override fun exitLocation(seat: Seat): Location? = cabin?.exitLocation(seat, ground, heading)
 
-    override fun unseat(seat: Seat) = VehicleEntities.unseat(model, seat, ground, heading)
+    override fun unseat(seat: Seat) {
+        cabin?.unseat(seat, ground, heading)
+    }
 
     /**
      * ランプを、運転席に座っている人の操作に合わせる。毎 tick 呼ぶ。明かりの明るさと、合わせる間隔は [spec] のとおり。
      * 全員が降りていたら、ランプを消して座席を片付け、だれも乗る前の展示に戻す。
      */
     fun tick(spec: LampGlowSpec) {
-        if (seats.isEmpty()) return
-        if (seats.none { it.rider != null }) {
+        val cabin = cabin ?: return
+        if (!cabin.hasRiders) {
             removeSeats()
             headlights = false
             light(braking = false)
             return
         }
-        light(braking = seats.first().rider?.currentInput?.isJump == true)
+        light(braking = cabin.driver?.currentInput?.isJump == true)
         if (glowTicks++ % spec.updateTicks == 0) {
-            VehicleEntities.showGlow(glow, body.trackedBy, model, ground, heading, braking, headlights, spec)
+            glow.show(body.trackedBy, model, ground, heading, braking, headlights, spec)
         }
     }
 
@@ -90,11 +84,12 @@ internal class ParkedVehicle private constructor(
         body.setItemStack(VehicleEntities.parkedBody(look, braking, headlights))
     }
 
+    /** 全員を降ろしてから、座席と明かりを片付ける。 */
     private fun removeSeats() {
         glow.clear()
         glowTicks = 0
-        seats.forEach { it.carrier.remove() }
-        seats = emptyList()
+        cabin?.remove(ground, heading)
+        cabin = null
     }
 
     /** 見た目を [look] に、クラクションの音を [horn] に変える。点いているランプは点いたままにする。 */
@@ -107,7 +102,6 @@ internal class ParkedVehicle private constructor(
 
     /** 全員を降ろしてから、車をワールドから消す。 */
     fun remove() {
-        seats.forEach(::unseat)
         removeSeats()
         glass?.remove()
         hitbox.remove()
