@@ -2,17 +2,20 @@ package red.man10.man10vehicle.vehicle
 
 import org.bukkit.SoundCategory
 import red.man10.man10vehicle.model.VehicleModel
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /**
  * 走っている車 1 台のエンジン音。車の速さとアクセルから、変速機のある車らしくエンジンの回転数を決め、それに合わせて鳴らす。
  *
  * ゲームには、鳴り始めた音の高さを変える手段がない。そこで、前後がなめらかに消える短い音を半分ずつ重ねて鳴らし続け、
- * 1 つごとに高さを変えて、つながった 1 つの音に聞かせる。音は低い回転用と高い回転用の 2 種類で、その間は混ぜて鳴らす。
+ * 1 つごとに高さを変えて、つながった 1 つの音に聞かせる。音は回転数ごとに何種類かあり、いまの回転数を挟む 2 つを
+ * 混ぜて鳴らす。高さを大きく変えると作り物に聞こえるので、なるべく近い回転数で録った音を使う。
  */
 internal class EngineSound(private val engine: VehicleModel.Engine) {
 
@@ -25,8 +28,13 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
         var interval = 0
     }
 
-    private val low = Voice("${engine.sound}.low", LOW_RPM, LOW_SECONDS)
-    private val high = Voice("${engine.sound}.high", HIGH_RPM, HIGH_SECONDS)
+    // 回転数の低い順。録ったときの回転数と長さは、resourcepack/tools/engine.py と揃える。
+    private val voices = listOf(
+        Voice("${engine.sound}.idle", 750.0, 0.8),
+        Voice("${engine.sound}.low", 2700.0, 0.5),
+        Voice("${engine.sound}.mid", 4000.0, 0.5),
+        Voice("${engine.sound}.high", 5600.0, 0.5),
+    )
 
     private var gear = 1
     private var rpm = IDLE_RPM
@@ -41,11 +49,18 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
     fun tick(vehicle: Vehicle) {
         if (!vehicle.isValid || !vehicle.hasRiders) return stop()
         turn(vehicle.velocity / vehicle.performance.maxSpeed, vehicle.accelerating)
-        val blend = ((rpm - BLEND_FROM) / (BLEND_TO - BLEND_FROM)).coerceIn(0.0, 1.0)
         val volume = engine.volume * (COASTING_VOLUME + (1 - COASTING_VOLUME) * load) * (0.55 + 0.45 * rpm / RED_RPM)
-        // 2 種類の音は波の形が揃っていないので、2 乗の和が 1 になるように混ぜると、大きさが変わらない。
-        sound(low, volume * sqrt(1 - blend), vehicle)
-        sound(high, volume * sqrt(blend), vehicle)
+        for (index in voices.indices) sound(voices[index], volume * share(index), vehicle)
+    }
+
+    /** いまの回転数で、[index] 番目の音をどれだけ混ぜるか。録ったときの回転数に近いほど大きい。 */
+    private fun share(index: Int): Double {
+        val own = voices[index].rpm
+        val next = voices.getOrNull(if (rpm < own) index - 1 else index + 1) ?: return 1.0
+        // 音の高さは、差ではなく比で聞こえる。
+        val away = ((ln(rpm / own) / ln(next.rpm / own) - 0.5) / BLEND_WIDTH + 0.5).coerceIn(0.0, 1.0)
+        // 音どうしの波の形は揃っていないので、2 乗の和が 1 になるように混ぜると、大きさが変わらない。
+        return cos(away * PI / 2)
     }
 
     private fun stop() {
@@ -53,8 +68,7 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
         rpm = IDLE_RPM
         load = 0.0
         shifting = 0
-        low.due = 0
-        high.due = 0
+        voices.forEach { it.due = 0 }
     }
 
     /** 速さ [ratio]（最高速度に対する割合。後退はマイナス）に合わせて、ギアと回転数を決める。[accelerating] はアクセルが効いているか。 */
@@ -78,7 +92,9 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
             else -> max(rpmAt(ratio), IDLE_RPM)
         }
         rpm += (target - rpm) * if (shifting > 0) SHIFT_RESPONSE else if (target > rpm) RISE_RESPONSE else FALL_RESPONSE
-        load += ((if (pulling) 1.0 else 0.0) - load) * LOAD_RESPONSE
+        // 最高速度に達したら、アクセルは速さを保つ分だけでよい。
+        val wanted = if (!pulling) 0.0 else if (speed >= CRUISING) CRUISING_LOAD else 1.0
+        load += (wanted - load) * LOAD_RESPONSE
     }
 
     /** いまのギアで、速さ [ratio] のときの回転数。 */
@@ -110,44 +126,42 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
     private companion object {
         const val TICKS_PER_SECOND = 20
 
-        // 音のファイルの、録ったときの回転数と長さ。resourcepack/tools/engine.mjs と揃える。
-        const val LOW_RPM = 1800.0
-        const val LOW_SECONDS = 0.3
-        const val HIGH_RPM = 4600.0
-        const val HIGH_SECONDS = 0.4
+        // 隣り合う 2 つの音を混ぜる範囲。2 つの間隔に対する割合。広いと、[MIN_PITCH]〜[MAX_PITCH] では
+        // 合わせきれない回転数の音まで混ざって、調子が外れて聞こえる。
+        const val BLEND_WIDTH = 0.3
 
-        // 低い回転用の音から高い回転用の音へ移る、回転数の範囲。
-        const val BLEND_FROM = 2400.0
-        const val BLEND_TO = 3500.0
-
-        const val IDLE_RPM = 900.0
-        const val LAUNCH_RPM = 2600.0
-        const val FREE_REV_RPM = 6800.0
-        const val RED_RPM = 7800.0
+        const val IDLE_RPM = 850.0
+        const val LAUNCH_RPM = 2200.0
+        const val FREE_REV_RPM = 5000.0
+        const val RED_RPM = 6300.0
 
         // 変速する速さ。シフトアップはそのギアの、シフトダウンは 1 つ下のギアの、回しきる速さに対する割合。
         const val SHIFT_UP = 0.95
         const val SHIFT_DOWN = 0.62
-        const val SHIFT_TICKS = 3
+        const val SHIFT_TICKS = 5
 
         // ギアごとの速さの間隔。1 で等間隔になり、小さいほど低いギアが広い。
         const val GEAR_SPREAD = 0.8
-        const val LAST_GEAR_TOP = 1.35
+        const val LAST_GEAR_TOP = 1.5
         const val REVERSE_TOP = 0.45
 
         // 1 tick で、目標との差のどれだけを詰めるか。
-        const val RISE_RESPONSE = 0.35
-        const val FALL_RESPONSE = 0.25
-        const val SHIFT_RESPONSE = 0.5
+        const val RISE_RESPONSE = 0.25
+        const val FALL_RESPONSE = 0.15
+        const val SHIFT_RESPONSE = 0.3
         const val LOAD_RESPONSE = 0.4
 
         // アクセルを離しているときの音の大きさ。踏んでいるときに対する割合。
         const val COASTING_VOLUME = 0.45
 
+        // 最高速度のこの割合を超えたら、速さを保って走っているとみなす。
+        const val CRUISING = 0.98
+        const val CRUISING_LOAD = 0.6
+
         // これより小さい音は鳴らさない。設定した大きさに対する割合。
         const val SILENCE = 0.03
 
-        const val JUMP = 0.12
+        const val JUMP = 0.07
         const val MIN_INTERVAL = 2
 
         // ゲームが変えられる音の高さの範囲。

@@ -47,10 +47,12 @@ Man10 側の金のシャベルの乗り物は、ただの金のシャベルに�
 
 ## ツール
 
-`tools/` の Python のスクリプトは、Python 3 だけで動きます。
+`tools/` のスクリプトは、`engine.py` を除いて Python 3 だけで動きます。
 
 - `template.py`: 土台だけのテンプレート（`blockbench/chassis_template.bbmodel`）を作り直します。タイヤやハンドルの形と、素材の色は `parts.py` にあります。
 - `preview.py 出力.png モデル.json...`: モデルを横・上・前・斜めから描いた画像を作ります。
   ゲームを起動せずに形を確かめるためのもので、テクスチャは単色で描かれます。
-- `engine.mjs 出力フォルダ`（こちらは Node.js で動きます）: エンジン音（`sample/assets/minecraft/sounds/man10/engine/tofu/`）の元の WAV を合成します。
-  WAV は **モノラルのまま** ogg（Vorbis）に変換して置きます。ステレオにすると、離れても音が小さくなりません。
+- `engine.py アイドリングの録音 吹け上がりの録音 出力フォルダ`: 実車の録音から、エンジン音（`sample/assets/minecraft/sounds/man10/engine/tofu/`）を切り出します。
+  これだけは numpy と soundfile が要ります。元の録音はどちらも CC0（改変も再配布も自由、表示も不要）で、Freesound の試聴用の ogg を使いました。
+  - アイドリング: [Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02](https://freesound.org/s/522225/)（Nox_Sound）
+  - 吹け上がり: [DynoJet Scion FR-S](https://freesound.org/s/183654/)（dezoris）

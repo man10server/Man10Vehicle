@@ -53,7 +53,7 @@
 #                     tilt は、モデルでハンドルを x 軸のまわりに傾けた角度（度。省略すると 0）。
 #                     turn は、前輪をいっぱいに切ったときにハンドルが回る角度（度。省略すると 90、170 まで）。
 #   engine:           エンジン音（省略可）。人が乗っている間、速さとアクセルに合わせて鳴ります。省略すると無音です。
-#     sound:          リソースパックに登録した音の名前。後ろに .low（低い回転）と .high（高い回転）を付けた 2 つを使います。
+#     sound:          リソースパックに登録した音の名前。低い回転から順に、後ろに .idle・.low・.mid・.high を付けた 4 つを使います。
 #     gears:          変速機の段数（省略すると 4、10 まで）。多いほど、加速中に音が細かく上がり下がりします。
 #     volume:         音の大きさ（省略すると 0.5）。数え方は、下の options の volume と同じです。
 #   colors:           塗装できる場所（省略可）。カスタマイズ画面で、上の paint の色に塗り替えられます。
@@ -95,7 +95,7 @@ wheels:
     - { right: -0.69, forward: -1.17 }
 glass: true
 steering: { right: 0.37, up: 0.64, forward: 0.45, tilt: 0 }
-engine: { sound: man10.engine.tofu, gears: 4, volume: 0.5 }
+engine: { sound: man10.engine.tofu, gears: 3, volume: 0.5 }
 colors:
   - { name: ボディ, default: '#A7A7A7' }
   - { name: ホイール, default: '#C0C0C0' }
