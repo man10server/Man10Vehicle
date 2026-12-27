@@ -91,6 +91,9 @@ data class Settings(
      */
     fun downgradeCost(model: VehicleModel, upgrade: Upgrade, level: Int): Cost = upgradeCost(model, upgrade, level - 1) * downgradeRate
 
+    /** [model] の車を 1 か所塗装する費用。車種で決めた額か、なければ全車種共通の額。 */
+    fun paintCost(model: VehicleModel): Cost = model.paintCost ?: paint.cost
+
     /** [model] の車に [tuning] の強化をしたときの走行性能。 */
     fun performance(model: VehicleModel, tuning: Tuning): Performance {
         fun effect(upgrade: Upgrade) = upgrade(upgrade).effect(tuning.level(upgrade))

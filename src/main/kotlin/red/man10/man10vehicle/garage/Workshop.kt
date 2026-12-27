@@ -160,7 +160,7 @@ class Workshop(
                 player.sendMessage(Messages.warn("${part.name}はもう${color.name}です。"))
                 return@restyle null
             }
-            Restyle(record.appearance.withColor(slot, color.rgb), settings.paint.cost, "${part.name}を${color.name}に塗装しました。")
+            Restyle(record.appearance.withColor(slot, color.rgb), settings.paintCost(model), "${part.name}を${color.name}に塗装しました。")
         }
     }
 

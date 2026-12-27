@@ -5,7 +5,7 @@ import red.man10.man10vehicle.payment.Cost
 /** 車に塗装できる色。プレイヤーに見せる名前と、RGB の値。 */
 class PaintColor(val name: String, val rgb: Int)
 
-/** 塗装の設定。選べる色 [colors] と、どの色でも 1 回の塗装にかかる費用。 */
+/** 塗装の設定。選べる色 [colors] と、どの色でも 1 回の塗装にかかる費用（車種で決めた額があれば、そちらになる）。 */
 class PaintSpec(val cost: Cost, val colors: List<PaintColor>) {
 
     /** プレイヤーに見せる、色 [rgb] の呼び名。選べる色のどれかならその名前、そうでなければ 16 進数の値。 */
