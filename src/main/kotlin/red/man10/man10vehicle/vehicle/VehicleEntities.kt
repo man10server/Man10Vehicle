@@ -697,8 +697,8 @@ internal class VehicleEntities private constructor(
         }
 
         /** 走らせずに置いておく車の、車体のアイテム。見た目は [look]。タイヤとハンドルは車体のモデルが描く。 */
-        fun parkedBody(look: VehicleModel.Look): ItemStack =
-            flagged(look.body, bodyFlags(braking = false, headlights = false, wheelsApart = false, look.glass != null, steeringApart = false))
+        fun parkedBody(look: VehicleModel.Look, braking: Boolean, headlights: Boolean): ItemStack =
+            flagged(look.body, bodyFlags(braking, headlights, wheelsApart = false, look.glass != null, steeringApart = false))
 
         /** 車体のアイテムモデルに渡すフラグ。並びは [VehicleModel.BRAKING] などの番号のとおり。 */
         private fun bodyFlags(

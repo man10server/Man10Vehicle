@@ -202,8 +202,9 @@ class Workshop(
                 val save = { repository.setAppearance(record.id, wanted.appearance); true }
                 payAndSave(player, wanted.cost, "車 ${record.id} の見た目", "変更", finish, save) {
                     val look = model.look(wanted.appearance)
-                    vehicles.restyle(record.id, look, model.hornOf(wanted.appearance))
-                    parking.restyle(record.id, look)
+                    val horn = model.hornOf(wanted.appearance)
+                    vehicles.restyle(record.id, look, horn)
+                    parking.restyle(record.id, look, horn)
                     player.sendMessage(Messages.success(wanted.news))
                 }
             }

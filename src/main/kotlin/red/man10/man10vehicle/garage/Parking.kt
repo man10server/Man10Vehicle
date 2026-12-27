@@ -1,7 +1,9 @@
 package red.man10.man10vehicle.garage
 
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -33,6 +35,7 @@ import java.util.logging.Level
 
 /**
  * 車の展示。自分が建築できる土地に車を置いたままにして、だれでも見られるようにする。
+ * 右クリックするとだれでも乗れて、運転席からランプとクラクションを操作できる。スニークしながらなら、車の情報が出る。
  *
  * 置いた場所は保存先に残し、車の表示は、その場所のチャンクが読み込まれている間だけ出す。
  * 展示中の車は鍵で出せず、展示をやめるとまた出せるようになる。やめられるのは、鍵を持っている人と、
@@ -139,7 +142,7 @@ class Parking(
                     vehicles.putAway(key.vehicleId)
                     if (record != null) addOrUpdate(record)
                     player.sendMessage(Messages.success("「${record?.name}」を展示しました。"))
-                    player.sendMessage(Messages.detail("やめるには、鍵を使うか車を右クリックしてください。"))
+                    player.sendMessage(Messages.detail("やめるには、鍵を使うか、スニークしながら車を右クリックしてください。"))
                 }
             }
         }
@@ -161,9 +164,9 @@ class Parking(
         player.sendMessage(Messages.line(Messages.button("展示をやめる", "クリックすると、また鍵で車を出せるようになります", unparkButton)))
     }
 
-    /** 車 [id] を展示していれば、見た目を [look] に変える。 */
-    fun restyle(id: UUID, look: VehicleModel.Look) {
-        entries[id]?.display?.restyle(look)
+    /** 車 [id] を展示していれば、見た目を [look] に、クラクションの音を [horn] に変える。 */
+    fun restyle(id: UUID, look: VehicleModel.Look, horn: VehicleModel.Horn?) {
+        entries[id]?.display?.restyle(look, horn)
     }
 
     /** プラグインの無効化時に使う。展示の記録は残し、表示だけを消す。 */
@@ -183,6 +186,12 @@ class Parking(
         val now = plugin.server.currentTick
         val last = lastClick.put(player.uniqueId, now)
         if (last != null && now - last < CLICK_COOLDOWN_TICKS) return
+        if (player.vehicle != null) return
+        // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、車の情報を見せる。
+        if (!player.isSneaking) {
+            entries[id]?.display?.let { board(player, it) }
+            return
+        }
         background.run({ repository.find(id) }) { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "展示中の車 $id を読み込めませんでした", e)
@@ -202,6 +211,19 @@ class Parking(
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         lastClick.remove(event.player.uniqueId)
+    }
+
+    /** [player] を、展示中の車 [display] の空いている座席に座らせる。運転席にも、だれでも座れる。 */
+    private fun board(player: Player, display: ParkedVehicle) {
+        val seat = display.board(player, mayDrive = true)
+        when {
+            seat == null -> {
+                // 空席があるのに座れなかったのは、ほかのプラグインが最後の段階で止めたから。
+                val vacant = display.seats.any { it.rider == null }
+                player.sendMessage(Messages.error(if (vacant) "いまは、この車に乗れません。" else "空いている座席がありません。"))
+            }
+            seat === display.seats.first() -> player.sendActionBar(Component.text(DRIVER_HELP, NamedTextColor.GREEN))
+        }
     }
 
     /** 展示中の車 [record] がどんな車かを [player] に見せる。 */
@@ -286,7 +308,7 @@ class Parking(
             val repainted = existing.record.appearance.encodedColors != record.appearance.encodedColors ||
                 existing.record.appearance.encodedChoices != record.appearance.encodedChoices
             existing.record = record
-            if (repainted) settings.model(record.model)?.let { existing.display?.restyle(it.look(record.appearance)) }
+            if (repainted) settings.model(record.model)?.let { existing.display?.restyle(it.look(record.appearance), it.hornOf(record.appearance)) }
             return
         }
         remove(record.id)
@@ -308,11 +330,11 @@ class Parking(
         val shouldShow = at != null && model != null && settings.allows(at.world) && isReady(at)
         if (entry.display?.isValid == false || !shouldShow) removeDisplay(entry)
         if (entry.display != null || !shouldShow || at == null || model == null) return
-        val display = ParkedVehicle.spawn(model, model.look(entry.record.appearance), at, entry.spot.yaw)
+        val display = ParkedVehicle.spawn(model, model.look(entry.record.appearance), model.hornOf(entry.record.appearance), at, entry.spot.yaw)
         entry.display = display
         byHitbox[display.hitbox.uniqueId] = entry.record.id
         // 展示している車は、走っている車の行く手を塞ぐ。
-        vehicles.addFixture(entry.record.id, Outline(at.world, at.x, at.z, entry.spot.yaw, model, at.y))
+        vehicles.addFixture(entry.record.id, display, Outline(at.world, at.x, at.z, entry.spot.yaw, model, at.y))
     }
 
     private fun removeDisplay(entry: Entry) {
@@ -337,6 +359,8 @@ class Parking(
     )
 
     private companion object {
+        const val DRIVER_HELP = "スペース ブレーキランプ ・ F ライト ・ 左クリック ホーン ・ スニーク 降りる"
+
         // 展示の一覧を読み直す間隔と、表示を合わせる間隔（tick）。
         const val REFRESH_TICKS = 20L * 60
         const val SYNC_TICKS = 20L

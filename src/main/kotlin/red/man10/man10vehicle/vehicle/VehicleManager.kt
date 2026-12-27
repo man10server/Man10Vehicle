@@ -84,8 +84,11 @@ class VehicleManager(
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 
-    // 展示している車の範囲。車の ID から引く。走っている車の行く手を塞ぐ。
-    private val fixtures = HashMap<UUID, Outline>()
+    /** 展示している車 1 台と、それが占める範囲。 */
+    private class Fixture(val vehicle: ParkedVehicle, val outline: Outline)
+
+    // 展示している車。車の ID から引く。走っている車の行く手を塞ぐ。
+    private val fixtures = HashMap<UUID, Fixture>()
 
     // 出ている車。出した順に並び、1 台を外すのに全体を探さなくて済む。
     private val entries = LinkedHashSet<ActiveVehicle>()
@@ -112,12 +115,12 @@ class VehicleManager(
     /** 出ている車 [id]。その車が出ていなければ null。 */
     fun vehicleOf(id: UUID): Vehicle? = byId[id]?.vehicle
 
-    /** 展示している車 [id] が占める範囲を [outline] として覚える。走っている車は、そこを通れなくなる。 */
-    internal fun addFixture(id: UUID, outline: Outline) {
-        fixtures[id] = outline
+    /** 展示している車 [id] を [vehicle]、それが占める範囲を [outline] として覚える。走っている車は、そこを通れなくなる。 */
+    internal fun addFixture(id: UUID, vehicle: ParkedVehicle, outline: Outline) {
+        fixtures[id] = Fixture(vehicle, outline)
     }
 
-    /** 展示している車 [id] の範囲を忘れる。 */
+    /** 展示している車 [id] を忘れる。 */
     fun removeFixture(id: UUID) {
         fixtures.remove(id)
     }
@@ -128,7 +131,7 @@ class VehicleManager(
      */
     fun isClear(model: VehicleModel, ground: Location, heading: Float, bringer: UUID): Boolean {
         val place = Outline(ground.world, ground.x, ground.z, heading, model, ground.y)
-        return fixtures.values.none(place::overlaps) &&
+        return fixtures.values.none { it.outline.overlaps(place) } &&
             entries.none { it.bringer != STRESS && it.bringer != bringer && it.vehicle.outline().overlaps(place) }
     }
 
@@ -147,9 +150,10 @@ class VehicleManager(
             (near ?: ArrayList<Outline>().also { near = it }) += vehicle.outline()
         }
         for (fixture in fixtures.values) {
-            val reach = margin + fixture.reach
-            if (fixture.world != own.world || fixture.distanceSquared(own) >= reach * reach) continue
-            (near ?: ArrayList<Outline>().also { near = it }) += fixture
+            val outline = fixture.outline
+            val reach = margin + outline.reach
+            if (outline.world != own.world || outline.distanceSquared(own) >= reach * reach) continue
+            (near ?: ArrayList<Outline>().also { near = it }) += outline
         }
         return near ?: emptyList()
     }
@@ -157,8 +161,10 @@ class VehicleManager(
     /** [entity] が当たり判定か座席になっている車。どの車のものでもなければ null。 */
     internal fun activeOf(entity: Entity): ActiveVehicle? = byEntity[entity.uniqueId]
 
-    /** [entity] が座席になっている、人が乗れる車。どの車の座席でもなければ null。 */
-    internal fun rideableOf(entity: Entity): Rideable? = activeOf(entity)?.vehicle?.takeIf { it.seatOn(entity) != null }
+    /** [entity] が座席になっている車。展示している車も含む。どの車の座席でもなければ null。 */
+    internal fun rideableOf(entity: Entity): Rideable? =
+        activeOf(entity)?.vehicle?.takeIf { it.seatOn(entity) != null }
+            ?: fixtures.values.find { it.vehicle.seatOn(entity) != null }?.vehicle
 
     /**
      * [key] の車を [ground] に出す。車種は [model]、見た目は [look]、走行性能は [performance]、傷み具合は [condition]。
@@ -265,6 +271,7 @@ class VehicleManager(
             }
             vehicle.glow(settings.lampGlow)
         }
+        fixtures.values.forEach { it.vehicle.tick(settings.lampGlow) }
         wrecked.forEach { scrap(it, Sound.ENTITY_ITEM_BREAK, "車が壊れて廃車になった！") }
         for ((active, liquid) in sunk) {
             // 同じ tick に、ほかの車にぶつけられて廃車になっていることがある。
