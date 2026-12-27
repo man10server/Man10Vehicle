@@ -88,7 +88,7 @@ class VehicleModel(
     class Horn(val sound: String, val volume: Float)
 
     /**
-     * エンジン音。[sound] は、リソースパックにある音の名前の、「.idle」「.low」「.mid」「.high」より前の部分。
+     * エンジン音。[sound] は、リソースパックにある音の名前の、「.idle」「.low」「.rev_up」などより前の部分。
      * [gears] は変速機の段数、[redline] は加速中に変速するまで回す回転数、[volume] は音の大きさで、数え方は [Horn] と同じ。
      */
     class Engine(val sound: String, val gears: Int, val redline: Double, val volume: Float)

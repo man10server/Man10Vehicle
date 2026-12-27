@@ -16,6 +16,9 @@ import kotlin.math.roundToInt
  * ゲームには、鳴り始めた音の高さを変える手段がない。そこで、前後がなめらかに消える短い音を半分ずつ重ねて鳴らし続け、
  * 1 つごとに高さを変えて、つながった 1 つの音に聞かせる。音は回転数ごとに何種類かあり、いまの回転数を挟む 2 つを
  * 混ぜて鳴らす。高さを大きく変えると作り物に聞こえるので、なるべく近い回転数で録った音を使う。
+ *
+ * 止まったままの空ぶかしは、回転数が一瞬で大きく変わる。短い音をつなぐと高さが階段のように聞こえるので、
+ * 上がる音と下がる音を、それぞれ初めから 1 つにつながった音で鳴らす。
  */
 internal class EngineSound(private val engine: VehicleModel.Engine) {
 
@@ -42,12 +45,25 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
     // エンジンにかかっている力。アクセルを離しているときが 0、踏んでいるときが 1。
     private var load = 0.0
 
+    /** 空ぶかしの段階。[UP] と [DOWN] の間は、それぞれの音だけを鳴らす。[HELD] は、回しきったままアクセルを踏み続けている間。 */
+    private enum class Rev { NONE, UP, HELD, DOWN }
+
+    private var rev = Rev.NONE
+
+    // 空ぶかしの、いまの段階の残りの tick 数。
+    private var revTicks = 0
+
+    // 車が止まっている tick 数。前進と後退が切り替わる一瞬を、空ぶかしと取り違えないために数える。
+    private var standing = 0
+
     // 変速のためにアクセルが抜けている、残りの tick 数。
     private var shifting = 0
 
     /** 1 tick 分だけエンジンを回し、鳴らす番が来た音を [vehicle] から鳴らす。だれも乗っていなければ、エンジンは止まる。 */
     fun tick(vehicle: Vehicle) {
         if (!vehicle.isValid || !vehicle.hasRiders) return stop()
+        standing = if (vehicle.velocity == 0.0) standing + 1 else 0
+        if (rev(vehicle)) return
         turn(vehicle.velocity / vehicle.performance.maxSpeed, vehicle.accelerating)
         val volume = engine.volume * (COASTING_VOLUME + (1 - COASTING_VOLUME) * load) * (0.55 + 0.45 * rpm / engine.redline)
         for (index in voices.indices) sound(voices[index], volume * share(index), vehicle)
@@ -68,7 +84,48 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
         rpm = IDLE_RPM
         load = 0.0
         shifting = 0
+        rev = Rev.NONE
+        standing = 0
         voices.forEach { it.due = 0 }
+    }
+
+    /** 空ぶかしを 1 tick 分だけ進める。その音だけを鳴らす間は true を返す。 */
+    private fun rev(vehicle: Vehicle): Boolean {
+        if (standing == 0) {
+            rev = Rev.NONE
+            return false
+        }
+        if (revTicks > 0) revTicks--
+        when (rev) {
+            Rev.NONE -> if (standing >= REV_STANDING && vehicle.accelerating && rpm < REV_FROM) play(vehicle, Rev.UP, "rev_up", REV_UP_TICKS)
+            // 途中でアクセルを離しても、上がりきるまでは待つ。
+            Rev.UP -> if (revTicks == 0) {
+                if (vehicle.accelerating) rev = Rev.HELD else play(vehicle, Rev.DOWN, "rev_down", REV_DOWN_TICKS)
+            }
+            Rev.HELD -> if (!vehicle.accelerating) play(vehicle, Rev.DOWN, "rev_down", REV_DOWN_TICKS)
+            Rev.DOWN -> if (revTicks == 0) rev = Rev.NONE
+        }
+        // 次に短い音へ戻ったとき、続きから始まるようにしておく。
+        when (rev) {
+            Rev.NONE -> return false
+            Rev.UP, Rev.HELD -> {
+                rpm = engine.redline * REV_RATIO
+                load = 1.0
+            }
+            Rev.DOWN -> {
+                rpm = IDLE_RPM
+                load = 0.0
+            }
+        }
+        return rev != Rev.HELD
+    }
+
+    /** 空ぶかしの段階 [next] に移り、その音 [name] を鳴らす。[ticks] は、その段階が続く tick 数。 */
+    private fun play(vehicle: Vehicle, next: Rev, name: String, ticks: Int) {
+        rev = next
+        revTicks = ticks
+        voices.forEach { it.due = 0 }
+        vehicle.hitbox.world.playSound(vehicle.hitbox, "${engine.sound}.$name", SoundCategory.PLAYERS, engine.volume, 1f)
     }
 
     /** 速さ [ratio]（最高速度に対する割合。後退はマイナス）に合わせて、ギアと回転数を決める。[accelerating] はアクセルが効いているか。 */
@@ -85,8 +142,8 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
         }
         val pulling = accelerating && shifting == 0
         val target = when {
-            // ブレーキを踏んだままか、壁に当たっていて、車は進まない。
-            accelerating && speed == 0.0 -> FREE_REV_RPM
+            // 空ぶかしで回しきったまま。
+            accelerating && rev == Rev.HELD -> engine.redline * REV_RATIO
             // 動き出しは、クラッチを滑らせながらつなぐ。
             accelerating && gear == 1 -> max(rpmAt(ratio), LAUNCH_RPM)
             else -> max(rpmAt(ratio), IDLE_RPM)
@@ -111,8 +168,9 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
             voice.due = 0
             return
         }
-        // 変速や空ぶかしで回転数が大きく変わったら、番が来るのを待たずに次を鳴らす。
-        val jumped = abs(rpm / voice.playedAt - 1) > JUMP && voice.interval - voice.due >= MIN_INTERVAL
+        // 加速して回転数が大きく変わったら、番が来るのを待たずに次を鳴らす。変速の間は待つ。
+        // 回転数が一気に落ちるので、細かく鳴らすと高さの違う音が重なって濁る。
+        val jumped = shifting == 0 && abs(rpm / voice.playedAt - 1) > JUMP && voice.interval - voice.due >= MIN_INTERVAL
         if (voice.due > 0 && !jumped) return
         val pitch = (rpm / voice.rpm).coerceIn(MIN_PITCH, MAX_PITCH)
         // 高く鳴らした音は、その分だけ早く終わる。
@@ -132,7 +190,15 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
 
         const val IDLE_RPM = 850.0
         const val LAUNCH_RPM = 2200.0
-        const val FREE_REV_RPM = 5000.0
+
+        // 空ぶかしで回す回転数（上限の回転数に対する割合）と、上がる・下がる音の長さ。resourcepack/tools/engine.py と揃える。
+        const val REV_RATIO = 0.85
+        const val REV_UP_TICKS = 8
+        const val REV_DOWN_TICKS = 20
+
+        // これより回転数が下がっていれば、次の空ぶかしを始められる。
+        const val REV_FROM = 1500.0
+        const val REV_STANDING = 2
 
         // 変速する速さ。シフトアップはそのギアの、シフトダウンは 1 つ下のギアの、回しきる速さに対する割合。
         const val SHIFT_UP = 0.95
