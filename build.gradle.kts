@@ -10,11 +10,16 @@ repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://jitpack.io")
+    maven("https://maven.enginehub.org/repo/")
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
     compileOnly("com.github.MilkBowl:VaultAPI:1.7.1") { isTransitive = false }
+    // 使うクラスのあるものだけを並べる。まとめて入れると、古いサーバーの API などが混ざる。
+    for (module in listOf("worldguard:worldguard-core:7.0.14", "worldedit:worldedit-core:7.3.9", "worldedit:worldedit-bukkit:7.3.9")) {
+        compileOnly("com.sk89q.$module") { isTransitive = false }
+    }
 
     // MySQL のドライバーは同梱しない。サーバーに入っているものが読み込まれるため。
     implementation("com.zaxxer:HikariCP:7.1.0") {
