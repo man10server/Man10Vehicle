@@ -28,6 +28,7 @@
   `textures/man10/common/` は、Man10 のリソースパックに初めから入っているので、コピーしません。
   このファイルをファイルごと上書きすると、ほかの乗り物の登録が消えます。番号は、空いているものに付け替えます。
   Blockbench の書き出しプラグインで Man10 のリソースパックのフォルダを選べば、ここまでを自動で行います。
+  エンジン音を使うときは、`sounds/man10/engine/<車種>/` をコピーし、`sounds.json` にその項目だけを書き足します（こちらは手作業です）。
 
 このパックを Man10 のリソースパックと同時に有効にすると、`items/golden_shovel.json` はこのパックのものだけが使われ、
 Man10 側の金のシャベルの乗り物は、ただの金のシャベルに見えます。
@@ -40,13 +41,16 @@ Man10 側の金のシャベルの乗り物は、ただの金のシャベルに�
 
 1. Blockbench に `blockbench/man10_vehicle.js` を入れ、`blockbench/car_template.bbmodel` を開きます。
 2. 「車の設定」で、車種 id を `tofu`、表示名を `トフ`、番号を `17` にします（保存はしません。テンプレートは、車種 id と表示名を空にしてあります）。
-3. `sample/assets/minecraft/` の `items`・`models`・`textures` を消してから、「書き出し」で `sample/` を選びます。
+3. `sample/assets/minecraft/` の `items`・`models`・`textures` を消してから（音は残します）、「書き出し」で `sample/` を選びます。
 4. 書き出された `sample/tofu.yml` の中身を、`src/main/resources/vehicles/tofu.yml` の設定の部分（先頭の説明のコメントより後ろ）に写し、ファイルは消します。
+   エンジン音（`engine`）は書き出されないので、元の行を残します。
 
 ## ツール
 
-`tools/` のスクリプトは、Python 3 だけで動きます。
+`tools/` の Python のスクリプトは、Python 3 だけで動きます。
 
 - `template.py`: 土台だけのテンプレート（`blockbench/chassis_template.bbmodel`）を作り直します。タイヤやハンドルの形と、素材の色は `parts.py` にあります。
 - `preview.py 出力.png モデル.json...`: モデルを横・上・前・斜めから描いた画像を作ります。
   ゲームを起動せずに形を確かめるためのもので、テクスチャは単色で描かれます。
+- `engine.mjs 出力フォルダ`（こちらは Node.js で動きます）: エンジン音（`sample/assets/minecraft/sounds/man10/engine/tofu/`）の元の WAV を合成します。
+  WAV は **モノラルのまま** ogg（Vorbis）に変換して置きます。ステレオにすると、離れても音が小さくなりません。

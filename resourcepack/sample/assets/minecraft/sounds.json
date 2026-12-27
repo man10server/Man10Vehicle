@@ -1,0 +1,18 @@
+{
+  "man10.engine.tofu.low": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/tofu/low_1",
+      "man10/engine/tofu/low_2",
+      "man10/engine/tofu/low_3"
+    ]
+  },
+  "man10.engine.tofu.high": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/tofu/high_1",
+      "man10/engine/tofu/high_2",
+      "man10/engine/tofu/high_3"
+    ]
+  }
+}
