@@ -62,6 +62,8 @@ class VehicleModel(
     val glass: Boolean,
     /** 前輪と一緒に回すために車体と別に表示するハンドル。なければ、ハンドルは車体のアイテムモデルが自分で描いて、回らない。 */
     val steering: Steering?,
+    /** エンジン音。なければ、走っても音はしない。 */
+    val engine: Engine?,
 ) {
 
     /** プレイヤーが座る位置。底面の中心から右・地面から上・前へのそれぞれの距離（ブロック）で表す。 */
@@ -84,6 +86,12 @@ class VehicleModel(
      * [volume] は音の大きさ。1 までは近くで聞こえる大きさが変わり、1 を超えると、その分だけ遠くまで聞こえる。
      */
     class Horn(val sound: String, val volume: Float)
+
+    /**
+     * エンジン音。[sound] は、リソースパックにある音の名前の、「.low」「.high」より前の部分。
+     * [gears] は変速機の段数、[volume] は音の大きさで、数え方は [Horn] と同じ。
+     */
+    class Engine(val sound: String, val gears: Int, val volume: Float)
 
     /** 見た目が [appearance] の車のクラクション。クラクションがなければ null。 */
     fun hornOf(appearance: Appearance): Horn? = options.indices.firstNotNullOfOrNull { choiceOf(appearance, it).horn }
@@ -259,6 +267,17 @@ class VehicleModel(
                 Steering(at("right"), at("up"), at("forward"), at("tilt", 0.0), turn)
             }
 
+            val engine = (section.get("engine", null) as? ConfigurationSection)?.let { part ->
+                val at = "$path.engine"
+                val gears = part.get("gears", DEFAULT_GEARS)
+                require(gears is Int && gears in 1..MAX_GEARS) { "$at.gears には 1〜$MAX_GEARS の整数を書いてください（現在の値: $gears）" }
+                val volume = part.get("volume", DEFAULT_ENGINE_VOLUME)
+                require(volume is Number && volume.toDouble() > 0.0 && volume.toDouble() <= MAX_ENGINE_VOLUME) {
+                    "$at.volume は、0 より大きく $MAX_ENGINE_VOLUME 以下の数にしてください（現在の値: $volume）"
+                }
+                Engine(text(part.get("sound", null), "$at.sound"), gears, volume.toFloat())
+            }
+
             val forSale = section.get("for_sale", true)
             require(forSale is Boolean) { "$path.for_sale には true か false を書いてください" }
 
@@ -294,6 +313,7 @@ class VehicleModel(
                 wheels = wheels,
                 glass = glass,
                 steering = steering,
+                engine = engine,
             )
         }
 
@@ -309,6 +329,12 @@ class VehicleModel(
         // クラクションの音の大きさ。書かなかったときの値と、書ける上限。
         private const val DEFAULT_HORN_VOLUME = 0.4f
         private const val MAX_HORN_VOLUME = 10.0
+
+        // エンジン音の、書かなかったときの段数と大きさ、書ける上限。
+        private const val DEFAULT_GEARS = 4
+        private const val MAX_GEARS = 10
+        private const val DEFAULT_ENGINE_VOLUME = 0.5
+        private const val MAX_ENGINE_VOLUME = 10.0
         private val ID = Regex("[a-z0-9_]{1,$MAX_ID_LENGTH}")
 
         // 車体は、このアイテム自身のアイテムモデルが描く。Man10 のリソースパックでは、金のシャベルが乗り物の分類になっている。

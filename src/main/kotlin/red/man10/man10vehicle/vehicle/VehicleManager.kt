@@ -37,6 +37,9 @@ internal class ActiveVehicle(
     val idleLimit: Int,
     val bringer: UUID,
 ) {
+    // エンジン音。車種に音が決まっていなければ null。
+    val engine = vehicle.model.engine?.let(::EngineSound)
+
     // だれも乗っていない状態が続いている秒数。
     var idleSeconds = 0
 
@@ -279,6 +282,7 @@ class VehicleManager(
             }
             if (vehicle.turnedAway) turnAway(active)
             vehicle.glow(settings.lampGlow)
+            active.engine?.tick(vehicle)
         }
         fixtures.values.forEach { it.vehicle.tick(settings.lampGlow) }
         wrecked.forEach { scrap(it, Sound.ENTITY_ITEM_BREAK, "車が壊れて廃車になった！") }

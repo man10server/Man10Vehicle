@@ -90,6 +90,10 @@ class Vehicle private constructor(
     /** 動けない車は、アクセルに反応しない。ハンドルとブレーキは効き、惰性で止まるまでは進む。 */
     var immobile = false
 
+    /** 直前の tick に、アクセルが効いていたかどうか。止まった車で、ブレーキと一緒に踏んでいるときも含む。ブレーキで減速している間は含まない。 */
+    var accelerating = false
+        private set
+
     /** 運転席にだれもいない間、車を動かす操作。null なら、惰性で止まる。 */
     var autopilot: Controls? = null
 
@@ -163,6 +167,7 @@ class Vehicle private constructor(
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
             // だれも操作していない車が止まっている。位置は変わらないので、見た目だけを落ち着かせる。
             braking = false
+            accelerating = false
             // 足元の地面は、後からなくなることがある（ブロックを壊された、空中に出された）。ときどき確かめて、
             // なくなっていれば落とし始める。落ち始めた車は、次の tick から、着地するまで毎 tick 進める。
             if (idleTicks++ % GROUND_CHECK_TICKS == 0) settle(entities.world)
@@ -190,6 +195,8 @@ class Vehicle private constructor(
         // 平らな所を走っている間は、前進の最後に調べた地面が、そのまま足元の地面になる。同じ場所をもう一度調べても
         // 結果は変わらないので、省く。段差を上り下りしたとき、何かに塞がれたとき、落ちている間は、今までどおり調べる。
         val fall = if (onLevelGround && fallSpeed == 0.0 && fellFrom.isNaN()) 0.0 else settle(world)
+
+        accelerating = throttle != 0 && throttle * speed >= 0 && (speed == 0.0 || controls?.brake != true)
 
         entities.moveTo(x, y, z, heading)
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
