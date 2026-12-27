@@ -212,15 +212,19 @@ class TuningMenus(
 
         val lore = ArrayList<Component>()
         lore += label
+        // 廃車になる前に、なったときの費用が分かるようにする。
+        val scrapCost = labelled("廃車時の修理費", Messages.price(payments.describe(settings.scrapCost(model))))
         if (record.damage > 0) {
             if (scrapped) lore += Component.text("廃車です。修理するまで出せません", NamedTextColor.RED)
             lore += labelled("費用", Messages.price(payments.describe(settings.repairCost(model, record.damage))))
+            if (!scrapped) lore += scrapCost
             lore += Component.empty()
             lore += Component.text("クリックで修理", NamedTextColor.GREEN)
             menu.buttons[REPAIR_SLOT] = {
                 menu.buy(player, keys, { done -> workshop.repair(player, menu.key, done) }) { refresh(menu, player) }
             }
         } else {
+            lore += scrapCost
             lore += Component.empty()
             lore += Component.text("修理の必要はありません", NamedTextColor.GRAY)
         }
