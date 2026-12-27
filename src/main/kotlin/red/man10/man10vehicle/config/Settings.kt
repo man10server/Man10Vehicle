@@ -207,13 +207,13 @@ data class Settings(
             require(voucher.name.isNotBlank()) { "voucher.name を書いてください" }
             require(voucher.usedName.isNotBlank()) { "voucher.used_name を書いてください" }
             require(voucher.customModelData >= 0) { "voucher.custom_model_data は 0 以上にしてください（現在の値: ${voucher.customModelData}）" }
-            // 項目のない config.yml（この設定ができる前のもの）では、Man10 のリソースパックの「車の鍵」。
-            val keyMaterial = config.getString("key.material", "IRON_SHOVEL").orEmpty()
+            // 項目のない config.yml（この設定ができる前のもの）では、Man10 のリソースパックの「スマートキー」。
+            val keyMaterial = config.getString("key.material", "GOLDEN_HOE").orEmpty()
             val key = KeySpec(
                 material = requireNotNull(Material.matchMaterial(keyMaterial)?.takeIf { it.isItem && !it.isAir }) {
                     "key.material: $keyMaterial というアイテムはありません"
                 },
-                customModelData = config.getInt("key.custom_model_data", 31),
+                customModelData = config.getInt("key.custom_model_data", 38),
             )
             require(!key.material.isBlock) { "key.material には、ブロックとして置けないアイテムを書いてください（現在の値: $keyMaterial）" }
             require(key.customModelData >= 0) { "key.custom_model_data は 0 以上にしてください（現在の値: ${key.customModelData}）" }
