@@ -69,6 +69,29 @@ ticket:
     - <white>車の購入やアップグレードに使用する
   custom_model_data: 1
 
+# 納車券。右クリックすると、決まった車種の車 1 台と交換できるアイテムです。
+# /vehicle admin voucher <プレイヤー> <車種> [枚数] で発行します。持っている人ならだれでも使えます。
+#   material:          アイテムの種類。ブロックとして置けるものは書けません。
+#   name、lore:        表示名と説明文。書き方は ticket と同じです。
+#   used_name、used_lore: 使った後に手元に残る、使用済みの納車券の表示名と説明文。もう交換はできません。
+#   custom_model_data: リソースパックで見た目を変えるための番号。0 にすると付けません。
+# 文の中の <car> は車種の名前になります。used_name と used_lore では、
+# <player> が使った人、<date> が使った日、<plate> がナンバーになります。
+# 車種のファイルに voucher_note を書くと、その車種の納車券の説明文の最初に、その一言が入ります。
+# ここを変更しても、発行済みの納車券の見た目は変わりません（そのまま使えます）。
+voucher:
+  material: PAPER
+  name: <gold><car> 納車券
+  lore:
+    - <white>右クリックで「<car>」が納車されます
+    - <gray>1枚で1台と交換できます
+  used_name: <gray><car> 納車券 (使用済み)
+  used_lore:
+    - <red>使用済み
+    - <gray><date> <player> さんに納車
+    - <gray>ナンバー <plate>
+  custom_model_data: 2
+
 # 車の鍵のアイテム。
 #   material:          アイテムの種類。ブロックとして置けるもの（TRIPWIRE_HOOK など）は書けません。
 #                      置けるアイテムの鍵は、このプラグインのないサーバーで右クリックすると、置かれて鍵でなくなるためです。

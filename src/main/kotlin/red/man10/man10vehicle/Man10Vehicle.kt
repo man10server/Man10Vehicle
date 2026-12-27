@@ -15,6 +15,7 @@ import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.VehicleLocks
+import red.man10.man10vehicle.garage.Vouchers
 import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.Database
@@ -54,7 +55,8 @@ class Man10Vehicle : JavaPlugin() {
         val payments = Payments(this, tickets)
         val background = Background(this)
         val lookup = VehicleLookup(this, repository, background, keys, settings)
-        val dealer = Dealer(this, repository, background, keys, payments, settings)
+        val vouchers = Vouchers(this) { settings.current.voucher }
+        val dealer = Dealer(this, repository, background, keys, vouchers, payments, settings)
         val locks = VehicleLocks(this, repository, background, vehicles).also { locks = it }
         val history = HistoryRecorder(this, repository, background, vehicles).also { history = it }
         val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, history, settings).also { parking = it }
@@ -63,7 +65,7 @@ class Man10Vehicle : JavaPlugin() {
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, history)
         garage.onScrappedKey = menus::open
-        for (listener in listOf(garage, menus, parking, MenuClicks())) {
+        for (listener in listOf(dealer, garage, menus, parking, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }
 

@@ -46,6 +46,8 @@ class VehicleModel(
     val price: Cost,
     /** /vehicle buy で売るか。売らない車種は、納車券か管理者からしか手に入らない。 */
     val forSale: Boolean,
+    /** この車種の納車券の説明文に足す一言（MiniMessage）。なければ null。 */
+    val voucherNote: String?,
     /** 廃車になったこの車種の車を修理する費用。決めていなければ null で、車の価格から計算する。 */
     val scrapRepair: Cost?,
     /** 塗装できる色の枠。アイテムモデルが色を受け取る順に並べる。 */
@@ -276,6 +278,7 @@ class VehicleModel(
                 priceMultiplier = if (section.isSet("price_multiplier")) positive("price_multiplier") else 1.0,
                 price = Cost.parse(price.getValues(false), "$path.price"),
                 forSale = forSale,
+                voucherNote = section.getString("voucher_note", null)?.takeIf { it.isNotBlank() },
                 scrapRepair = section.get("scrap_repair")?.let {
                     require(it is ConfigurationSection) { "$path.scrap_repair は、price と同じ書き方で書いてください" }
                     Cost.parse(it.getValues(false), "$path.scrap_repair")

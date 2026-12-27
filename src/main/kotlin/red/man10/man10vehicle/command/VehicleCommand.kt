@@ -68,6 +68,7 @@ class VehicleCommand(
             .then(listCommand())
             .then(Commands.literal("give").then(onlinePlayerArgument().then(modelArgument().executes(::giveVehicle))))
             .then(ticketCommand())
+            .then(voucherCommand())
             .then(Commands.literal("reload").executes(::reload))
             .then(stressCommand())
             .then(worldCommand())
@@ -90,6 +91,19 @@ class VehicleCommand(
                     Commands.argument("amount", IntegerArgumentType.integer(1, MAX_TICKETS_AT_ONCE))
                         .executes { context -> giveTickets(context, IntegerArgumentType.getInteger(context, "amount")) },
                 ),
+        )
+
+    /** `admin voucher <プレイヤー> <車種> [枚数]`: その車種の納車券を渡す。枚数を省くと 1 枚。 */
+    private fun voucherCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("voucher").then(
+            onlinePlayerArgument().then(
+                modelArgument()
+                    .executes { context -> giveVouchers(context, 1) }
+                    .then(
+                        Commands.argument("amount", IntegerArgumentType.integer(1, MAX_TICKETS_AT_ONCE))
+                            .executes { context -> giveVouchers(context, IntegerArgumentType.getInteger(context, "amount")) },
+                    ),
+            ),
         )
 
     /** `admin world`: 車を使えるワールドの一覧。`add` と `remove` で増減する。 */
@@ -232,6 +246,14 @@ class VehicleCommand(
         if (sender != receiver) {
             sender.sendMessage(Messages.success("${receiver.name} に${tickets.name}を $amount 枚渡しました。"))
         }
+        return Command.SINGLE_SUCCESS
+    }
+
+    /** 指定された車種の納車券を、指定されたプレイヤーに渡す。コンソールからも実行できる。 */
+    private fun giveVouchers(context: CommandContext<CommandSourceStack>, amount: Int): Int {
+        val receiver = onlinePlayerNamed(context) ?: return 0
+        val model = modelNamed(context) ?: return 0
+        dealer.giveVouchers(context.source.sender, receiver, model, amount)
         return Command.SINGLE_SUCCESS
     }
 

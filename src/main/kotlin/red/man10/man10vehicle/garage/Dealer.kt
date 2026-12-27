@@ -5,6 +5,12 @@ import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.block.Action
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.giveOrDrop
 import red.man10.man10vehicle.config.Settings
@@ -20,19 +26,23 @@ import java.util.UUID
 import java.util.logging.Level
 
 /**
- * 車の入手口。プレイヤーは販売中の車種から買い、管理者は車を配る。
- * どちらの場合も、受け取ったプレイヤーを登録者として車を登録し、その人に鍵を渡す。
+ * 車の入手口。プレイヤーは販売中の車種から買うか、納車券を車と交換し、管理者は車を配る。
+ * どの場合も、受け取ったプレイヤーを登録者として車を登録し、その人に鍵を渡す。
  */
 class Dealer(
     private val plugin: Plugin,
     private val repository: VehicleRepository,
     private val background: Background,
     private val keys: VehicleKeys,
+    private val vouchers: Vouchers,
     private val payments: Payments,
     private val store: SettingsStore,
-) {
+) : Listener {
 
     private val delivery = Delivery(plugin)
+
+    // 納車券を最後に右クリックした tick。
+    private val lastUse = HashMap<UUID, Int>()
 
     private val settings: Settings get() = store.current
 
@@ -91,6 +101,74 @@ class Dealer(
         }
     }
 
+    /** 車種 [model] の納車券を [amount] 枚、[receiver] に渡す。持ちきれない分は足元に落とす。 */
+    fun giveVouchers(sender: CommandSender, receiver: Player, model: VehicleModel, amount: Int) {
+        var left = amount
+        while (left > 0) {
+            val size = minOf(left, vouchers.stackSize)
+            receiver.giveOrDrop(vouchers.create(model, size))
+            left -= size
+        }
+        val name = vouchers.nameOf(model)
+        receiver.sendMessage(Messages.success("「$name」を $amount 枚受け取りました。"))
+        if (sender != receiver) {
+            sender.sendMessage(Messages.success("${receiver.name} に「$name」を $amount 枚渡しました。"))
+        }
+    }
+
+    @EventHandler
+    fun onUse(event: PlayerInteractEvent) {
+        if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
+        val modelId = vouchers.read(event.item) ?: return
+        // 納車券は使うとなくなるので、チェストやドアを開けるつもりのクリックでは使わない。
+        @Suppress("DEPRECATION") // 正確ではないブロックがあるという理由の非推奨。代わりになるものはない。
+        val opens = event.clickedBlock?.type?.isInteractable == true
+        if (opens && !event.player.isSneaking) return
+        event.isCancelled = true
+        if (event.hand != EquipmentSlot.HAND) return
+        val player = event.player
+        // 右クリックを押し続けると、クリックが続けて届く。重ねて持っている納車券を、まとめて使ってしまわないようにする。
+        val now = plugin.server.currentTick
+        val last = lastUse.put(player.uniqueId, now)
+        if (last != null && now - last < VOUCHER_COOLDOWN_TICKS) return
+        redeem(player, modelId)
+    }
+
+    @EventHandler
+    fun onQuit(event: PlayerQuitEvent) {
+        lastUse.remove(event.player.uniqueId)
+    }
+
+    /** [player] が利き手に持っている、車種 [modelId] の納車券 1 枚を、その車種の車と交換する。使用済みの納車券を手元に残す。 */
+    private fun redeem(player: Player, modelId: String) {
+        val model = settings.model(modelId)
+        if (model == null) {
+            player.sendMessage(Messages.error("この納車券は今は使えません。"))
+            return
+        }
+        val held = player.inventory.itemInMainHand
+        val voucher = held.asOne()
+        // 登録を待つ間に同じ券をもう一度使えないように、先に受け取る。
+        held.subtract()
+        // 使用済みの券は、鍵より先に渡す。最後の 1 枚で空いた手に鍵が入ると、押し続けている右クリックで車が出てしまう。
+        val leaveUsed = { record: VehicleRecord ->
+            player.giveOrDrop(vouchers.used(model, record, player.name))
+            Unit
+        }
+        register(player, model, model.displayName, beforeKey = leaveUsed) { record ->
+            if (record == null) {
+                player.giveOrDrop(voucher)
+                player.sendMessage(Messages.error("納車できませんでした。納車券はお返しします。"))
+                return@register
+            }
+            delivery.celebrate(player, model)
+            player.sendMessage(
+                Messages.success("「${record.name}」を受け取りました。").append(Messages.note(" (ナンバー ${record.plate})")),
+            )
+            player.sendMessage(Messages.detail("鍵を持って右クリックで車が出ます！"))
+        }
+    }
+
     /** 車種 [model] の車を無料で [receiver] に登録して鍵を渡し、結果を [sender] に伝える。 */
     fun give(sender: CommandSender, receiver: Player, model: VehicleModel) {
         register(receiver, model, model.displayName) { record ->
@@ -110,9 +188,15 @@ class Dealer(
 
     /**
      * 車種 [model] の車を [name] という名前で [player] に登録し、鍵を渡す。
-     * 終わったら [then] に車を渡す。データベースに保存できなかったときは null を渡す。
+     * 鍵を渡す直前に、車を [beforeKey] に渡す。終わったら [then] に車を渡す。データベースに保存できなかったときは null を渡す。
      */
-    private fun register(player: Player, model: VehicleModel, name: String, then: (VehicleRecord?) -> Unit) {
+    private fun register(
+        player: Player,
+        model: VehicleModel,
+        name: String,
+        beforeKey: (VehicleRecord) -> Unit = {},
+        then: (VehicleRecord?) -> Unit,
+    ) {
         val id = UUID.randomUUID()
         val registrant = player.uniqueId
         background.run({ repository.insert(id, name, model.id, registrant, LocalDateTime.now()) }) { result ->
@@ -120,6 +204,7 @@ class Dealer(
                 plugin.logger.log(Level.SEVERE, "車 $id を登録できませんでした", e)
                 return@run then(null)
             }
+            beforeKey(record)
             val key = keys.create(record, model.displayName, player.name, settings.keyGlints(record.tuning))
             // 登録中にログアウトした人には、最後にいた場所に鍵を落としておく。
             val dropped = player.giveOrDrop(key)
@@ -132,5 +217,8 @@ class Dealer(
 
     private companion object {
         const val MAX_NAME_LENGTH = 32
+
+        // 前の右クリックからこれだけ空いていなければ、押し続けているとみなす。
+        const val VOUCHER_COOLDOWN_TICKS = 10
     }
 }
