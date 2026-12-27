@@ -1,8 +1,6 @@
 package red.man10.man10vehicle.payment
 
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.format.TextDecoration
-import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
@@ -11,6 +9,8 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.giveOrDrop
+import red.man10.man10vehicle.itemText
+import red.man10.man10vehicle.setModelNumber
 
 /**
  * カーチケットの見た目。色を付けられるように、[name] と [lore] は MiniMessage で書く。
@@ -27,7 +27,7 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
 
     private val markKey = NamespacedKey(plugin, "ticket")
 
-    private val displayName: Component get() = styled(spec().name)
+    private val displayName: Component get() = itemText(spec().name)
 
     /** メッセージで使うカーチケットの呼び名。アイテム名の色は外す。 */
     val name: String get() = PlainTextComponentSerializer.plainText().serialize(displayName)
@@ -38,13 +38,8 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
         val ticket = ItemStack(spec.material, amount)
         ticket.editMeta { meta ->
             meta.displayName(displayName)
-            meta.lore(spec.lore.map(::styled))
-            if (spec.customModelData != 0) {
-                // リソースパックが昔から照合に使ってきた番号は、このコンポーネントの最初の float にあたる。
-                val model = meta.customModelDataComponent
-                model.floats = listOf(spec.customModelData.toFloat())
-                meta.setCustomModelDataComponent(model)
-            }
+            meta.lore(spec.lore.map { itemText(it) })
+            meta.setModelNumber(spec.customModelData)
             meta.persistentDataContainer.set(markKey, PersistentDataType.BYTE, 1)
         }
         return ticket
@@ -79,8 +74,4 @@ class Tickets(plugin: Plugin, private val spec: () -> TicketSpec) {
         }
         return true
     }
-
-    // アイテム名と説明文は、指定しないと斜体になる。斜体について何も書いていない行は、斜体を望んでいるわけではない。
-    private fun styled(text: String): Component =
-        MiniMessage.miniMessage().deserialize(text).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
 }
