@@ -38,6 +38,9 @@ steering_ticks: 8
 # 初期状態は空で、どのワールドでも車は使えません。
 # /vehicle admin world add <ワールド> と remove <ワールド> でも変更でき、その内容はここに書き込まれます。
 # 例: allowed_worlds: [world, city]
+# ワールドの一部だけを車で入れなくするには、WorldGuard のリージョンにフラグを付けます。境界で車が止まります（車は傷みません）。
+#   /rg flag <リージョン> man10-vehicle deny
+# 道路だけを走れるようにするには、__global__ を deny、道路のリージョンを allow にします。管理者の車も止まります。
 allowed_worlds: []
 
 # 車の展示。鍵を持って /vehicle park を実行すると、停めた車をその場所に置いたままにできます。

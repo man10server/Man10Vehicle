@@ -67,12 +67,14 @@ internal class ActiveVehicle(
  * 設定で決めた速さ以上で何かにぶつかった車と、決めた高さ以上から落ちた車は、ダメージを受ける。
  * 車同士もぶつかる。ほかの車や展示している車は、壁と同じように行く手を塞ぐ。
  * 設定で決めた深さ以上の水や溶岩に浸かった車は、一度で廃車になる。
+ * [areas] で走れない場所には、車を入れない。境界で止め、ダメージは与えない。
  * プレイヤーの操作（乗る、クラクションなど）は [VehicleListener] が受け取る。
  */
 class VehicleManager(
     private val plugin: Plugin,
     keys: VehicleKeys,
     private val settings: SettingsStore,
+    private val areas: DrivingAreas?,
 ) {
 
     /** 衝突で車にダメージが入るたびに、車の ID と新しいダメージの数を伝える先。 */
@@ -133,6 +135,12 @@ class VehicleManager(
         val place = Outline(ground.world, ground.x, ground.z, heading, model, ground.y)
         return fixtures.values.none { it.outline.overlaps(place) } &&
             entries.none { it.bringer != STRESS && it.bringer != bringer && it.vehicle.outline().overlaps(place) }
+    }
+
+    /** [model] の車を、中心を [ground]、前を [heading] に向けて置いたときに、車で入れない場所にかからないかどうか。 */
+    fun isInArea(model: VehicleModel, ground: Location, heading: Float): Boolean {
+        val border = AreaBorder(model, areas ?: return true)
+        return !border.touches(ground.world, AreaBorder.Pose(ground.x, ground.y, ground.z, heading))
     }
 
     /**
@@ -269,6 +277,7 @@ class VehicleManager(
                 liquid != null -> sunk += active to liquid
                 impact != null -> collide(active, impact, settings, wrecked)
             }
+            if (vehicle.turnedAway) turnAway(active)
             vehicle.glow(settings.lampGlow)
         }
         fixtures.values.forEach { it.vehicle.tick(settings.lampGlow) }
@@ -323,6 +332,14 @@ class VehicleManager(
                 at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
             }
         }
+    }
+
+    /** 車で入れない場所の手前で止められたことを、[active] の運転手に知らせる。押し続けている間は、読める間隔で出し直す。 */
+    private fun turnAway(active: ActiveVehicle) {
+        val driver = active.vehicle.seats.first().rider ?: return
+        if (plugin.server.currentTick < active.meterHeldUntil) return
+        driver.sendActionBar(Component.text("ここは車で入れません。", NamedTextColor.RED))
+        Speedometer.hold(active, NOTICE_TICKS)
     }
 
     /** [active] が、ついさっき、ほかの車との衝突を数えたばかりかどうか。 */
@@ -438,6 +455,7 @@ class VehicleManager(
     }
 
     private fun register(active: ActiveVehicle) {
+        active.vehicle.border = areas?.let { AreaBorder(active.vehicle.model, it) }
         entries += active
         byEntity[active.vehicle.hitbox.uniqueId] = active
         active.vehicle.seats.forEach { byEntity[it.carrier.uniqueId] = active }
@@ -480,7 +498,7 @@ class VehicleManager(
         // ほかの車との衝突を、同じ 1 回の衝突として数える時間（tick）。
         private const val COLLISION_TICKS = 10
 
-        // 衝突の知らせを読ませておく時間（tick）。
+        // 衝突や、入れない場所の知らせを読ませておく時間（tick）。
         private const val NOTICE_TICKS = 40
 
         // これより遅く当たったときは音を鳴らさない速さ（最高速度に対する割合）。

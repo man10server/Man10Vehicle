@@ -195,6 +195,12 @@ class Garage(
                 player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
                 return@lookUp
             }
+            if (!vehicles.isInArea(model, ground, heading)) {
+                loading.remove(key.vehicleId)
+                player.sendMessage(Messages.error("ここでは車を出せません。"))
+                player.sendMessage(Messages.detail("車が入れない場所です。"))
+                return@lookUp
+            }
             if (!vehicles.isClear(model, ground, heading, player.uniqueId)) {
                 loading.remove(key.vehicleId)
                 player.sendMessage(Messages.error("他の車で車が出せません。"))
