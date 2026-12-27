@@ -5,6 +5,7 @@
 | フォルダ | 中身 |
 |---|---|
 | `sample/` | 見本の車「トフ」（車種 id `tofu`、番号 17）のリソースパック。形の違うホイール 3 種類が入っている |
+| `iwagame/` | 車種「イワガメ」のエンジン音と、`sounds.json` に書き足す項目（車のモデルは入っていない） |
 | `blockbench/` | 車を作るための Blockbench のテンプレートと、書き出しプラグイン |
 | `tools/` | 土台のテンプレートを作るスクリプト |
 
@@ -63,4 +64,5 @@ Man10 側の金のシャベルの乗り物は、ただの金のシャベルに�
   | `iwagame` | アイドリング | `522225.ogg` | [Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02](https://freesound.org/s/522225/)（Nox_Sound） | CC0 |
   | `iwagame`・`tofu` | 走行中（`tofu` は中低回転）・`iwagame` の空ぶかし | `183654.ogg` | [DynoJet Scion FR-S](https://freesound.org/s/183654/)（dezoris） | CC0 |
 
+  `tofu` の音は、狙いどおりにならず見直し中なので、まだどこにも入れていません。作り方だけを `engine.py` に残しています。
   CC BY の 2 つは、音を配るときに、作者名・ライセンス・加工したことの表示が要ります。

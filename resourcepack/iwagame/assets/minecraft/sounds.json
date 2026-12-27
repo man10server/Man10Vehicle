@@ -1,0 +1,77 @@
+{
+  "man10.engine.iwagame.idle": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/idle_1",
+      "man10/engine/iwagame/idle_2",
+      "man10/engine/iwagame/idle_3",
+      "man10/engine/iwagame/idle_4"
+    ]
+  },
+  "man10.engine.iwagame.low": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/low_1",
+      "man10/engine/iwagame/low_2",
+      "man10/engine/iwagame/low_3",
+      "man10/engine/iwagame/low_4"
+    ]
+  },
+  "man10.engine.iwagame.low_off": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/low_1",
+      "man10/engine/iwagame/low_2",
+      "man10/engine/iwagame/low_3",
+      "man10/engine/iwagame/low_4"
+    ]
+  },
+  "man10.engine.iwagame.mid": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/mid_1",
+      "man10/engine/iwagame/mid_2",
+      "man10/engine/iwagame/mid_3",
+      "man10/engine/iwagame/mid_4"
+    ]
+  },
+  "man10.engine.iwagame.mid_off": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/mid_1",
+      "man10/engine/iwagame/mid_2",
+      "man10/engine/iwagame/mid_3",
+      "man10/engine/iwagame/mid_4"
+    ]
+  },
+  "man10.engine.iwagame.high": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/high_1",
+      "man10/engine/iwagame/high_2",
+      "man10/engine/iwagame/high_3",
+      "man10/engine/iwagame/high_4"
+    ]
+  },
+  "man10.engine.iwagame.high_off": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/high_1",
+      "man10/engine/iwagame/high_2",
+      "man10/engine/iwagame/high_3",
+      "man10/engine/iwagame/high_4"
+    ]
+  },
+  "man10.engine.iwagame.rev_up": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/rev_up"
+    ]
+  },
+  "man10.engine.iwagame.rev_down": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/iwagame/rev_down"
+    ]
+  }
+}
