@@ -32,6 +32,8 @@ class Dealer(
     private val store: SettingsStore,
 ) {
 
+    private val delivery = Delivery(plugin)
+
     private val settings: Settings get() = store.current
 
     /** 販売中の車種を [player] に表示する。車種ごとに費用と、購入を始めるボタンを付ける。 */
@@ -76,6 +78,7 @@ class Dealer(
                 player.sendMessage(Messages.error("データベースに保存できず購入できませんでした。"))
                 player.sendMessage(Messages.detail("代金は返金しました。"))
             } else {
+                delivery.celebrate(player, model)
                 player.sendMessage(
                     Messages.success("「${record.name}」を購入しました。").append(Messages.note(" (ナンバー ${record.plate})")),
                 )
