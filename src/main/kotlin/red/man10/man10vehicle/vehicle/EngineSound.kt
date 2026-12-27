@@ -49,7 +49,7 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
     fun tick(vehicle: Vehicle) {
         if (!vehicle.isValid || !vehicle.hasRiders) return stop()
         turn(vehicle.velocity / vehicle.performance.maxSpeed, vehicle.accelerating)
-        val volume = engine.volume * (COASTING_VOLUME + (1 - COASTING_VOLUME) * load) * (0.55 + 0.45 * rpm / RED_RPM)
+        val volume = engine.volume * (COASTING_VOLUME + (1 - COASTING_VOLUME) * load) * (0.55 + 0.45 * rpm / engine.redline)
         for (index in voices.indices) sound(voices[index], volume * share(index), vehicle)
     }
 
@@ -98,7 +98,7 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
     }
 
     /** いまのギアで、速さ [ratio] のときの回転数。 */
-    private fun rpmAt(ratio: Double): Double = RED_RPM * abs(ratio) / if (ratio < 0) REVERSE_TOP else topSpeed(gear)
+    private fun rpmAt(ratio: Double): Double = engine.redline * abs(ratio) / if (ratio < 0) REVERSE_TOP else topSpeed(gear)
 
     /** [gear] 速で回転数がいっぱいになる速さ（最高速度に対する割合）。最後のギアは、最高速度でも回しきらない。 */
     private fun topSpeed(gear: Int): Double =
@@ -133,7 +133,6 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
         const val IDLE_RPM = 850.0
         const val LAUNCH_RPM = 2200.0
         const val FREE_REV_RPM = 5000.0
-        const val RED_RPM = 6300.0
 
         // 変速する速さ。シフトアップはそのギアの、シフトダウンは 1 つ下のギアの、回しきる速さに対する割合。
         const val SHIFT_UP = 0.95
