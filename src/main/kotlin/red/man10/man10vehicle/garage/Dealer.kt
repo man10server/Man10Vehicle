@@ -38,7 +38,7 @@ class Dealer(
 
     /** 販売中の車種を [player] に表示する。車種ごとに費用と、購入を始めるボタンを付ける。 */
     fun showCatalog(player: Player) {
-        val models = settings.models.values
+        val models = settings.models.values.filter { it.forSale }
         if (models.isEmpty()) {
             player.sendMessage(Messages.warn("販売中の車はありません。"))
             return
@@ -59,6 +59,10 @@ class Dealer(
 
     /** 車種 [model] の車をその費用で [player] に売る。車の名前は [givenName]、なければ車種の名前にする。 */
     fun buy(player: Player, model: VehicleModel, givenName: String?) {
+        if (!model.forSale) {
+            player.sendMessage(Messages.error("この車は販売していません。"))
+            return
+        }
         val name = givenName?.trim() ?: model.displayName
         if (name.isEmpty() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() || it == '§' }) {
             player.sendMessage(

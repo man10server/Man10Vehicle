@@ -130,7 +130,7 @@ class VehicleCommand(
             .requires { it.sender.hasPermission(Permissions.BUY) }
             .executes(playerOnly { player -> dealer.showCatalog(player) })
             .then(
-                modelArgument()
+                modelArgument { it.forSale }
                     .executes(playerOnly { player, context -> modelNamed(context)?.let { dealer.buy(player, it, null) } })
                     .then(
                         Commands.argument("name", StringArgumentType.greedyString()).executes(
@@ -181,10 +181,10 @@ class VehicleCommand(
             )
     }
 
-    /** 車種の名前。その時点の config.yml にある車種を補完候補に出す。 */
-    private fun modelArgument(): RequiredArgumentBuilder<CommandSourceStack, String> =
+    /** 車種の名前。その時点の設定にある車種のうち、[suggested] に当てはまるものを補完候補に出す。 */
+    private fun modelArgument(suggested: (VehicleModel) -> Boolean = { true }): RequiredArgumentBuilder<CommandSourceStack, String> =
         Commands.argument("model", StringArgumentType.word()).suggests { _, builder ->
-            store.current.models.keys.forEach { builder.suggest(it) }
+            store.current.models.values.filter(suggested).forEach { builder.suggest(it.id) }
             builder.buildFuture()
         }
 
