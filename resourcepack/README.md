@@ -52,7 +52,12 @@ Man10 側の金のシャベルの乗り物は、ただの金のシャベルに�
 - `template.py`: 土台だけのテンプレート（`blockbench/chassis_template.bbmodel`）を作り直します。タイヤやハンドルの形と、素材の色は `parts.py` にあります。
 - `preview.py 出力.png モデル.json...`: モデルを横・上・前・斜めから描いた画像を作ります。
   ゲームを起動せずに形を確かめるためのもので、テクスチャは単色で描かれます。
-- `engine.py アイドリングの録音 吹け上がりの録音 出力フォルダ`: 実車の録音から、エンジン音（`sample/assets/minecraft/sounds/man10/engine/tofu/`）を切り出します。
-  これだけは numpy と soundfile が要ります。元の録音はどちらも CC0（改変も再配布も自由、表示も不要）で、Freesound の試聴用の ogg を使いました。
-  - アイドリング: [Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02](https://freesound.org/s/522225/)（Nox_Sound）
-  - 吹け上がり: [DynoJet Scion FR-S](https://freesound.org/s/183654/)（dezoris）
+- `engine.py 車種 アイドリングの録音 走行中の録音 出力フォルダ`: 実車の録音から、エンジン音（`sounds/man10/engine/<車種>/`）を切り出します。
+  これだけは numpy と soundfile が要ります。元の録音は、Freesound の試聴用の ogg を使いました。
+
+  | 車種 | 使い道 | 録音 | ライセンス |
+  |---|---|---|---|
+  | `tofu` | アイドリング | [4A-GE Engine Starting and Loop](https://freesound.org/s/509628/)（qopsinonstudios） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。配るときは作者名の表示が要る。切り出しと加工をしている |
+  | `tofu` | 走行中 | [4A-GE Engine Loop 1](https://freesound.org/s/509626/)（qopsinonstudios） | CC0 |
+  | `iwagame` | アイドリング | [Vehicle_Car_Peugeot_308_Idle_Exterior_Loop_Mono_02](https://freesound.org/s/522225/)（Nox_Sound） | CC0 |
+  | `iwagame` | 走行中 | [DynoJet Scion FR-S](https://freesound.org/s/183654/)（dezoris） | CC0 |
