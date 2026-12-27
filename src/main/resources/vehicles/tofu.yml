@@ -53,8 +53,8 @@
 #                     tilt は、モデルでハンドルを x 軸のまわりに傾けた角度（度。省略すると 0）。
 #                     turn は、前輪をいっぱいに切ったときにハンドルが回る角度（度。省略すると 90、170 まで）。
 #   engine:           エンジン音（省略可）。人が乗っている間、速さとアクセルに合わせて鳴ります。省略すると無音です。
-#     sound:          リソースパックに登録した音の名前。低い回転から順に、後ろに .idle・.low・.mid・.high を付けた 4 つと、
-#                     空ぶかしの .rev_up（上がる）・.rev_down（下がる）を使います。
+#     sound:          リソースパックに登録した音の名前。低い回転から順に、後ろに .idle・.low・.mid・.high を付けた 4 つ、
+#                     アクセルを離している間の .low_off・.mid_off・.high_off、空ぶかしの .rev_up・.rev_down を使います。
 #     gears:          変速機の段数（省略すると 4、10 まで）。多いほど、加速中に音が細かく上がり下がりします。
 #     idle:           止まっているときの回転数（省略すると 850）。.idle の音を作ったときの回転数と揃えます。
 #     redline:        加速中に変速するまで回す回転数（省略すると 6300）。大きいほど、高い音まで吹け上がります。
@@ -98,7 +98,7 @@ wheels:
     - { right: -0.69, forward: -1.17 }
 glass: true
 steering: { right: 0.37, up: 0.64, forward: 0.45, tilt: 0 }
-engine: { sound: man10.engine.tofu, gears: 3, idle: 1700, redline: 7600, volume: 0.5 }
+engine: { sound: man10.engine.tofu, gears: 3, redline: 7600, volume: 0.5 }
 colors:
   - { name: ボディ, default: '#A7A7A7' }
   - { name: ホイール, default: '#C0C0C0' }

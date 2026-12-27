@@ -4,6 +4,7 @@
 
 走行中の音（idle・low・mid・high）は、録音の回転の上がり方をなぞって伸び縮みさせ、回転数が一定の音にしてから切り出す。
 前後はなめらかに消してあり、半分ずつ重ねて鳴らすとつながって聞こえる（EngineSound.kt）。
+アクセルを離している間の音（low_off など）は、同じ場所から切り出して、高い音を落としたもの。
 空ぶかしの音（rev_up・rev_down）は、それらを高さを連続的に変えながら混ぜて、1 つの音に仕上げたもの。
 ステレオの音は離れても小さくならないので、モノラルで書き出す。
 """
@@ -36,6 +37,7 @@ REV_TAIL = 0.3
 #   at:      sweep のうち、切り出す場所の回転数。
 #   tone:    響きを似せる録音。周波数ごとの強さを、この録音に近づける。
 #   rev:     空ぶかしの音だけ、走行中と違う録音を使うときに書く。すぐに通り過ぎるので、回転が速く上がる録音でもよい。
+#   off:     アクセルを離している間の音の仕上げ。書き方は shape と同じ。省略すると、離している間も同じ音を使う（作らない）。
 #   shape:   音の仕上げ。残す周波数の範囲（Hz）、300 Hz より下と 1.2 kHz より上を変える量（dB）。
 FR_S = dict(file="183654.ogg", sweep=(5.8, 22.0, 82.0, 0.35))
 F20C = dict(file="F20C.ogg", notch=300, tone="509626.ogg", shape=(50, 8000, 0, 0))
@@ -46,9 +48,8 @@ CARS = {
         "mid": dict(FR_S, at=4000, shape=(50, 3500, 5, -7)),
         "high": dict(FR_S, at=5600, shape=(50, 3500, 5, -7)),
     }),
-    "tofu": dict(idle=1700, redline=7600, voices={
-        # 録音は 870 回転。そのままでは低くこもるので、およそ 1 オクターブ上げる。
-        "idle": dict(file="509628.ogg", steady=(870, [2.5, 3.0, 3.5, 4.0]), shape=(50, 7000, -4, 0)),
+    "tofu": dict(idle=850, redline=7600, off=(50, 1300, 0, -10), voices={
+        "idle": dict(file="509628.ogg", steady=(870, [2.5, 3.1, 3.7, 4.3]), shape=(35, 7000, -8, 0)),
         "low": dict(FR_S, at=2700, tone="509626.ogg", shape=(50, 8000, 0, 0)),
         "mid": dict(FR_S, at=4000, tone="509626.ogg", shape=(50, 8000, 0, 0)),
         # 上まで回したときに録音のままの高さに近くなるよう、高めの回転数のところを使う。
@@ -205,6 +206,9 @@ def main(car, folder, out):
         grains = cut(spec["voices"][name], folder, rpm, seconds)
         for i, grain in enumerate(grains):
             write(f"{name}_{i + 1}", fade(grain))
+        if "off" in spec and name != "idle":
+            for i, grain in enumerate(cut(dict(spec["voices"][name], shape=spec["off"]), folder, rpm, seconds)):
+                write(f"{name}_off_{i + 1}", fade(grain))
         if name in spec.get("rev", {}):
             grains = cut(spec["rev"][name], folder, rpm, seconds)
         layers.append(sustain(grains, rpm, (REV_DOWN + REV_TAIL) * max(1.0, top / rpm) + 1))

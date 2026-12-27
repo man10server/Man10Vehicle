@@ -16,14 +16,15 @@ import kotlin.math.roundToInt
  * ゲームには、鳴り始めた音の高さを変える手段がない。そこで、前後がなめらかに消える短い音を半分ずつ重ねて鳴らし続け、
  * 1 つごとに高さを変えて、つながった 1 つの音に聞かせる。音は回転数ごとに何種類かあり、いまの回転数を挟む 2 つを
  * 混ぜて鳴らす。高さを大きく変えると作り物に聞こえるので、なるべく近い回転数で録った音を使う。
+ * アクセルを離している間は、離しているときの音（名前の後ろに _off が付く）に替える。
  *
  * 止まったままの空ぶかしは、回転数が一瞬で大きく変わる。短い音をつなぐと高さが階段のように聞こえるので、
  * 上がる音と下がる音を、それぞれ初めから 1 つにつながった音で鳴らす。
  */
 internal class EngineSound(private val engine: VehicleModel.Engine) {
 
-    /** 回転数 [rpm] で回るエンジンを録った長さ [seconds] 秒の音。[due] は、次に鳴らすまでの tick 数。 */
-    private class Voice(val sound: String, val rpm: Double, val seconds: Double) {
+    /** 回転数 [rpm] で回るエンジンを録った長さ [seconds] 秒の音。[off] は、アクセルを離しているときの音。[due] は、次に鳴らすまでの tick 数。 */
+    private class Voice(val sound: String, val off: String, val rpm: Double, val seconds: Double) {
         var due = 0
 
         // 最後に鳴らしたときの回転数と、そのとき決めた、次に鳴らすまでの tick 数。
@@ -33,10 +34,10 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
 
     // 回転数の低い順。録ったときの回転数と長さは、resourcepack/tools/engine.py と揃える。
     private val voices = listOf(
-        Voice("${engine.sound}.idle", engine.idle, 0.8),
-        Voice("${engine.sound}.low", 2700.0, 0.5),
-        Voice("${engine.sound}.mid", 4000.0, 0.5),
-        Voice("${engine.sound}.high", 5600.0, 0.5),
+        Voice("${engine.sound}.idle", "${engine.sound}.idle", engine.idle, 0.8),
+        Voice("${engine.sound}.low", "${engine.sound}.low_off", 2700.0, 0.5),
+        Voice("${engine.sound}.mid", "${engine.sound}.mid_off", 4000.0, 0.5),
+        Voice("${engine.sound}.high", "${engine.sound}.high_off", 5600.0, 0.5),
     )
 
     private var gear = 1
@@ -55,6 +56,9 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
 
     // 車が止まっている tick 数。前進と後退が切り替わる一瞬を、空ぶかしと取り違えないために数える。
     private var standing = 0
+
+    // アクセルを離しているときの音を鳴らすか。変速のために抜けている間は含まない。
+    private var coasting = false
 
     // 変速のためにアクセルが抜けている、残りの tick 数。
     private var shifting = 0
@@ -141,6 +145,12 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
             gear > 1 && speed < topSpeed(gear - 1) * SHIFT_DOWN -> gear--
         }
         val pulling = accelerating && shifting == 0
+        val released = !accelerating && shifting == 0
+        if (released != coasting) {
+            coasting = released
+            // 番が来るのを待たずに、すぐ替える。
+            voices.forEach { it.due = 0 }
+        }
         val target = when {
             // 空ぶかしで回しきったまま。
             accelerating && rev == Rev.HELD -> engine.redline * REV_RATIO
@@ -178,7 +188,7 @@ internal class EngineSound(private val engine: VehicleModel.Engine) {
         voice.due = voice.interval
         voice.playedAt = rpm
         // 車に付けて鳴らすので、鳴っている間も音は車と一緒に動く。
-        vehicle.hitbox.world.playSound(vehicle.hitbox, voice.sound, SoundCategory.PLAYERS, volume.toFloat(), pitch.toFloat())
+        vehicle.hitbox.world.playSound(vehicle.hitbox, if (coasting) voice.off else voice.sound, SoundCategory.PLAYERS, volume.toFloat(), pitch.toFloat())
     }
 
     private companion object {

@@ -17,6 +17,15 @@
       "man10/engine/tofu/low_4"
     ]
   },
+  "man10.engine.tofu.low_off": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/tofu/low_off_1",
+      "man10/engine/tofu/low_off_2",
+      "man10/engine/tofu/low_off_3",
+      "man10/engine/tofu/low_off_4"
+    ]
+  },
   "man10.engine.tofu.mid": {
     "category": "player",
     "sounds": [
@@ -26,6 +35,15 @@
       "man10/engine/tofu/mid_4"
     ]
   },
+  "man10.engine.tofu.mid_off": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/tofu/mid_off_1",
+      "man10/engine/tofu/mid_off_2",
+      "man10/engine/tofu/mid_off_3",
+      "man10/engine/tofu/mid_off_4"
+    ]
+  },
   "man10.engine.tofu.high": {
     "category": "player",
     "sounds": [
@@ -33,6 +51,15 @@
       "man10/engine/tofu/high_2",
       "man10/engine/tofu/high_3",
       "man10/engine/tofu/high_4"
+    ]
+  },
+  "man10.engine.tofu.high_off": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/tofu/high_off_1",
+      "man10/engine/tofu/high_off_2",
+      "man10/engine/tofu/high_off_3",
+      "man10/engine/tofu/high_off_4"
     ]
   },
   "man10.engine.tofu.rev_up": {
