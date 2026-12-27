@@ -34,5 +34,17 @@
       "man10/engine/tofu/high_3",
       "man10/engine/tofu/high_4"
     ]
+  },
+  "man10.engine.tofu.rev_up": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/tofu/rev_up"
+    ]
+  },
+  "man10.engine.tofu.rev_down": {
+    "category": "player",
+    "sounds": [
+      "man10/engine/tofu/rev_down"
+    ]
   }
 }

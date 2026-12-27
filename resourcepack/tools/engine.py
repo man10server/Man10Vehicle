@@ -1,9 +1,10 @@
 """
-実車の録音から、エンジン音のファイルを切り出す。numpy と soundfile が要る。
-使い方: python3 engine.py 車種 アイドリングの録音 走行中の録音 出力フォルダ
+実車の録音から、エンジン音のファイルを作る。numpy と soundfile が要る。
+使い方: python3 engine.py 車種 録音を置いたフォルダ 出力フォルダ
 
-走行中の録音は、回転の上がり方をなぞって伸び縮みさせ、回転数が一定の音にしてから切り出す。
+走行中の音（idle・low・mid・high）は、録音の回転の上がり方をなぞって伸び縮みさせ、回転数が一定の音にしてから切り出す。
 前後はなめらかに消してあり、半分ずつ重ねて鳴らすとつながって聞こえる（EngineSound.kt）。
+空ぶかしの音（rev_up・rev_down）は、それらを高さを連続的に変えながら混ぜて、1 つの音に仕上げたもの。
 ステレオの音は離れても小さくならないので、モノラルで書き出す。
 """
 import sys
@@ -16,20 +17,39 @@ RATE = 44100
 VARIANTS = 4
 LEVEL = 0.2
 
-# 名前・回転数・長さ（秒）。変えるときは EngineSound.kt も揃える。
-IDLE = ("idle", 750, 0.8)
-RUNNING = [("low", 2700, 0.5), ("mid", 4000, 0.5), ("high", 5600, 0.5)]
+# 以下は、変えるときは EngineSound.kt も揃える。
+# 走行中の音の、名前・回転数・長さ（秒）。回転数の低い順。
+VOICES = [("idle", 750, 0.8), ("low", 2700, 0.5), ("mid", 4000, 0.5), ("high", 5600, 0.5)]
+BLEND_WIDTH = 0.3
+IDLE_RPM = 850
+# 空ぶかしで回す回転数（上限の回転数に対する割合）と、上がる・下がるのにかかる秒数。
+REV_RATIO = 0.85
+REV_UP, REV_DOWN = 0.4, 1.0
+# 空ぶかしの音の終わりに付ける、次の音と重ねるための余り（秒）。
+REV_TAIL = 0.3
 
 # 車種ごとの、録音の使い方。
-#   idle:   アイドリングの録音の回転数、切り出す場所（秒）、300 Hz より下を持ち上げる量（dB）。
-#   sweep:  走行中の録音で回転が上がり続けている範囲（秒）と、その始めの爆発の周波数（Hz）。
-#   bass:   300 Hz より下を持ち上げる量（dB）。
-#   treble: 高い音を落とし始める周波数（Hz）と、1.2 kHz より上を抑える量（dB）。
-#   keep:   録音にない低い回転数の音を作るとき、もとの響きをどれだけ保つか。0 なら、回転数と一緒に響きも低くなる。
+#   redline: 上限の回転数。車種のファイルの engine.redline と揃える。
+#   steady:  回転数が一定の録音。録音の回転数と、切り出す場所（秒）。
+#   sweep:   回転が上がり続けている録音。その範囲（秒）、始めの爆発の周波数（Hz）、調べる幅（秒）、切り出す場所の回転数。
+#   tone:    響きを似せる録音。周波数ごとの強さを、この録音に近づける。
+#   shape:   音の仕上げ。残す周波数の範囲（Hz）、300 Hz より下と 1.2 kHz より上を変える量（dB）。
+FR_S = dict(file="183654.ogg", sweep=(5.8, 22.0, 82.0, 0.35), shape=(50, 3500, 5, -7))
+F20C = dict(file="F20C.ogg", shape=(50, 8000, 0, 0), notch=300, tone="509626.ogg")
 CARS = {
-    "iwagame": dict(idle=(750, [2, 7, 12, 17], 0), sweep=(5.8, 22.0, 82.0), bass=5, treble=(3500, -7), keep={}),
-    "tofu": dict(idle=(870, [2.5, 3.1, 3.7, 4.3], -8), sweep=(0.2, 2.2, 246.0), bass=3, treble=(8000, 0),
-                 keep={"low": 0.8, "mid": 0.6}),
+    "iwagame": dict(redline=6300, voices={
+        "idle": dict(file="522225.ogg", steady=(750, [2, 7, 12, 17]), shape=(35, 7000, 0, 0)),
+        "low": dict(FR_S, at=2700),
+        "mid": dict(FR_S, at=4000),
+        "high": dict(FR_S, at=5600),
+    }),
+    "tofu": dict(redline=7600, voices={
+        "idle": dict(file="509628.ogg", steady=(870, [2.5, 3.1, 3.7, 4.3]), shape=(35, 7000, -8, 0)),
+        "low": dict(F20C, sweep=(43.4, 46.3, 64.0, 0.2), at=2900),
+        "mid": dict(F20C, sweep=(43.4, 46.3, 64.0, 0.2), at=4000),
+        # 上まで回したときに録音のままの高さに近くなるよう、高めの回転数のところを使う。
+        "high": dict(F20C, sweep=(46.75, 48.8, 160.0, 0.12), at=6400),
+    }),
 }
 
 
@@ -38,98 +58,158 @@ def load(path):
     return samples.mean(axis=1), rate
 
 
-def shape(x, rate, low, high, bass=0.0, treble=0.0):
-    """[low]〜[high] Hz の外をなだらかに落とし、300 Hz より下を [bass] dB、1.2 kHz より上を [treble] dB だけ変える。"""
+def shape(x, rate, low, high, bass, treble, notch=None):
+    """[low]〜[high] Hz の外をなだらかに落とし、300 Hz より下を [bass] dB、1.2 kHz より上を [treble] dB だけ変える。[notch] Hz の雑音は消す。"""
     spectrum, f = np.fft.rfft(x), np.fft.rfftfreq(len(x), 1 / rate)
     gain = 1 / np.sqrt(1 + (low / np.maximum(f, 1e-6)) ** 6) / np.sqrt(1 + (f / high) ** 6)
     gain *= 1 + (10 ** (bass / 20) - 1) / (1 + (f / 300) ** 4)
     gain *= 1 + (10 ** (treble / 20) - 1) * (1 - 1 / (1 + (f / 1200) ** 4))
+    if notch:
+        gain *= 1 - np.exp(-((f - notch) / 2) ** 2)
     return np.fft.irfft(spectrum * gain, len(x))
 
 
-def firing(x, rate, start, end, hz):
-    """走行中の録音の、時刻ごとの爆発の周波数。4 気筒なので 1 回転に 2 回爆発する。"""
-    size, times, found = int(0.35 * rate), np.arange(start, end, 0.1), []
+def resonance(x, rate):
+    """録音の響き。周波数ごとの強さを、およそ半オクターブの幅でならしたもの（dB）。"""
+    size = 1 << 13
+    power = np.mean([np.abs(np.fft.rfft(x[i:i + size] * np.hanning(size))) ** 2 for i in range(0, len(x) - size, size // 2)], axis=0)
+    octaves = np.arange(np.log2(40), np.log2(12000), 1 / 48)
+    fine = np.interp(2 ** octaves, np.fft.rfftfreq(size, 1 / rate), power)
+    kernel = np.exp(-0.5 * (np.arange(-60, 61) / 48 / 0.3) ** 2)
+    smooth = np.convolve(np.pad(fine, 60, mode="edge"), kernel / kernel.sum(), "valid")
+    return lambda f: 10 * np.log10(np.interp(np.log2(np.maximum(f, 40)), octaves, smooth) + 1e-12)
+
+
+def retone(x, rate, own, wanted):
+    """響きが [own] の音 [x] を、[wanted] の響きに近づける。"""
+    f = np.fft.rfftfreq(len(x), 1 / rate)
+    # 似せる先は高い回転数の録音で、その爆発の音より下には何も録れていない。そこは、すぐ上と同じ強さとみなす。
+    gain = wanted(np.maximum(f, 260)) - own(np.maximum(f, 90))
+    gain = np.clip(gain - np.interp(500, f, gain), -15, 18) * 0.85
+    return np.fft.irfft(np.fft.rfft(x) * 10 ** (gain / 20), len(x))
+
+
+def firing(x, rate, start, end, hz, window):
+    """回転が上がり続けている録音の、時刻ごとの爆発の周波数。4 気筒なので 1 回転に 2 回爆発する。"""
+    size, times, found = int(window * rate), np.arange(start, end, 0.05), []
     f = np.fft.rfftfreq(1 << 17, 1 / rate)
     for t in times:
-        at = max(int(t * rate), size // 2)
-        s = np.abs(np.fft.rfft(x[at - size // 2: at - size // 2 + size] * np.hanning(size), 1 << 17))
-        candidates = np.arange(hz - 1.5, hz + 3.5, 0.1)
+        at = int(t * rate) - size // 2
+        s = np.abs(np.fft.rfft(x[at:at + size] * np.hanning(size), 1 << 17))
+        candidates = np.arange(hz * 0.985, hz * 1.045, 0.1)
         # 基本の高さと 2 倍・3 倍・4 倍の高さが、揃って強いところを選ぶ。
         score = sum(np.log(np.interp(candidates * k, f, s) + 1e-9) for k in (1, 2, 3, 4))
         hz = candidates[np.argmax(score)]
         found.append(hz)
     found = np.array(found)
     curve = np.poly1d(np.polyfit(times, found, 5))
-    print("回転数:", " ".join(f"{t:.1f}s={h * 30:.0f}" for t, h in zip(times[::5], curve(times[::5]))),
+    step = max(1, len(times) // 8)
+    print("回転数:", " ".join(f"{t:.1f}s={h * 30:.0f}" for t, h in zip(times[::step], curve(times[::step]))),
           "/ ずれの最大", round(float(np.max(np.abs(curve(times) - found) / found)) * 100, 1), "%")
     return curve
 
 
-def resonance(x, rate):
-    """録音の響き（周波数ごとの強さをならしたもの）。"""
-    size = 1 << 13
-    power = np.mean([np.abs(np.fft.rfft(x[i:i + size] * np.hanning(size))) ** 2 for i in range(0, len(x) - size, size // 2)], axis=0)
-    f = np.fft.rfftfreq(size, 1 / rate)
-    width = int(500 / f[1]) | 1
-    smooth = np.convolve(np.pad(power, width // 2, mode="edge"), np.hanning(width) / np.hanning(width).sum(), "valid")
-    # いちばん低い爆発の音より下には何も録れていないので、そこの強さは当てにしない。
-    return lambda hz: np.sqrt(np.interp(np.maximum(hz, 300), f, smooth))
-
-
-def restore(x, response, ratio, amount):
-    """[ratio] 倍の速さに変えて響きまで低くなった [x] を、[amount] の割合だけ、もとの響きに戻す。"""
-    f = np.fft.rfftfreq(len(x), 1 / RATE)
-    gain = np.clip(response(f) / response(f / ratio), 0.05, 8) ** amount
-    return np.fft.irfft(np.fft.rfft(x) * gain, len(x))
-
-
-def finish(x):
-    """大きさを揃え、前後をなめらかに消す。"""
+def level(x):
+    """大きさを揃える。"""
     x = x / np.sqrt(np.mean(x ** 2)) * LEVEL
-    x = np.tanh(x * 1.1) / 1.1
+    return np.tanh(x * 1.1) / 1.1
+
+
+def cut(spec, folder, rpm, seconds):
+    """[spec] の録音から、回転数を [rpm] に揃えた [seconds] 秒の音を [VARIANTS] 個切り出す。"""
+    x, rate = load(Path(folder) / spec["file"])
+    if "tone" in spec:
+        start, end = spec["sweep"][:2]
+        x = retone(x, rate, resonance(x[int(start * rate):int(end * rate)], rate), resonance(*load(Path(folder) / spec["tone"])))
+    x = shape(x, rate, *spec["shape"], notch=spec.get("notch"))
+    time = np.arange(int(seconds * RATE)) / RATE
+    if "steady" in spec:
+        recorded, starts = spec["steady"]
+        places = [start + time * rpm / recorded for start in starts]
+    else:
+        start, end, hz, window = spec["sweep"]
+        curve = firing(x, rate, start, end, hz, window)
+        fine = np.arange(start, end, 1 / rate)
+        turned = np.cumsum(curve(fine)) / rate
+        half = seconds * rpm / 30 / 2
+        middle = np.interp(spec["at"] / 30, curve(fine), turned)
+        # 少しずつずらした場所から取り、同じ音の繰り返しに聞こえないようにする。
+        centers = middle + (np.arange(VARIANTS) - (VARIANTS - 1) / 2) * 0.45 * rpm / 30
+        centers = np.clip(centers, turned[0] + half, turned[-1] - half)
+        places = [np.interp(center + (time - seconds / 2) * rpm / 30, turned, fine) for center in centers]
+    return [level(np.interp(at * rate, np.arange(len(x)), x)) for at in places]
+
+
+def fade(x):
     return x * np.sin(np.pi * (np.arange(len(x)) + 0.5) / len(x))
 
 
-def main(car, idle_path, sweep_path, out):
+def sustain(grains, rpm, seconds):
+    """[grains] を重ねてつなぎ、[seconds] 秒の途切れない音にする。波の山が揃う位置を探して重ねる。"""
+    size, period = len(grains[0]), int(RATE * 30 / rpm)
+    hop, out = size // 2, np.zeros(int(seconds * RATE) + 3 * size)
+    at, i = 0, 0
+    while at + size + period < len(out):
+        grain = fade(grains[i % len(grains)])
+        shifts = range(0, period, 4) if at else [0]
+        best = max(shifts, key=lambda s: float(np.dot(out[at + s:at + s + hop], grain[:hop])))
+        out[at + best:at + best + size] += grain
+        at, i = at + best + hop, i + 1
+    return out[hop:]
+
+
+def share(index, rpm):
+    """回転数 [rpm] で、[index] 番目の音をどれだけ混ぜるか。EngineSound.kt の share と同じ。"""
+    own = VOICES[index][1]
+    down, up = VOICES[max(index - 1, 0)][1], VOICES[min(index + 1, len(VOICES) - 1)][1]
+    next_rpm = np.where(rpm < own, down, up)
+    same = next_rpm == own
+    away = np.log(rpm / own) / np.log(np.where(same, own * 2, next_rpm) / own)
+    away = np.clip((away - 0.5) / BLEND_WIDTH + 0.5, 0, 1)
+    return np.where(same, 1.0, np.cos(away * np.pi / 2))
+
+
+def rev(layers, rpm, loudness, head):
+    """回転数が [rpm] のとおりに動くエンジンの音。[loudness] は時刻ごとの大きさ、[head] は出だしをなめらかにする秒数。"""
+    out = np.zeros(len(rpm))
+    for index, (_, own, _) in enumerate(VOICES):
+        place = np.cumsum(rpm / own)
+        out += np.interp(place, np.arange(len(layers[index])), layers[index]) * share(index, rpm)
+    out *= loudness
+    n, m = int(head * RATE), int(REV_TAIL * RATE)
+    out[:n] *= np.sin(np.linspace(0, np.pi / 2, n))
+    out[-m:] *= np.cos(np.linspace(0, np.pi / 2, m))
+    return out
+
+
+def main(car, folder, out):
     spec, out = CARS[car], Path(out)
     out.mkdir(parents=True, exist_ok=True)
 
-    def write(name, number, x):
-        sf.write(out / f"{name}_{number}.ogg", x, RATE, format="OGG", subtype="VORBIS")
+    def write(name, x):
+        sf.write(out / f"{name}.ogg", x, RATE, format="OGG", subtype="VORBIS")
 
-    name, rpm, seconds = IDLE
-    x, rate = load(idle_path)
-    recorded, starts, bass = spec["idle"]
-    x = shape(x, rate, 35, 7000, bass)
-    for i, start in enumerate(starts):
-        at = (start + np.arange(int(seconds * RATE)) / RATE * rpm / recorded) * rate
-        write(name, i + 1, finish(np.interp(at, np.arange(len(x)), x)))
+    layers = []
+    top = spec["redline"] * REV_RATIO
+    for name, rpm, seconds in VOICES:
+        grains = cut(spec["voices"][name], folder, rpm, seconds)
+        for i, grain in enumerate(grains):
+            write(f"{name}_{i + 1}", fade(grain))
+        layers.append(sustain(grains, rpm, (REV_DOWN + REV_TAIL) * max(1.0, top / rpm) + 1))
 
-    x, rate = load(sweep_path)
-    start, end, hz = spec["sweep"]
-    curve = firing(x, rate, start, end, hz)
-    cut, treble = spec["treble"]
-    x = shape(x, rate, 50, cut, spec["bass"], treble)
-    response = resonance(x[int(start * rate):int(end * rate)], rate)
-    fine = np.arange(start, end, 1 / rate)
-    turned = np.cumsum(curve(fine)) / rate
-    for name, rpm, seconds in RUNNING:
-        hz = rpm / 30
-        half = seconds * hz / 2
-        middle = np.interp(hz, curve(fine), turned)
-        for i in range(VARIANTS):
-            # 少しずつずらした場所から取り、同じ音の繰り返しに聞こえないようにする。
-            if curve(start) < hz < curve(end):
-                center = middle + (i - (VARIANTS - 1) / 2) * 0.45 * hz
-            else:
-                center = half + (turned[-1] - 2 * half) * i / (VARIANTS - 1)
-            phase = center + (np.arange(int(seconds * RATE)) / RATE - seconds / 2) * hz
-            at = np.interp(phase, turned, fine)
-            grain = np.interp(at * rate, np.arange(len(x)), x)
-            if name in spec["keep"]:
-                grain = restore(grain, response, hz / curve(at.mean()), spec["keep"][name])
-            write(name, i + 1, finish(grain))
+    def curve(seconds, source, target, speed):
+        t = np.arange(int((seconds + REV_TAIL) * RATE)) / RATE
+        progress = np.clip((1 - np.exp(-speed * t / seconds)) / (1 - np.exp(-speed)), 0, 1)
+        return source + (target - source) * progress
+
+    # 大きさは EngineSound.kt と同じく、回転数とアクセルで変わる。アクセルを踏んで回しきったときが 1。
+    def loudness(rpm, load):
+        return (0.45 + 0.55 * load) * (0.55 + 0.45 * rpm / spec["redline"])
+
+    up = curve(REV_UP, IDLE_RPM, top, 0.8)
+    write("rev_up", rev(layers, up, loudness(up, np.clip(np.arange(len(up)) / RATE / 0.08, 0, 1)), 0.03))
+    down = curve(REV_DOWN, top, IDLE_RPM, 3.0)
+    write("rev_down", rev(layers, down, loudness(down, np.exp(-np.arange(len(down)) / RATE / 0.12)), 0.05))
 
 
 if __name__ == "__main__":
