@@ -28,6 +28,7 @@ import red.man10.man10vehicle.message.Messages
 /**
  * プレイヤーの操作を、出ている車につなぐ。
  * 右クリックで乗る、左クリックでクラクション、持ち替えキーでヘッドライト。
+ * 展示している車も、乗った後の操作はここで受け取る（右クリックを受け取るのは、展示の側）。
  * 乗っている間は、プレイヤーの体を車種で決めた大きさにする。降りたときは、車の横に立たせる。
  */
 internal class VehicleListener(
@@ -106,13 +107,13 @@ internal class VehicleListener(
     /** [event] が、車が人を自分の座席に座らせる操作かどうか。 */
     private fun isSeatedByVehicle(event: EntityMountEvent): Boolean {
         val player = event.entity as? Player ?: return false
-        return vehicles.activeOf(event.mount)?.vehicle?.isSeating(player) == true
+        return vehicles.rideableOf(event.mount)?.isSeating(player) == true
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onMount(event: EntityMountEvent) {
         val player = event.entity as? Player ?: return
-        val vehicle = vehicles.activeOf(event.mount)?.vehicle ?: return
+        val vehicle = vehicles.rideableOf(event.mount) ?: return
         val size = player.getAttribute(Attribute.SCALE) ?: return
         size.removeModifier(riderScaleKey)
         val scale = vehicle.model.riderScale
@@ -128,7 +129,7 @@ internal class VehicleListener(
         player.getAttribute(Attribute.SCALE)?.removeModifier(riderScaleKey)
         // プラグインの無効化で車をしまうときも全員を降ろすが、そのときはもうタスクを予約できない。
         if (!plugin.isEnabled) return
-        val vehicle = vehicles.activeOf(event.dismounted)?.vehicle ?: return
+        val vehicle = vehicles.rideableOf(event.dismounted) ?: return
         val seat = vehicle.seatOn(event.dismounted) ?: return
         val exit = vehicle.exitLocation(seat) ?: return
         val left = event.dismounted.location
@@ -160,12 +161,12 @@ internal class VehicleListener(
 
     /** [player] が運転している車のクラクションを鳴らす。運転していなければ false。 */
     private fun honk(player: Player): Boolean {
-        val active = driving(player) ?: return false
-        val horn = active.vehicle.horn ?: return true
+        val vehicle = driving(player) ?: return false
+        val horn = vehicle.horn ?: return true
         val now = plugin.server.currentTick
-        if (now - active.honked < HORN_COOLDOWN_TICKS) return true
-        active.honked = now
-        val at = active.vehicle.location
+        if (now - vehicle.honked < HORN_COOLDOWN_TICKS) return true
+        vehicle.honked = now
+        val at = vehicle.location
         at.world.playSound(at, horn.sound, SoundCategory.PLAYERS, horn.volume, 1f)
         return true
     }
@@ -173,7 +174,7 @@ internal class VehicleListener(
     // 利き手と逆の手に持ち替えるキー（初期設定は F）を、運転手のライトのスイッチにする。
     @EventHandler(ignoreCancelled = true)
     fun onSwapHands(event: PlayerSwapHandItemsEvent) {
-        val vehicle = driving(event.player)?.vehicle ?: return
+        val vehicle = driving(event.player) ?: return
         event.isCancelled = true
         vehicle.headlights = !vehicle.headlights
         event.player.playSound(event.player.location, Sound.BLOCK_LEVER_CLICK, SWITCH_VOLUME, if (vehicle.headlights) 1.2f else 0.9f)
@@ -183,15 +184,14 @@ internal class VehicleListener(
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         val carrier = event.player.vehicle ?: return
-        val vehicle = vehicles.activeOf(carrier)?.vehicle ?: return
+        val vehicle = vehicles.rideableOf(carrier) ?: return
         vehicle.seatOn(carrier)?.let(vehicle::unseat)
     }
 
     /** [player] が運転席に座っている車。運転していなければ null。 */
-    private fun driving(player: Player): ActiveVehicle? {
+    private fun driving(player: Player): Rideable? {
         val carrier = player.vehicle ?: return null
-        val active = vehicles.activeOf(carrier) ?: return null
-        return active.takeIf { it.vehicle.seats.first().carrier == carrier }
+        return vehicles.rideableOf(carrier)?.takeIf { it.seats.first().carrier == carrier }
     }
 
     private companion object {

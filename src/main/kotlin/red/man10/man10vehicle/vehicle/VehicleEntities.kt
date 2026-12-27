@@ -3,10 +3,6 @@ package red.man10.man10vehicle.vehicle
 import io.papermc.paper.entity.TeleportFlag
 import org.bukkit.Location
 import org.bukkit.World
-import org.bukkit.block.BlockFace
-import org.bukkit.entity.BlockDisplay
-import org.bukkit.entity.Display
-import org.bukkit.entity.Entity
 import org.bukkit.entity.Interaction
 import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
@@ -22,13 +18,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-/** 座席 1 つ。[carrier] は、座った人を乗せる見えないエンティティ。車の最初の座席が運転席。 */
-class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
-    val rider: Player? get() = carrier.passengers.firstNotNullOfOrNull { it as? Player }
-
-    internal val view = RiderView()
-}
 
 /**
  * 車 1 台をワールドに表示するエンティティ一式（車体・当たり判定・座席・タイヤ）と、その動かし方。
@@ -53,7 +42,7 @@ internal class VehicleEntities private constructor(
     private val model: VehicleModel,
     private val body: ItemDisplay,
     val hitbox: Interaction,
-    val seats: List<Seat>,
+    val seats: Seats,
     private val wheels: List<Wheel>,
     private val glass: ItemDisplay?,
     private val steering: ItemDisplay?,
@@ -198,14 +187,6 @@ internal class VehicleEntities private constructor(
     /** 底面の中心の位置。車が乗っている地面の高さにある。 */
     val location: Location get() = Location(body.world, x, y, z)
 
-    val hasRiders: Boolean get() = seats.any { it.rider != null }
-
-    /** 運転席に座っている人。いなければ null。 */
-    val driver: Player? get() = seats.first().rider
-
-    /** 底面の中心から右に [right]、上に [up]、前に [forward] ブロックの位置。 */
-    private fun point(right: Double, up: Double, forward: Double): Location = place(location, right, up, forward, heading)
-
     /**
      * 底面の中心を ([x], [y], [z]) に、向きを [heading] にする。変わっていなければ、車体は動かさない。
      *
@@ -216,7 +197,7 @@ internal class VehicleEntities private constructor(
      */
     fun moveTo(x: Double, y: Double, z: Double, heading: Float) {
         if (x == this.x && y == this.y && z == this.z && heading == this.heading) {
-            if (seatsBehind) seats.forEach(::moveSeat)
+            if (seatsBehind) seats.all.forEach(::moveSeat)
             if (seatsBehind || steeringLead != 0f) {
                 steeringLead = 0f
                 moveSteering()
@@ -233,10 +214,10 @@ internal class VehicleEntities private constructor(
         this.heading = heading
         body.teleport(location, TeleportFlag.EntityState.RETAIN_PASSENGERS)
         val everySeat = ++moves % EMPTY_SEAT_TICKS == 0
-        for (seat in seats) {
+        for (seat in seats.all) {
             if (everySeat || seat.rider != null) moveSeat(seat) else seatsBehind = true
         }
-        if (everySeat || hasRiders) moveSteering() else if (steering != null) seatsBehind = true
+        if (everySeat || seats.hasRiders) moveSteering() else if (steering != null) seatsBehind = true
         if (everySeat) seatsBehind = false
     }
 
@@ -248,13 +229,13 @@ internal class VehicleEntities private constructor(
 
     /** [seat] のエンティティを、車のいまの位置と向きに合った場所へ動かす。 */
     private fun moveSeat(seat: Seat) {
-        seat.carrier.teleport(seatLocation(location, seat.spec, heading), TeleportFlag.EntityState.RETAIN_PASSENGERS)
+        seat.carrier.teleport(Seats.locationOf(seat.spec, location, heading), TeleportFlag.EntityState.RETAIN_PASSENGERS)
     }
 
     /** 車が [by] 度だけ向きを変えたので、乗っている人の視線も同じだけ回す。 */
     fun turnRiders(by: Float) {
         val now = body.server.currentTick
-        for (seat in seats) seat.rider?.let { seat.view.turn(it, by, now) }
+        for (seat in seats.all) seat.rider?.let { seat.view.turn(it, by, now) }
     }
 
     /** ブレーキランプとヘッドライトの状態を車体に反映する。前回と同じなら何も送らない。 */
@@ -272,16 +253,7 @@ internal class VehicleEntities private constructor(
     fun glow(spec: LampGlowSpec) {
         if (glowTicks++ % spec.updateTicks != 0) return
         val (braking, headlights) = flags
-        val front = model.length / 2
-        glow.show(
-            body.trackedBy,
-            location,
-            heading,
-            if (headlights) LampGlow.Strip(front + HEAD_START, front + HEAD_START + HEAD_REACH, HEAD_TRAIL) else null,
-            spec.headlights,
-            if (braking) LampGlow.Strip(-(front + BRAKE_START), -(front + BRAKE_START), BRAKE_TRAIL) else null,
-            spec.brake,
-        )
+        glow.show(body.trackedBy, model, location, heading, braking, headlights, spec)
     }
 
     /**
@@ -447,62 +419,23 @@ internal class VehicleEntities private constructor(
         steering?.setItemStack(look.steering)
     }
 
-    fun seatOn(carrier: Entity): Seat? = seats.find { it.carrier == carrier }
-
-    /** いま座席に座らせている途中の人。座らせていなければ null。 */
-    var seating: Player? = null
-        private set
-
     /**
      * [player] を、空いている座席のうち一番近いものに座らせて、その座席を返す。座れる席がなければ null。
      * [mayDrive] でなければ、運転席には座らせない。
      */
     fun board(player: Player, mayDrive: Boolean): Seat? {
-        val from = player.location
-        val at = location
-        // 空席のエンティティは車に追いついていないことがあるので、近さはエンティティではなく、座席のあるべき位置で比べる。
-        val seat = seats.filter { it.rider == null && (mayDrive || it !== seats.first()) }
-            .minByOrNull { seatLocation(at, it.spec, heading).distanceSquared(from) }
-            ?: return null
+        val seat = seats.nearest(player, mayDrive, location, heading) ?: return null
         if (seatsBehind) {
             moveSeat(seat)
             moveSteering()
         }
-        seating = player
-        try {
-            return if (seat.carrier.addPassenger(player)) seat else null
-        } finally {
-            seating = null
-        }
-    }
-
-    /**
-     * [seat] から降りた人が立つ場所。座席のある側の、車のすぐ横の地面。
-     * そこが塞がっていれば null。
-     */
-    fun exitLocation(seat: Seat): Location? {
-        val beside = model.width / 2 + EXIT_CLEARANCE
-        val exit = point(if (seat.spec.right < 0) -beside else beside, 0.0, seat.spec.forward)
-        val feet = exit.block
-        return if (feet.isPassable && feet.getRelative(BlockFace.UP).isPassable) exit else null
-    }
-
-    /**
-     * [seat] に座っている人を降ろして、車の横に立たせる。横が塞がっていれば、座席の真下に立たせる。
-     * 座席は立っている人の足元より低いので、ただ降ろすだけだと地面に埋まってしまう。
-     */
-    fun unseat(seat: Seat) {
-        val rider = seat.rider ?: return
-        val to = exitLocation(seat) ?: point(seat.spec.right, 0.0, seat.spec.forward)
-        rider.leaveVehicle()
-        rider.teleport(to.setDirection(rider.location.direction))
+        return seat.takeIf { seats.sit(player, it) }
     }
 
     /** 全員を降ろしてから、すべてのエンティティをワールドから消す。 */
     fun remove() {
         glow.clear()
-        seats.forEach(::unseat)
-        seats.forEach { it.carrier.remove() }
+        seats.remove(location, heading)
         wheels.forEach { it.display.remove() }
         glass?.remove()
         steering?.remove()
@@ -566,20 +499,6 @@ internal class VehicleEntities private constructor(
         // 車の大きさより外側まで描画される範囲（ブロック）。ミラーやウイングなど、モデルからはみ出す部分のため。
         private const val CULLING_MARGIN = 1.0
 
-        // 降りた人を、車の側面からどれだけ離して立たせるか（ブロック）。
-        private const val EXIT_CLEARANCE = 0.6
-
-        // ヘッドライトの明かりを並べる範囲。車の前端からこれだけ先に始まり、そこからこれだけ先まで続く（ブロック）。
-        private const val HEAD_START = 1.0
-        private const val HEAD_REACH = 10.0
-
-        // ブレーキランプの明かりを、車の後端からどれだけ離して置くか（ブロック）。
-        private const val BRAKE_START = 0.5
-
-        // 置いた明かりを、車が進んでどれだけ後ろになるまで残すか（ブロック）。車のまわりの明るさを変えないために残す。
-        private const val HEAD_TRAIL = 8.0
-        private const val BRAKE_TRAIL = 6.0
-
         // 四隅を地面からわずかに持ち上げる高さ（ブロック）。ちょうどブロックの境目だと、下のブロックに入ることがある。
         private const val CORNER_LIFT = 0.01
 
@@ -620,13 +539,7 @@ internal class VehicleEntities private constructor(
                     }
                 }
             }
-            val seats = model.seats.map { seat ->
-                val carrier = world.spawn(seatLocation(base, seat, heading), BlockDisplay::class.java) { carrier ->
-                    carrier.teleportDuration = GLIDE_TICKS
-                    carrier.isPersistent = false
-                }
-                Seat(seat, carrier)
-            }
+            val seats = Seats.spawn(model, base, heading)
             // タイヤもエンティティとしては回転させない。位置も向きも、すべて transformation で表す。
             val pose = WheelPose(model, Stance(heading, 0.0, 0.0))
             val wheels = model.wheels?.places.orEmpty().map { place ->
@@ -673,8 +586,8 @@ internal class VehicleEntities private constructor(
         }
 
         /** 走らせずに置いておく車の、車体のアイテム。見た目は [look]。タイヤとハンドルは車体のモデルが描く。 */
-        fun parkedBody(look: VehicleModel.Look): ItemStack =
-            flagged(look.body, bodyFlags(braking = false, headlights = false, wheelsApart = false, look.glass != null, steeringApart = false))
+        fun parkedBody(look: VehicleModel.Look, braking: Boolean, headlights: Boolean): ItemStack =
+            flagged(look.body, bodyFlags(braking, headlights, wheelsApart = false, look.glass != null, steeringApart = false))
 
         /** 車体のアイテムモデルに渡すフラグ。並びは [VehicleModel.BRAKING] などの番号のとおり。 */
         private fun bodyFlags(
@@ -751,14 +664,11 @@ internal class VehicleEntities private constructor(
             return Transformation(Vector3f(0f, model.scale / 2, 0f), turned, Vector3f(model.scale), Quaternionf())
         }
 
-        private fun seatLocation(ground: Location, seat: VehicleModel.Seat, heading: Float): Location =
-            place(ground, seat.right, seat.up, seat.forward, heading)
-
         /**
          * 底面の中心が [ground]、前が [heading] を向いているときの、
          * 中心から右に [right]、上に [up]、前に [forward] ブロックの位置。
          */
-        private fun place(ground: Location, right: Double, up: Double, forward: Double, heading: Float): Location {
+        fun place(ground: Location, right: Double, up: Double, forward: Double, heading: Float): Location {
             val radians = Math.toRadians(heading.toDouble())
             return Location(
                 ground.world,
