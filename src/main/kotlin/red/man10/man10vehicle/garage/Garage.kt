@@ -107,7 +107,7 @@ class Garage(
                 return@run
             }
             if (record == null) {
-                admin.sendMessage(Messages.error("その登録者とナンバーの車は登録されていません。"))
+                admin.sendMessage(Messages.error("その登録者とナンバーの車は見つかりません。"))
                 return@run
             }
             vehicles.putAway(record.id)
@@ -115,7 +115,7 @@ class Garage(
             admin.giveOrDrop(key)
             admin.sendMessage(
                 Messages.success("「${record.name}」(${record.plate}) の鍵を再発行しました。")
-                    .append(Messages.note(" (${record.keyVersion} 本目。これまでの鍵は使えなくなります)")),
+                    .append(Messages.note(" (${record.keyVersion} 本目。古い鍵は使えません)")),
             )
         }
     }
@@ -180,7 +180,7 @@ class Garage(
                 loading.remove(key.vehicleId)
                 player.sendMessage(Messages.error("この車は廃車になっています。"))
                 player.sendMessage(
-                    Messages.detail("修理すると、また出せます。修理代: ").append(Messages.price(payments.describe(settings.repairCost(model, found.damage)))),
+                    Messages.detail("修理が必要。修理代: ").append(Messages.price(payments.describe(settings.repairCost(model, found.damage)))),
                 )
                 // 修理は /vehicle tune の画面でする。そのコマンドを使える人には、そのまま画面を開く。
                 if (player.hasPermission(Permissions.USER)) onScrappedKey(player, key)
@@ -191,13 +191,13 @@ class Garage(
             if (model == null || !Vehicle.fits(model, ground, heading)) {
                 loading.remove(key.vehicleId)
                 if (model == null) return@lookUp
-                player.sendMessage(Messages.error("ここには車を出す空きがありません。"))
+                player.sendMessage(Messages.error("車を出すスペースがありません。"))
                 player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
                 return@lookUp
             }
             if (!vehicles.isClear(model, ground, heading, player.uniqueId)) {
                 loading.remove(key.vehicleId)
-                player.sendMessage(Messages.error("ここには、ほかの車があります。"))
+                player.sendMessage(Messages.error("他の車で車が出せません。"))
                 player.sendMessage(Messages.detail("空いている場所で鍵を使ってください。"))
                 return@lookUp
             }
@@ -211,8 +211,7 @@ class Garage(
                     Vehicle.Liquid.LAVA -> "溶岩"
                 }
                 player.sendMessage(Messages.error("${name}の中には車を出せません。"))
-                val blocks = if (depth % 1.0 == 0.0) depth.toInt().toString() else depth.toString()
-                player.sendMessage(Messages.detail("深さ $blocks ブロック以上の${name}に浸かった車は、廃車になります。"))
+                player.sendMessage(Messages.detail("${name}に浸かった車は廃車になります。"))
                 return@lookUp
             }
             locks.lock(key.vehicleId) { result ->
@@ -224,8 +223,8 @@ class Garage(
                 }
                 when {
                     record == null -> {
-                        player.sendMessage(Messages.error("この車は、ほかのサーバーに出ています。"))
-                        player.sendMessage(Messages.detail("そちらでしまうか、しばらく待ってから使ってください。"))
+                        player.sendMessage(Messages.error("この車はほかのサーバーに出ています。"))
+                        player.sendMessage(Messages.detail("しばらく待ってから使ってください。"))
                     }
                     !player.isOnline -> locks.unlock(record.id)
                     else -> place(player, key, record, model, ground, heading)
@@ -249,7 +248,7 @@ class Garage(
             settings.idleSeconds,
         )
         player.sendMessage(Messages.success("「${record.name}」を出しました。"))
-        player.sendMessage(Messages.detail("右クリックで乗れます。もう一度鍵を使うとしまえます。"))
+        player.sendMessage(Messages.detail("運転席を右クリックで乗車！"))
         if (replaced) player.sendMessage(Messages.detail("先に出していた車はしまいました。"))
     }
 

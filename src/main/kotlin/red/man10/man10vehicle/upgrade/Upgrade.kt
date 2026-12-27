@@ -9,7 +9,7 @@ import red.man10.man10vehicle.payment.Cost
 enum class Upgrade(val displayName: String, val multiplies: Boolean) {
     SPEED("最高速度", multiplies = true),
     ACCELERATION("加速性能", multiplies = true),
-    HANDLING("まがりやすさ", multiplies = true),
+    HANDLING("曲がりやすさ", multiplies = true),
     BRAKING("止まりやすさ", multiplies = true),
 
     /** 効果は、衝突しても車体がダメージを受けない確率。 */

@@ -241,14 +241,14 @@ class VehicleCommand(
         val after = try {
             store.reload()
         } catch (e: IllegalArgumentException) {
-            sender.sendMessage(Messages.error("設定を読み込めませんでした。設定は前のままです: ${e.message}"))
+            sender.sendMessage(Messages.error("設定を読み込めませんでした。前の設定のまま動いています: ${e.message}"))
             return 0
         }
-        sender.sendMessage(Messages.success("config.yml と車種のファイルを読み込み直しました。"))
-        sender.sendMessage(Messages.detail("すでに出ている車には、しまって出し直すと反映されます。"))
+        sender.sendMessage(Messages.success("config.yml と車種のファイルを読み直しました。"))
+        sender.sendMessage(Messages.detail("出ている車は出し直すと反映されます。"))
         // データベースへの接続は、プラグインの有効化時に 1 度だけ開く。
         if (after.mysql != store.atStartup.mysql) {
-            sender.sendMessage(Messages.warn("mysql の設定は、再起動するまで反映されません。"))
+            sender.sendMessage(Messages.warn("mysql の設定は再起動すると反映されます。"))
         }
         return Command.SINGLE_SUCCESS
     }
@@ -287,7 +287,7 @@ class VehicleCommand(
                 return 0
             }
             if (listed != null) {
-                sender.sendMessage(Messages.warn("「$listed」ではすでに車を使えます。"))
+                sender.sendMessage(Messages.warn("「$listed」ではもう車を使えます。"))
                 return 0
             }
             worlds + world.name
@@ -339,7 +339,7 @@ class VehicleCommand(
     ): Command<CommandSourceStack> = Command { context ->
         val player = context.source.executor as? Player
         if (player == null) {
-            context.source.sender.sendMessage(Messages.error("このコマンドはゲーム内からのみ使えます。"))
+            context.source.sender.sendMessage(Messages.error("このコマンドはゲーム内でしか使えません。"))
             return@Command 0
         }
         action(player, context)
@@ -347,7 +347,7 @@ class VehicleCommand(
     }
 
     companion object {
-        const val DESCRIPTION = "車の購入・カスタマイズ・管理"
+        const val DESCRIPTION = "車の購入・カスタム・管理"
 
         private const val MAX_TICKETS_AT_ONCE = 640
         private const val MAX_STRESS_VEHICLES = 500

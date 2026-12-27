@@ -55,7 +55,7 @@ class VehicleLookup(
         val model = settings.current.model(record.model)
         if (model == null) {
             plugin.logger.warning("車 ${record.id} の車種 ${record.model} が config.yml にありません")
-            player.sendMessage(Messages.error("この車の車種は、現在このサーバーで使えません。"))
+            player.sendMessage(Messages.error("この車の車種は現在このサーバーで使えません。"))
         }
         return model
     }
