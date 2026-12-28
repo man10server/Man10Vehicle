@@ -2,6 +2,7 @@ package red.man10.man10vehicle.storage
 
 import red.man10.man10vehicle.model.Appearance
 import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.Payment
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import java.sql.Connection

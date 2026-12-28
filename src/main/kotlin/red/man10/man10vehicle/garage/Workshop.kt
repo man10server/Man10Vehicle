@@ -9,15 +9,14 @@ import red.man10.man10vehicle.model.Appearance
 import red.man10.man10vehicle.model.PaintColor
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.Payment
+import red.man10.man10vehicle.payment.PaymentKind
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.Background
-import red.man10.man10vehicle.storage.Payment
-import red.man10.man10vehicle.storage.PaymentKind
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.VehicleManager
-import java.time.LocalDateTime
 import java.util.UUID
 import java.util.logging.Level
 
@@ -228,7 +227,8 @@ class Workshop(
     }
 
     /**
-     * [player] から [cost] を取り、[save] でデータベースに保存する。[save] には、一緒に記録する支払い（種類は [kind]）を渡す。保存できたら [saved] を呼ぶ。
+     * [player] から [kind] の代金として [cost] を取り、[save] でデータベースに保存する。[save] には、一緒に記録する支払いを渡す。
+     * 保存できたら [saved] を呼ぶ。
      * 保存できなかったとき（[save] が false を返したときも含む）は、費用を返して [player] に伝える。
      * [subject] はログに、[what] はプレイヤーへの文に使う呼び名。どちらの場合も最後に [finish] を呼ぶ。
      */
@@ -242,8 +242,7 @@ class Workshop(
         save: (Payment) -> Boolean,
         saved: () -> Unit,
     ) {
-        if (!payments.charge(player, cost)) return finish(false)
-        val payment = Payment(kind, cost, player.uniqueId, LocalDateTime.now())
+        val payment = payments.charge(player, kind, cost) ?: return finish(false)
         background.run({ save(payment) }) { result ->
             if (result.getOrDefault(false)) {
                 saved()

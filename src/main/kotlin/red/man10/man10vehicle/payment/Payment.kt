@@ -1,6 +1,5 @@
-package red.man10.man10vehicle.storage
+package red.man10.man10vehicle.payment
 
-import red.man10.man10vehicle.payment.Cost
 import java.time.LocalDateTime
 import java.util.UUID
 

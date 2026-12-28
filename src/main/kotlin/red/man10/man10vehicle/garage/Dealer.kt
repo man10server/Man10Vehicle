@@ -18,10 +18,10 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
+import red.man10.man10vehicle.payment.Payment
+import red.man10.man10vehicle.payment.PaymentKind
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.Background
-import red.man10.man10vehicle.storage.Payment
-import red.man10.man10vehicle.storage.PaymentKind
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
 import java.time.LocalDateTime
@@ -85,11 +85,12 @@ class Dealer(
         }
         val cost = model.price
         val shortfall = payments.shortfall(player, cost)
-        if (shortfall != null || !payments.charge(player, cost)) {
+        val payment = if (shortfall == null) payments.charge(player, PaymentKind.PURCHASE, cost) else null
+        if (payment == null) {
             player.sendMessage(shortfall ?: Messages.error("支払いに失敗しました。"))
             return
         }
-        register(player, model, name, Payment(PaymentKind.PURCHASE, cost, player.uniqueId, LocalDateTime.now())) { record ->
+        register(player, model, name, payment) { record ->
             if (record == null) {
                 payments.refund(player, cost)
                 player.sendMessage(Messages.error("データベースに保存できず購入できませんでした。"))
