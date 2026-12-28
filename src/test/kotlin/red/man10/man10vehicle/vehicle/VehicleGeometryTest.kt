@@ -117,4 +117,11 @@ class VehicleGeometryTest {
         check(corners[2], 2.0, 64.01, -1.0)
         check(corners[3], -2.0, 64.01, -1.0)
     }
+
+    @Test
+    fun `地面ちょうどの高さは、少し低く計算されても、地面の上のブロックに数える`() {
+        assertEquals(64, VehicleGeometry.blockY(64.0))
+        assertEquals(64, VehicleGeometry.blockY(64.0 - 1e-9))
+        assertEquals(63, VehicleGeometry.blockY(63.9))
+    }
 }

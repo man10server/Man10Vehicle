@@ -8,7 +8,7 @@ import red.man10.man10vehicle.model.VehicleModel
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** 車の部品を描く位置と回転の計算。エンティティには触らない。動かすのは [VehicleEntities]。 */
+/** 車の部品を描く位置と回転や、車がいるブロックの計算。エンティティには触らない。動かすのは [VehicleEntities]。 */
 internal object VehicleGeometry {
 
     /** 前輪が切れる角度の上限（度）。 */
@@ -17,13 +17,13 @@ internal object VehicleGeometry {
     // 四隅を地面からわずかに持ち上げる高さ（ブロック）。ちょうどブロックの境目だと、下のブロックに入ることがある。
     private const val CORNER_LIFT = 0.01
 
-    // モデルの前（北向きに作ってある）を車の向きに合わせるために、モデルを回す角度。
-    private const val MODEL_YAW = 0f
+    // 地面ちょうどの高さを、その上のブロックとして数えるためのずらし幅。計算の誤差で、地面のブロックに数えられることがある。
+    private const val FLOOR_MARGIN = 1e-4
 
     /** [model] の車体を、前を [heading] に向けて地面に立たせて描くための transformation。 */
     fun bodyTransformation(model: VehicleModel, heading: Float): Transformation {
         // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
-        val turned = Quaternionf().rotationY(-Math.toRadians((heading + MODEL_YAW).toDouble()).toFloat())
+        val turned = Quaternionf().rotationY(-Math.toRadians(heading.toDouble()).toFloat())
         // アイテムはモデルの中心を基準に描かれる。車はモデルの底面で地面に立つので、半分の高さだけ持ち上げる。
         return Transformation(Vector3f(0f, model.scale / 2, 0f), turned, Vector3f(model.scale), Quaternionf())
     }
@@ -79,6 +79,9 @@ internal object VehicleGeometry {
         val turned = Math.toRadians(lock * spec.turn / MAX_LOCK)
         return Quaternionf().rotationAxis(turned.toFloat(), 0f, sin(tilt).toFloat(), cos(tilt).toFloat())
     }
+
+    /** 底面の高さが [y] の車がいる、ブロックの y 座標。車が乗っている地面のブロックは数えない。 */
+    fun blockY(y: Double): Int = Location.locToBlock(y + FLOOR_MARGIN)
 
     /** 底面の中心が [ground]、前が [heading] を向いている [model] の車の、四隅の位置。地面のすぐ上の高さで返す。 */
     fun corners(model: VehicleModel, ground: Location, heading: Float): List<Location> =
