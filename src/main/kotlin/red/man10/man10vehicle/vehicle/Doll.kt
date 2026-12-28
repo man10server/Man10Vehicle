@@ -123,7 +123,7 @@ internal class Doll private constructor(val rider: Player, val body: ItemDisplay
             val view = rider.location
             val turn = Location.normalizeYaw(view.yaw - heading).coerceIn(-MAX_TURN, MAX_TURN)
             // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
-            return VehicleEntities.facing(heading, lean * HEAD_LEAN)
+            return VehicleGeometry.facing(heading, lean * HEAD_LEAN)
                 .rotateY(-Math.toRadians(turn.toDouble()).toFloat())
                 .rotateX(Math.toRadians(view.pitch.coerceIn(-MAX_NOD, MAX_NOD).toDouble()).toFloat())
         }

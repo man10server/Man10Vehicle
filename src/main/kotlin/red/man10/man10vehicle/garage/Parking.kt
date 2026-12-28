@@ -28,7 +28,7 @@ import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.LampSignal
 import red.man10.man10vehicle.vehicle.Outline
 import red.man10.man10vehicle.vehicle.ParkedVehicle
-import red.man10.man10vehicle.vehicle.VehicleEntities
+import red.man10.man10vehicle.vehicle.VehicleGeometry
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.time.Duration
 import java.time.LocalDateTime
@@ -122,7 +122,7 @@ class Parking(
             player.sendMessage(Messages.error(refusal))
             return
         }
-        if (!unrestricted && !BuildCheck.allows(player, VehicleEntities.corners(vehicle.model, at, vehicle.heading))) {
+        if (!unrestricted && !BuildCheck.allows(player, VehicleGeometry.corners(vehicle.model, at, vehicle.heading))) {
             player.sendMessage(Messages.error("ここには車を展示できません。"))
             player.sendMessage(Messages.detail("車全体が自分の建築できる土地に入るように停めてください。"))
             return
@@ -269,7 +269,7 @@ class Parking(
                 player.sendMessage(Messages.error("車の近くで実行してください。"))
                 return
             }
-            if (!BuildCheck.allows(player, VehicleEntities.corners(model, at, entry.spot.yaw))) {
+            if (!BuildCheck.allows(player, VehicleGeometry.corners(model, at, entry.spot.yaw))) {
                 player.sendMessage(Messages.error("撤去できるのは鍵を持っている人かここに建築できる人だけです。"))
                 return
             }
