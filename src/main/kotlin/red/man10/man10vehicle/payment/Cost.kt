@@ -43,7 +43,8 @@ interface Money {
     /** [player] から [amount] を取る。取れなかったときは false を返し、そのときは何も取っていない。 */
     fun take(player: Player, amount: Double): Boolean
 
-    fun give(player: Player, amount: Double)
+    /** [player] に [amount] を渡す。渡せなかったときは false を返す。 */
+    fun give(player: Player, amount: Double): Boolean
 
     /** サーバーの経済プラグインの書き方で表した [amount]。 */
     fun format(amount: Double): Component
