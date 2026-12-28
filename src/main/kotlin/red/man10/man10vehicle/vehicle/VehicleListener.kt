@@ -30,7 +30,8 @@ import red.man10.man10vehicle.message.Messages
  * プレイヤーの操作を、出ている車につなぐ。
  * 右クリックで乗る、鍵を持ってスニーク + 右クリックで展示する、左クリックでクラクション、持ち替えキーでヘッドライト。
  * 展示している車も、乗った後の操作はここで受け取る（右クリックを受け取るのは、展示の側）。
- * 乗っている間は、プレイヤーの体を車種で決めた大きさにする。降りたときは、車の横に立たせる。
+ * 乗っている間は、プレイヤーの体を車種で決めた大きさにする。代わりに人形を見せる座席では、人形の頭の中に隠れる大きさまで縮める。
+ * 降りたときは、車の横に立たせる。
  */
 internal class VehicleListener(
     private val plugin: Plugin,
@@ -39,6 +40,7 @@ internal class VehicleListener(
 ) : Listener {
 
     private val riderScaleKey = NamespacedKey(plugin, "rider_scale")
+    private val cameraKey = NamespacedKey(plugin, "rider_camera")
 
     /**
      * 車を右クリックした人を、座席に座らせる。
@@ -123,19 +125,27 @@ internal class VehicleListener(
     fun onMount(event: EntityMountEvent) {
         val player = event.entity as? Player ?: return
         val vehicle = vehicles.rideableOf(event.mount) ?: return
-        val size = player.getAttribute(Attribute.SCALE) ?: return
-        size.removeModifier(riderScaleKey)
-        val scale = vehicle.model.riderScale
-        if (scale == 1.0) return
-        // プレイヤーと一緒には保存されない形で付ける。サーバーが落ちても、小さいまま残ることがない。
-        size.addTransientModifier(AttributeModifier(riderScaleKey, scale - 1.0, AttributeModifier.Operation.MULTIPLY_SCALAR_1))
+        val hidden = vehicle.seatOn(event.mount)?.spec?.neck != null
+        multiply(player, Attribute.SCALE, riderScaleKey, vehicle.model.riderScale * if (hidden) Doll.HIDDEN_SCALE else 1.0)
+        multiply(player, Attribute.CAMERA_DISTANCE, cameraKey, if (hidden) Doll.CAMERA_DISTANCE else 1.0)
+    }
+
+    /**
+     * 乗っている間だけ、[player] の [attribute] を [by] 倍にする。1 なら、元に戻す。
+     * プレイヤーと一緒には保存されない形で付ける。サーバーが落ちても、小さいまま残ることがない。
+     */
+    private fun multiply(player: Player, attribute: Attribute, key: NamespacedKey, by: Double) {
+        val value = player.getAttribute(attribute) ?: return
+        value.removeModifier(key)
+        if (by != 1.0) value.addTransientModifier(AttributeModifier(key, by - 1.0, AttributeModifier.Operation.MULTIPLY_SCALAR_1))
     }
 
     @EventHandler(ignoreCancelled = true)
     fun onDismount(event: EntityDismountEvent) {
         val player = event.entity as? Player ?: return
         // 何から、どう降りたかに関係なく、大きさを元に戻す。しまわれる途中の車は、乗っていた人が降りる時点ではもう管理から外れている。
-        player.getAttribute(Attribute.SCALE)?.removeModifier(riderScaleKey)
+        multiply(player, Attribute.SCALE, riderScaleKey, 1.0)
+        multiply(player, Attribute.CAMERA_DISTANCE, cameraKey, 1.0)
         // プラグインの無効化で車をしまうときも全員を降ろすが、そのときはもうタスクを予約できない。
         if (!plugin.isEnabled) return
         val vehicle = vehicles.rideableOf(event.dismounted) ?: return

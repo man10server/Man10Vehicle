@@ -7,6 +7,7 @@
  *   - 土台のホイールベースや全幅を、画面で見ながら調整する。
  *   - パネルに、車の大きさ（ブロック）、タイヤの接地、面の数を表示する。素材のボタンで、選んだ箱の素材を変える。
  *   - 「ハンドル」のグループの箱を、前輪と一緒に回るハンドルとして扱う。
+ *   - 乗る人の姿勢（前傾、立ち乗りなど）を、座席の人形を画面で見ながら決める。
  *   - 車 1 台分のファイルを、リソースパックへ書き出す。サーバーに置く車種のファイルも作る。
  *
  * どこに何を書き出すかは、docs/車モデルの作り方.md のとおり。グループとテクスチャの名前には意味があり、
@@ -31,6 +32,27 @@
 	const STEERING = 'ハンドル';
 	// 座席の人形のうち、底の中心が座席の位置になる箱。
 	const DUMMY_BODY = '体';
+	// 姿勢を決めた人形の箱。腕と足は、ひじとひざで 2 つに分かれる（「先」が、手や足の先のほう）。どの箱も、X 軸で回して姿勢を付ける。
+	// ふつうの人形では、両足が 1 つの箱「足」で、腕も 1 本ずつの箱になっている。
+	const DOLL_HEAD = '頭';
+	const DOLL_TRUNK = [DUMMY_BODY, '足 右', '足 右 先', '足 左', '足 左 先'], DOLL_ARMS = ['腕 右', '腕 右 先', '腕 左', '腕 左 先'];
+	const DOLL_PARTS = [...DOLL_TRUNK, DOLL_HEAD, ...DOLL_ARMS];
+	// スキンの 1 ピクセルの大きさ（元の大きさの人で、ブロック）。人の身長は 32 ピクセル。
+	const SKIN_PIXEL = 0.9375 / 16;
+	// 乗る姿勢の例。角度は度で、腕と足は、真下に下ろすと 0、まっすぐ前に上げると 90。ひじは前へ、ひざは後ろへ曲げる角度。
+	// apart は、足の付け根の、体の中心からの距離（ピクセル）。
+	const POSES = {
+		sport: { name: '前傾（スポーツバイク）', lean: 44, arm: 58, elbow: 16, thigh: 60, knee: 92, apart: 4 },
+		upright: { name: 'またがる（ふつうのバイク）', lean: 8, arm: 48, elbow: 18, thigh: 70, knee: 75, apart: 4 },
+		stand: { name: '立ち乗り', lean: 45, arm: 45, elbow: 8, thigh: 25, knee: 48, apart: 4 },
+		relaxed: { name: 'もたれる（車）', lean: -15, arm: 60, elbow: 20, thigh: 85, knee: 25, apart: 2 },
+	};
+	// ゲームが描く、ふつうに座った姿勢。姿勢を決めていない座席は、ここから始める。
+	const SITTING = { lean: 0, arm: 36, elbow: 0, thigh: 81, knee: 0, apart: 2 };
+	// 立ち乗りとみなす、ももの角度の上限（度）と、そのとき腰を座面からどれだけ上げるか（ピクセル）。
+	const STANDING = 45, STAND_RISE = 5;
+	// 腰の関節が、座面からどれだけ上にあるか（ピクセル）。ゲームの座った姿勢と同じ高さ。
+	const HIP = 1.76;
 
 	// 土台の床のグループと、前から順に並ぶ箱。タイヤの間の 2 つは、タイヤをよけて細くする。
 	const CHASSIS = 'シャーシ';
@@ -82,6 +104,8 @@
 	const WHEEL_ONLY = 7;
 	// 立っていると、ハンドルのガラス（バイクの風防など）だけを描く。窓と同じ理由で、ハンドルとも別に表示する。
 	const STEERING_GLASS_ONLY = 8;
+	// 1 つ目が立っていると、座席の人形だけを描く。どの部分を描くかは、strings の最初で伝わる。2 つ目は、腕の細い人形。
+	const DOLL_ONLY = 9, SLIM_ARMS = 10;
 	// 塗装の絵の一番明るい色を決めるとき、小さな照り返しに引きずられないよう、明るいほうから数えて除く点の割合。
 	const STRAY = 0.01;
 	// バイクのハンドルとフォークが、前輪をいっぱいに切ったときに回る角度（度）。
@@ -318,7 +342,10 @@
 
 	const isWheelShapes = node => node instanceof Group && node.name.normalize('NFC').trim() === WHEEL_SHAPES;
 
-	/** 座席の人形ごとの、座面の中心の位置。最初の 1 つが運転席。 */
+	/**
+	 * 座席の人形ごとの、座面の中心の位置。最初の 1 つが運転席。
+	 * [doll] は、姿勢を決めた人形の、名前から箱を引く表。姿勢を決めていない、ふつうの人形なら null。
+	 */
 	function seatsOf() {
 		const seats = [];
 		for (const parent of groupsNamed(SEATS)) {
@@ -327,11 +354,14 @@
 				const cubes = group.children.filter(child => child instanceof Cube);
 				const body = cubes.find(cube => cube.name.startsWith(DUMMY_BODY)) || cubes[0];
 				if (!body) continue;
-				seats.push({
-					name: group.name,
-					cubes,
-					at: [(body.from[0] + body.to[0]) / 2, Math.min(body.from[1], body.to[1]), (body.from[2] + body.to[2]) / 2],
-				});
+				const doll = cubes.some(cube => cube.name === '足 右') ? Object.fromEntries(DOLL_PARTS.map(name => [name, cubes.find(cube => cube.name === name)])) : null;
+				let at = [(body.from[0] + body.to[0]) / 2, Math.min(body.from[1], body.to[1]), (body.from[2] + body.to[2]) / 2];
+				if (doll) {
+					// 姿勢を決めた人形では、体の箱の底が腰の関節で、座面より少し上にある。体の幅は 8 ピクセル。
+					at = turned(at, boxOf(body, { errors: [] }).rotation);
+					at[1] -= HIP * Math.abs(body.to[0] - body.from[0]) / 8;
+				}
+				seats.push({ name: group.name, group, cubes, doll, at });
 			}
 		}
 		return seats;
@@ -397,6 +427,97 @@
 			centre: (bounds.from[2] + bounds.to[2]) / 2,
 		};
 	}
+
+	// --- 座席の人形 -----------------------------------------------------------------------------
+
+	/**
+	 * スキンを写す箱 [box] を、スキンの 1 ピクセルを 1 枚の面にした、モデルの箱にする。大きさは [width]×[height]×[depth] ピクセル。
+	 *
+	 * 絵を貼る代わりに、面ごとに番号（tintindex）を付けて、プラグインが 1 面ずつ色を塗る。番号は [first] から始めて、
+	 * 上の段から順に、前・後ろ・右・左、最後に上と下の面。どの向きも、スキンの絵の左上から数える。
+	 * この順番は、プラグインの Skin.kt と揃えてある。どちらかを変えるときは、もう一方も同じように変える。
+	 */
+	function skinned(box, [width, height, depth], first) {
+		const step = [width, height, depth].map((count, axis) => (box.to[axis] - box.from[axis]) / count), ring = 2 * (width + depth);
+		const pieces = [];
+		// 向かい合う 2 面は、1 つの箱にまとめる。
+		const add = (spans, faces) => {
+			const from = box.from.slice(), to = box.to.slice();
+			for (const [axis, index] of spans) [from[axis], to[axis]] = [box.from[axis] + step[axis] * index, box.from[axis] + step[axis] * (index + 1)];
+			pieces.push(settled({ ...box, from, to, faces: Object.fromEntries(Object.entries(faces).map(([side, tint]) => [side, { tint: first + tint, rotation: 0 }])) }));
+		};
+		for (let row = 0; row < height; row++) {
+			const y = [1, height - 1 - row], at = row * ring;
+			// 車の前は -z。乗る人の右は +x で、前から見た絵では左になる。
+			for (let x = 0; x < width; x++) add([[0, x], y], { north: at + width - 1 - x, south: at + width + x });
+			for (let z = 0; z < depth; z++) add([[2, z], y], { east: at + 2 * width + depth - 1 - z, west: at + 2 * width + depth + z });
+		}
+		for (let z = 0; z < depth; z++) {
+			for (let x = 0; x < width; x++) {
+				const at = height * ring + (depth - 1 - z) * width + width - 1 - x;
+				add([[0, x], [2, z]], { up: at, down: at + width * depth });
+			}
+		}
+		return { pieces, next: first + height * ring + 2 * width * depth };
+	}
+
+	/** 腕の箱 [box] を、細い腕のスキン（幅 3 ピクセル）の太さにしたもの。体の側は動かさない。 */
+	function slimmed(box) {
+		const from = box.from.slice(), to = box.to.slice(), narrower = (to[0] - from[0]) / 4;
+		if (box.name.includes('右')) to[0] -= narrower;
+		else from[0] += narrower;
+		return { ...box, from, to };
+	}
+
+	/** 人形 [doll] の、首の付け根の位置。頭の箱の、底の中心。 */
+	function neckOf(doll) {
+		const { from, to, rotation } = boxOf(doll[DOLL_HEAD], { errors: [] });
+		return turned([(from[0] + to[0]) / 2, from[1], (from[2] + to[2]) / 2], rotation);
+	}
+
+	/** 座面の中心が [at] で、姿勢が [pose] の人形の箱。[pixel] は、スキンの 1 ピクセルの大きさ（モデルの単位）。 */
+	function posed(at, pose, pixel) {
+		// 関節 [joint] から、[angle] 度の向きへ [length] ピクセル進んだ位置。0 度が真下、90 度が前。
+		const along = (joint, length, angle) => {
+			const radians = angle * Math.PI / 180;
+			return [joint[0], joint[1] - length * pixel * Math.cos(radians), joint[2] - length * pixel * Math.sin(radians)];
+		};
+		// 関節 [origin] で回す箱。[low] と [high] は、関節から測った上下の端。
+		const part = (name, origin, [width, depth], low, high, angle) => ({
+			name, origin, angle,
+			from: [origin[0] - width / 2 * pixel, origin[1] + low * pixel, origin[2] - depth / 2 * pixel],
+			to: [origin[0] + width / 2 * pixel, origin[1] + high * pixel, origin[2] + depth / 2 * pixel],
+		});
+		const waist = [at[0], at[1] + HIP * pixel, at[2]], neck = along(waist, -12, -pose.lean), chest = along(waist, -10, -pose.lean);
+		const parts = [part(DUMMY_BODY, waist, [8, 4], 0, 12, -pose.lean), part(DOLL_HEAD, neck, [8, 8], 0, 8, 0)];
+		for (const [side, sign] of [['右', 1], ['左', -1]]) {
+			const hip = [waist[0] + sign * pose.apart * pixel, waist[1], waist[2]], shoulder = [chest[0] + sign * 6 * pixel, chest[1], chest[2]];
+			// ひじとひざの先は、ほんの少し細くする。同じ太さだと、曲げた関節で面が重なってちらつく。
+			parts.push(
+				part(`足 ${side}`, hip, [4, 4], -6, 0, pose.thigh),
+				part(`足 ${side} 先`, along(hip, 6, pose.thigh), [3.9, 3.9], -6, 0, pose.thigh - pose.knee),
+				part(`腕 ${side}`, shoulder, [4, 4], -4, 2, pose.arm),
+				part(`腕 ${side} 先`, along(shoulder, 4, pose.arm), [3.9, 3.9], -6, 0, pose.arm + pose.elbow),
+			);
+		}
+		return parts;
+	}
+
+	/** 人形 [doll] のいまの姿勢。腕と足は、右側で測る。 */
+	function poseOf(doll, pixel) {
+		const angle = name => doll[name].rotation[0], middle = name => (doll[name].from[0] + doll[name].to[0]) / 2;
+		return {
+			lean: round(-angle(DUMMY_BODY), 1),
+			arm: round(angle('腕 右'), 1),
+			elbow: round(angle('腕 右 先') - angle('腕 右'), 1),
+			thigh: round(angle('足 右'), 1),
+			knee: round(angle('足 右') - angle('足 右 先'), 1),
+			apart: round((middle('足 右') - middle(DUMMY_BODY)) / pixel, 2),
+		};
+	}
+
+	/** 乗る人の、スキンの 1 ピクセルの大きさ（モデルの単位）。 */
+	const pixelIn = settings => SKIN_PIXEL * settings.rider_scale / unitOf(settings);
 
 	// --- 面を整理する ---------------------------------------------------------------------------
 
@@ -591,6 +712,13 @@
 		if (!size) errors.push('車体の箱がありません');
 		if (!wheels.some(wheel => wheel.steers)) errors.push(`「${FRONT_WHEEL}」のグループがありません`);
 		if (!seats.length) errors.push(`「${SEATS}」のグループに人形がありません`);
+		for (const { name, cubes, doll } of seats) {
+			const missing = doll ? DOLL_PARTS.filter(part => !doll[part]) : [];
+			if (missing.length) errors.push(`「${name}」の人形に、${missing.map(part => `「${part}」`).join('')}の箱がありません。パネルの「乗る姿勢」で、姿勢を選び直してください`);
+			if (!doll && cubes.some(cube => cube.rotation.some(angle => Math.abs(angle) > 1e-4))) {
+				warnings.push(`「${name}」の人形の箱を回しても、ゲームでの姿勢は変わりません。姿勢は、パネルの「乗る姿勢」で決めてください`);
+			}
+		}
 		if (errors.length) return { problems };
 
 		// 車の前後の中心を、モデルの中心（z = 8）に合わせる。作る人は、中心を気にしなくてよい。
@@ -709,6 +837,47 @@
 		const add = (name, json) => {
 			save(name, json);
 			return shown(name);
+		};
+
+		/** 姿勢を決めた座席の人形を、[car] に足す。そういう座席がなければ、[car] のまま。 */
+		const withDolls = car => {
+			const cases = [];
+			// 箱 [each] から、人形のモデルを 1 つ作る。[each] は、箱と、その大きさ（ピクセル）の組。色の番号は [first] から始める。
+			const draw = (name, each, first = 0) => {
+				let next = first;
+				const elements = each.flatMap(([box, size]) => {
+					const made = skinned(box, size, next);
+					next = made.next;
+					return made.pieces;
+				}).map(piece => ({
+					from: piece.from.map(value => round(value)), to: piece.to.map(value => round(value)),
+					...(piece.rotation ? { rotation: { angle: round(piece.rotation.angle), axis: 'xyz'[piece.rotation.axis], origin: piece.rotation.origin.map(value => round(value)) } } : {}),
+					faces: Object.fromEntries(Object.entries(piece.faces).map(([side, { tint }]) => [side, { uv: [0, 0, 16, 16], texture: '#white', tintindex: tint }])),
+				}));
+				const texture = `${COMMON}/white`;
+				commons.add('white');
+				// 塗装の番号を詰める処理に入らないよう、文章にして持つ。
+				files[`models/${ref}/${name}.json`] = modelText({ format_version: '1.21.6', parent: `${ref}/base`, textures: { white: texture, particle: texture }, elements });
+				return {
+					model: { type: 'minecraft:model', model: `minecraft:${ref}/${name}`, tints: Array.from({ length: next }, (_, index) => ({ type: 'custom_model_data', index, default: 0x888888 })) },
+					next, elements,
+				};
+			};
+			for (const [index, { name, doll }] of seats.entries()) {
+				if (!doll) continue;
+				const boxes = names => names.map(part => move(boxOf(doll[part], problems), [0, 0, shift]));
+				const trunk = draw(`doll_${index + 1}`, boxes(DOLL_TRUNK).map(box => [box, box.name === DUMMY_BODY ? [8, 12, 4] : [4, 6, 4]]));
+				const arms = draw(`doll_${index + 1}_arms`, boxes(DOLL_ARMS).map(box => [box, [4, 6, 4]]), trunk.next);
+				const slim = draw(`doll_${index + 1}_slim_arms`, boxes(DOLL_ARMS).map(box => [slimmed(box), [3, 6, 4]]), trunk.next);
+				if ([trunk, arms, slim].some(({ elements }) => elements.some(({ from, to }) => [...from, ...to].some(value => value < -16 || value > 32)))) {
+					errors.push(`「${name}」の人形が、モデルを置ける範囲からはみ出しています。車を小さく作って「大きさの倍率」を上げてください`);
+				}
+				cases.push([String(index + 1), { type: 'minecraft:composite', models: [trunk.model, flagged(SLIM_ARMS, slim.model, arms.model)] }]);
+			}
+			if (!cases.length) return car;
+			// 頭は、首の付け根を中心に回す。1 ピクセルを 1 単位にして、大きさはプラグインが決める。
+			const head = draw('doll_head', [[{ name: DOLL_HEAD, from: [4, 8, 4], to: [12, 16, 12], rotation: null }, [8, 8, 8]]]);
+			return flagged(DOLL_ONLY, chosen(0, cases, head.model), car);
 		};
 
 		// 車体。窓は、向こう側が先に描かれるよう、別のモデルにして最後に重ねる。
@@ -886,6 +1055,7 @@
 		}
 		if (pane) car = flagged(STEERING_GLASS_ONLY, add('steering_glass_turn', model(around, material => material.glass)), car);
 		car = flagged(WHEEL_ONLY, wheel, car);
+		car = withDolls(car);
 		if (boxes > MAX_BOXES) warnings.push(`車体のポリゴン（箱）が ${boxes} 個あります。${MAX_BOXES} 個以下が目安です（多いほどゲームが重くなります。ホイールは数えません）`);
 
 		// 画面のスロットに、斜めから見た車がちょうど収まる大きさにする。
@@ -927,13 +1097,19 @@
 		}
 
 		// 座席。人形の頭が、屋根などに当たっていないかも確かめる。
-		const seatLines = seats.map(({ name, at }) => {
-			const scale = settings.rider_scale / unit;
-			const head = { from: [at[0] - 0.235 * scale, at[1] + 0.9 * scale, at[2] - 0.235 * scale], to: [at[0] + 0.235 * scale, at[1] + 1.2 * scale, at[2] + 0.235 * scale] };
+		const ahead = z => (8 - z - shift) * unit;
+		const seatLines = seats.map(({ name, at, doll }) => {
+			const scale = settings.rider_scale / unit, neck = doll && neckOf(doll);
+			// 頭の中心の高さは、座面から 1.05 ブロック、首から 4 ピクセル。
+			const face = neck ? [neck[0], neck[1] + 4 * SKIN_PIXEL * scale, neck[2]] : [at[0], at[1] + 1.05 * scale, at[2]];
+			const head = { from: [face[0] - 0.235 * scale, face[1] - 0.15 * scale, face[2] - 0.235 * scale], to: [face[0] + 0.235 * scale, face[1] + 0.15 * scale, face[2] + 0.235 * scale] };
 			const hit = body.find(box => !box.rotation && !usesMaterial(box, material => material.glass)
 				&& [0, 1, 2].every(axis => box.from[axis] < head.to[axis] && head.from[axis] < box.to[axis]));
 			if (hit) warnings.push(`「${name}」の人の頭が「${hit.name}」に当たっています。座席を下げるか、「乗る人の大きさ」を小さくしてください`);
-			return { right: (at[0] - 8) * unit, up: at[1] * unit, forward: (8 - at[2] - shift) * unit };
+			return {
+				right: (at[0] - 8) * unit, up: at[1] * unit, forward: ahead(at[2]),
+				doll: neck && { right: (neck[0] - 8) * unit, up: neck[1] * unit, forward: ahead(neck[2]) },
+			};
 		});
 
 		const placesOf = wheel => (isCentral(wheel) ? [0] : [1, -1]).map(side => ({ right: side * (wheel.centre[0] - 8) * unit, forward: (8 - wheel.centre[2] - shift) * unit, steers: wheel.steers }));
@@ -968,13 +1144,14 @@
 	function configOf(settings, { size, seats, radius, places, glass, steering, lean, colors, options }) {
 		const number = value => String(round(value, 2));
 		const snug = value => String(round(Math.ceil(value * 20 - 0.6) / 20, 2));
+		const spot = ({ right, up, forward }) => `right: ${number(right)}, up: ${number(up)}, forward: ${number(forward)}`;
 		const lines = [
 			`name: ${quoted(settings.name.trim())}`,
 			`custom_model_data: ${settings.number}`,
 			`scale: ${settings.scale}`,
 			`size: { width: ${snug(size.width)}, length: ${snug(size.length)}, height: ${snug(size.height)} }`,
 			'seats:',
-			...seats.map(seat => `  - { right: ${number(seat.right)}, up: ${number(seat.up)}, forward: ${number(seat.forward)} }`),
+			...seats.map(seat => `  - { ${spot(seat)}${seat.doll ? `, doll: { ${spot(seat.doll)} }` : ''} }`),
 			`rider_scale: ${settings.rider_scale}`,
 			'performance:',
 			`  max_speed_kmh: ${settings.max_speed_kmh}`,
@@ -1008,6 +1185,16 @@
 	// 車を登録するアイテムと、登録のない番号で表示するもの（ゲームの元の見た目）。
 	const ITEM = 'golden_shovel';
 	const UNREGISTERED = { type: 'minecraft:model', model: 'minecraft:item/golden_shovel' };
+
+	// 1 行に書く色の一覧の、最も短い長さ。人形のモデルは 1000 以上の色を受け取るので、1 色ずつ改行すると、ファイルがとても長くなる。
+	const LONG_TINTS = 50;
+
+	/** [value] を、[step] で字下げした JSON の文章にする。長い色の一覧（tints）だけは、1 行にまとめる。 */
+	function laidOut(value, step) {
+		const packed = [];
+		const text = JSON.stringify(value, (key, each) => key === 'tints' && each.length >= LONG_TINTS ? `tints ${packed.push(JSON.stringify(each)) - 1}` : each, step);
+		return text.replace(/("tints": )"tints (\d+)"/g, (_, key, index) => key + packed[index]);
+	}
 
 	/** 番号の登録（items/golden_shovel.json）の内容 [current] に、[number] 番として [model] を足す。ほかの番号は変えない。書き込む文章は [registered] が作る。 */
 	function register(current, number, model, id) {
@@ -1086,7 +1273,7 @@
 		const step = indent.length && indent.length % 3 === 0 ? indent.slice(0, indent.length / 3) : '  ';
 		// ほかの番号が 17.0 のように書かれていれば、同じ書き方にする。
 		const decimal = entries.some(entry => /"threshold"\s*:\s*-?\d+\.\d/.test(entry.text));
-		const written = JSON.stringify({ threshold, model }, null, step)
+		const written = laidOut({ threshold, model }, step)
 			.replace(/("threshold": -?\d+)(,?)$/m, (all, number, comma) => decimal ? `${number}.0${comma}` : all)
 			.split('\n').join(eol + indent);
 		const thresholdOf = entry => JSON.parse(entry.text).threshold;
@@ -1107,7 +1294,7 @@
 	 * ほかのアイテムと一緒に使うファイルなので、この車の項目だけを書き換え、ほかの部分は 1 文字も変えない。
 	 */
 	function registered(text, number, model, id) {
-		const whole = definition => JSON.stringify(definition, null, 2) + '\n';
+		const whole = definition => laidOut(definition, 2) + '\n';
 		if (text === null) return whole(register(null, number, model, id));
 		// 番号がほかのアイテムと重なっていないかは、ここで確かめる。
 		const definition = register(JSON.parse(text), number, model, id);
@@ -1143,7 +1330,7 @@
 		const meta = path.join(pack, 'pack.mcmeta');
 		if (!fs.existsSync(meta)) writes.push([meta, JSON.stringify({ pack: { pack_format: 64, description: 'Man10Vehicle' } }, null, 2) + '\n']);
 		for (const [name, content] of Object.entries(built.files)) {
-			const data = content instanceof HTMLCanvasElement ? png(content) : modelText(content);
+			const data = content instanceof HTMLCanvasElement ? png(content) : typeof content === 'string' ? content : modelText(content);
 			writes.push([path.join(assets, ...name.split('/')), data]);
 		}
 		// 共通のテクスチャは、Man10 のリソースパックには初めから入っている。入っていないパックにだけ足す。
@@ -1478,6 +1665,150 @@
 		}).show();
 	}
 
+	// --- 乗る姿勢 -------------------------------------------------------------------------------
+
+	/** 座席ごとの姿勢を、画面で見ながら決める。決めるまでは、人形の箱は変えずに、見本だけを画面に出す。 */
+	function editPose() {
+		const settings = settingsOf(Project), unit = unitOf(settings), pixel = pixelIn(settings), seats = seatsOf();
+		if (!seats.length) return Blockbench.showQuickMessage(`「${SEATS}」のグループに人形がありません`, 3000);
+		const broken = seats.map(({ doll }) => !!doll && DOLL_PARTS.some(part => !doll[part]));
+		// 画面の欄の値にした姿勢。位置はブロックで、車の設定やほかの箱と同じ測り方にする。
+		const read = ({ doll, at }, index) => ({ ...(doll && !broken[index] ? poseOf(doll, pixel) : SITTING), up: round(at[1] * unit, 2), forward: round((8 - at[2]) * unit, 2) });
+		const edits = seats.map((seat, index) => ({ posed: !!seat.doll, changed: false, values: read(seat, index) }));
+		const partsOf = index => {
+			const { values } = edits[index];
+			return posed([seats[index].at[0], values.up / unit, 8 - values.forward / unit], values, pixel);
+		};
+
+		const sample = new THREE.Object3D(), material = new THREE.MeshLambertMaterial({ color: 0xe0b080 }), dark = new THREE.MeshLambertMaterial({ color: 0x6080a0 });
+		Project.model_3d.add(sample);
+		const clear = () => {
+			for (const mesh of sample.children) mesh.geometry.dispose();
+			sample.clear();
+		};
+		/** 変えた座席の人形を隠して、代わりに見本を出す。 */
+		const draw = () => {
+			clear();
+			seats.forEach(({ cubes }, index) => {
+				const { changed, posed: shown } = edits[index];
+				for (const cube of cubes) cube.mesh.visible = cube.visibility && !(changed && shown);
+				if (!changed || !shown) return;
+				for (const { name, origin, angle, from, to } of partsOf(index)) {
+					const size = to.map((value, axis) => value - from[axis]);
+					const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), name === DUMMY_BODY || name.startsWith('足') ? dark : material);
+					mesh.geometry.translate(...from.map((value, axis) => value + size[axis] / 2 - origin[axis]));
+					mesh.position.set(...origin);
+					mesh.rotation.x = angle * Math.PI / 180;
+					sample.add(mesh);
+				}
+			});
+		};
+		const close = () => {
+			clear();
+			sample.removeFromParent();
+			material.dispose();
+			dark.dispose();
+			for (const { cubes } of seats) for (const cube of cubes) if (cube.mesh) cube.mesh.visible = cube.visibility;
+		};
+
+		const KEYS = Object.keys(edits[0].values);
+		const slider = (key, label, min, max, step, description) => ({ [key]: { type: 'range', label, value: edits[0].values[key], min, max, step, editable_range_label: true, description } });
+		const kinds = { keep: '選ぶと、目安の姿勢が入ります', plain: 'ふつうに座る（ゲームの座り姿勢）', ...Object.fromEntries(Object.entries(POSES).map(([key, { name }]) => [key, name])) };
+		let current = 0, kind = 'keep';
+		new Dialog({
+			id: ID + '_pose',
+			title: '乗る姿勢',
+			width: 620,
+			darken: false,
+			buttons: ['決定', 'やめる'],
+			form: {
+				...(seats.length > 1 ? { seat: { type: 'select', label: '座席', value: '0', options: Object.fromEntries(seats.map(({ name }, index) => [String(index), name])) } } : {}),
+				kind: { type: 'select', label: '姿勢', value: 'keep', options: kinds },
+				...slider('lean', '体を前に倒す', -45, 90, 1, '度。マイナスにすると、後ろにもたれます'),
+				...slider('arm', '腕を上げる', -45, 180, 1, '度。0 で真下、90 でまっすぐ前'),
+				...slider('elbow', 'ひじを曲げる', 0, 140, 1, '度'),
+				...slider('thigh', 'ももを上げる', -45, 120, 1, '度。0 で真下、90 でまっすぐ前'),
+				...slider('knee', 'ひざを曲げる', 0, 150, 1, '度'),
+				...slider('apart', '足の開き', 2, 6, 0.05, 'スキンのピクセル。2 で閉じた足'),
+				...slider('up', '腰の高さ', 0, 4, 0.01, '地面からお尻の下まで（ブロック）'),
+				...slider('forward', '腰の前後', -4, 4, 0.01, '画面の中心から前へ（ブロック）'),
+				note: { type: 'info', text: '手がハンドルに、足がステップに届くように決めます。姿勢を決めた座席では、乗った人の代わりに、その人のスキンを写した人形が表示されます。防具と、手に持った物は表示されません。頭は、乗った人が見ている向きを向きます。' },
+			},
+			onOpen() {
+				// 車が見えるよう、左に寄せる。
+				this.object.style.left = '12px';
+				for (const node of [this.object, ...this.object.querySelectorAll('.form')]) node.style.setProperty('--max_label_width', '150px');
+			},
+			onFormChange(form) {
+				const chosenSeat = Number(form.seat ?? 0);
+				if (chosenSeat !== current) {
+					current = chosenSeat;
+					kind = 'keep';
+					this.setFormValues({ kind, ...edits[current].values }, false);
+					return;
+				}
+				const edit = edits[current];
+				if (form.kind !== kind) {
+					kind = form.kind;
+					if (kind === 'keep') return;
+					const seated = edit.values.up - (edit.posed && edit.values.thigh < STANDING ? STAND_RISE * pixel * unit : 0);
+					const { name, ...pose } = POSES[kind] ?? { ...SITTING };
+					const up = round(seated + (pose.thigh < STANDING ? STAND_RISE * pixel * unit : 0), 2);
+					Object.assign(edit, { posed: kind !== 'plain', changed: true, values: { ...pose, up, forward: edit.values.forward } });
+					this.setFormValues(edit.values, false);
+				} else {
+					Object.assign(edit, { posed: true, changed: true, values: Object.fromEntries(KEYS.map(key => [key, form[key]])) });
+				}
+				draw();
+			},
+			onConfirm() {
+				close();
+				applyPoses(seats, edits.map(({ posed: shown, changed }, index) => changed ? (shown ? partsOf(index) : sittingDoll([seats[index].at[0], edits[index].values.up / unit, 8 - edits[index].values.forward / unit], pixel)) : null));
+			},
+			onCancel: close,
+		}).show();
+	}
+
+	/** 座面の中心が [at] の、ふつうに座る人形の箱。テンプレートの人形と同じ形。 */
+	function sittingDoll(at, pixel) {
+		const part = (name, from, to) => {
+			const [low, high] = [from, to].map(corner => corner.map((value, axis) => at[axis] + value * pixel));
+			return { name, from: low, to: high, origin: low.map((value, axis) => (value + high[axis]) / 2), angle: 0 };
+		};
+		return [
+			part(DUMMY_BODY, [-4, 0, -2], [4, 13.6, 2]), part(DOLL_HEAD, [-4, 13.6, -4], [4, 21.6, 4]), part('足', [-4, 0, -13.6], [4, 4, -2]),
+			part('腕 右', [4, 1.7, -2], [8, 13.6, 2]), part('腕 左', [-8, 1.7, -2], [-4, 13.6, 2]),
+		];
+	}
+
+	/** 座席 [seats] の人形の箱を、[parts] のものに置き換える。null の座席は、そのままにする。 */
+	function applyPoses(seats, parts) {
+		const targets = seats.map((seat, index) => ({ ...seat, parts: parts[index] })).filter(({ parts }) => parts);
+		if (!targets.length) return;
+		Undo.initEdit({ elements: targets.flatMap(({ cubes }) => cubes), outliner: true, selection: true });
+		const made = targets.flatMap(({ group, cubes, parts }) => {
+			const texture = Object.values(cubes[0].faces).find(face => face.texture)?.texture;
+			// 同じ名前の箱は作り直さず、形だけを変える。
+			const left = cubes.slice();
+			const placed = parts.map(({ name, from, to, origin, angle }) => {
+				const found = left.findIndex(cube => cube.name === name), cube = found < 0 ? new Cube({ name, box_uv: false, autouv: 0 }) : left.splice(found, 1)[0];
+				const [low, high, pivot] = [from, to, origin].map(point => point.map(value => round(value)));
+				cube.extend({ from: low, to: high, origin: pivot, rotation: [round(angle, 2), 0, 0] });
+				if (found < 0) {
+					for (const side of SIDES) cube.faces[side].extend({ texture, uv: [0, 0, 4, 4] });
+					cube.addTo(group).init();
+				}
+				return cube;
+			});
+			for (const cube of left) cube.remove();
+			return placed;
+		});
+		Canvas.updateView({ elements: made, element_aspects: { transform: true, geometry: true, faces: true, uv: true }, selection: true });
+		Undo.finishEdit('乗る姿勢を決める', { elements: made, outliner: true, selection: true });
+		updateSelection();
+		refresh();
+	}
+
 	function groundWheels() {
 		const cubes = wheelsOf().flatMap(wheel => cubesOf(wheel.group));
 		if (cubes.length) editCubes('タイヤを地面に付ける', cubes, () => fitWheels());
@@ -1722,7 +2053,7 @@
 	let panel;
 
 	function status() {
-		if (!isCar()) return { size: null, wheel: '', grounded: true, boxes: 0, materials: [], ready: false, chassis: false, steering: '' };
+		if (!isCar()) return { size: null, wheel: '', grounded: true, boxes: 0, materials: [], ready: false, chassis: false, steering: '', poses: '' };
 		const settings = settingsOf(Project), unit = unitOf(settings), ignored = { errors: [] };
 		const body = bodyNodes().flatMap(node => boxesIn(node, ignored)), wheels = wheelsOf(), size = sizeOf(outerBoxes(body, wheels));
 		removeHidden(body);
@@ -1738,6 +2069,7 @@
 				: `地面${off > 0 ? 'から' : 'に'} ${Math.abs(Math.round(off * 100))} cm ${off > 0 ? '浮いています' : '埋まっています'}`,
 			boxes: body.length + (steeringGroup() ? cubesOf(steeringGroup()).length : 0),
 			steering: steeringGroup() && cubesOf(steeringGroup()).length ? `箱 ${cubesOf(steeringGroup()).length} 個・前輪と一緒に回ります` : 'ありません（回りません）',
+			poses: seatsOf().map(({ name, doll }) => `${name}: ${doll ? '人形の姿勢' : 'ふつうに座る'}`).join('、'),
 			materials: Texture.all.map(texture => ({ uuid: texture.uuid, name: nameOf(texture).replace(/^リム\s+[a-z0-9_]+\s+/, 'リム '), source: texture.source })).filter(material => material.name !== '人形'),
 		};
 	}
@@ -1768,13 +2100,14 @@
 	`;
 
 	const component = {
-		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, boxes: 0, materials: [], chassis: false, steering: '' }, guide: true }),
+		data: () => ({ car: { ready: false, name: '', size: null, wheel: '', grounded: true, boxes: 0, materials: [], chassis: false, steering: '', poses: '' }, guide: true }),
 		methods: {
 			settings: () => editSettings(),
 			base: () => editBase(),
 			send: () => exportCar(),
 			ground: () => groundWheels(),
 			steer: () => makeSteering(),
+			pose: () => editPose(),
 			apply: material => applyMaterial(Texture.all.find(texture => texture.uuid === material.uuid)),
 			toggle() {
 				this.guide = guides.shown = !guides.shown;
@@ -1789,6 +2122,7 @@
 					<tr><td>全高</td><td>{{ car.size.height }} ブロック</td></tr>
 					<tr><td>タイヤ</td><td :class="{ bad: !car.grounded }">{{ car.wheel }}</td></tr>
 					<tr><td>ハンドル</td><td>{{ car.steering }}</td></tr>
+					<tr><td>乗る姿勢</td><td>{{ car.poses }}</td></tr>
 					<tr><td>車体のポリゴン</td><td :class="{ bad: car.boxes > ${MAX_BOXES} }">{{ car.boxes }} 個（目安は ${MAX_BOXES} 個まで）</td></tr>
 				</table>
 				<h3>選んだ箱の素材を変える</h3>
@@ -1799,6 +2133,7 @@
 					<button v-if="!car.grounded" @click="ground">タイヤを地面に付ける</button>
 					<button v-if="car.chassis" @click="base">土台を調整</button>
 					<button @click="steer" title="選んだ箱を「ハンドル」のグループに入れます。このグループの箱が、前輪と一緒に回ります">選んだ箱をハンドルにする</button>
+					<button @click="pose" title="前傾や立ち乗りなど、乗る人の姿勢を決めます">乗る姿勢</button>
 					<button @click="toggle">{{ guide ? '目安を隠す' : '目安を表示する' }}</button>
 					<button @click="settings">車の設定</button>
 					<button @click="send">書き出し</button>
@@ -1893,6 +2228,7 @@
 			const actions = [
 				new Action(ID + '_settings', { name: '車の設定', icon: 'tune', condition: isCar, click: editSettings }),
 				new Action(ID + '_base', { name: '土台を調整', icon: 'straighten', condition: () => isCar() && !!measureBase(), click: editBase }),
+				new Action(ID + '_pose', { name: '乗る姿勢', icon: 'airline_seat_recline_normal', condition: isCar, click: editPose }),
 				new Action(ID + '_export', { name: '車を書き出す', icon: 'directions_car', condition: isCar, click: exportCar }),
 			];
 			for (const action of actions) MenuBar.addAction(action, 'tools');

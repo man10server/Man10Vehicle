@@ -4,7 +4,9 @@ import org.bukkit.Location
 import org.bukkit.block.BlockFace
 import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.Display
+import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
+import org.bukkit.util.Transformation
 import red.man10.man10vehicle.model.VehicleModel
 
 /** 座席 1 つ。[carrier] は、座った人を乗せる見えないエンティティ。車の最初の座席が運転席。 */
@@ -12,6 +14,12 @@ class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
     val rider: Player? get() = carrier.passengers.firstNotNullOfOrNull { it as? Player }
 
     internal val view = RiderView()
+
+    // 座っている人の代わりに見せている人形。見せていなければ null。
+    internal var doll: Doll? = null
+
+    // 前の tick に座っていた人。人形を見せる座席でだけ覚えておく。
+    internal var riderBefore: Player? = null
 }
 
 /**
@@ -21,6 +29,9 @@ class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
 internal class Seats private constructor(private val model: VehicleModel, val all: List<Seat>) {
 
     val hasRiders: Boolean get() = all.any { it.rider != null }
+
+    /** 座っている人の代わりに見せている人形。 */
+    val dolls: List<Doll> get() = all.mapNotNull { it.doll }
 
     /** 運転席に座っている人。いなければ null。 */
     val driver: Player? get() = all.first().rider
@@ -36,7 +47,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
     fun nearest(player: Player, mayDrive: Boolean, ground: Location, heading: Float): Seat? {
         val from = player.location
         return all.filter { it.rider == null && (mayDrive || it !== all.first()) }
-            .minByOrNull { locationOf(it.spec, ground, heading).distanceSquared(from) }
+            .minByOrNull { locationOf(model, it.spec, ground, heading).distanceSquared(from) }
     }
 
     /** [player] を [seat] に座らせる。ほかのプラグインなどに止められたら false。 */
@@ -47,6 +58,37 @@ internal class Seats private constructor(private val model: VehicleModel, val al
         } finally {
             seating = null
         }
+    }
+
+    /**
+     * 姿勢を決めた座席に人が座っていれば、人形を見せて、頭をその人の視線に合わせる。降りていれば、人形を消す。毎 tick 呼ぶ。
+     * 車体 [body] は、前が [heading] を向いて、右に [lean] 度だけ傾いている。[pose] は、それを描く transformation を返す。
+     * 新しく人形を出したら true を返す。
+     */
+    fun dress(skins: Skins, body: ItemDisplay, heading: Float, lean: Double, pose: () -> Transformation): Boolean {
+        var added = false
+        for ((index, seat) in all.withIndex()) {
+            if (seat.spec.neck == null) continue
+            // 死んだ人は、復活するまで座席に残る。
+            val rider = seat.rider?.takeUnless { it.isDead }
+            // 座ったばかりの本人には、サーバーは、同じ tick のうちに変わった乗客を知らせない。すぐに人形の頭を座席に乗せると、
+            // 本人の画面でだけ、頭が座席に付いてこない。次の tick まで待つ。
+            val settled = rider == seat.riderBefore
+            seat.riderBefore = rider
+            seat.doll?.let { doll ->
+                if (doll.rider == rider) {
+                    doll.look(heading, lean)
+                    continue
+                }
+                doll.remove()
+                seat.doll = null
+            }
+            if (rider == null || !settled) continue
+            val skin = skins.of(rider) ?: continue
+            seat.doll = Doll.spawn(model, index, rider, skin, body, seat.carrier, pose(), heading, lean)
+            added = true
+        }
+        return added
     }
 
     /** [seat] から降りた人が立つ場所。座席のある側の、車のすぐ横の地面。そこが塞がっていれば null。 */
@@ -72,7 +114,10 @@ internal class Seats private constructor(private val model: VehicleModel, val al
     /** 全員を降ろしてから、座席をワールドから消す。 */
     fun remove(ground: Location, heading: Float) {
         all.forEach { unseat(it, ground, heading) }
-        all.forEach { it.carrier.remove() }
+        all.forEach {
+            it.doll?.remove()
+            it.carrier.remove()
+        }
     }
 
     companion object {
@@ -83,7 +128,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
         fun spawn(model: VehicleModel, ground: Location, heading: Float): Seats = Seats(
             model,
             model.seats.map { spec ->
-                val carrier = ground.world.spawn(locationOf(spec, ground, heading), BlockDisplay::class.java) { carrier ->
+                val carrier = ground.world.spawn(locationOf(model, spec, ground, heading), BlockDisplay::class.java) { carrier ->
                     carrier.teleportDuration = VehicleEntities.GLIDE_TICKS
                     carrier.isPersistent = false
                 }
@@ -91,8 +136,13 @@ internal class Seats private constructor(private val model: VehicleModel, val al
             },
         )
 
-        /** 底面の中心が [ground]、前が [heading] を向いて、右に [lean] 度だけ傾いた車の、座席 [seat] の位置。 */
-        fun locationOf(seat: VehicleModel.Seat, ground: Location, heading: Float, lean: Double = 0.0): Location =
-            VehicleEntities.place(ground, seat.right, seat.up, seat.forward, heading, lean)
+        /**
+         * 底面の中心が [ground]、前が [heading] を向いて、右に [lean] 度だけ傾いた [model] の車の、座席 [seat] のエンティティの位置。
+         * 人形を見せる座席では、座った人の目が、人形の目の高さに来る位置。
+         */
+        fun locationOf(model: VehicleModel, seat: VehicleModel.Seat, ground: Location, heading: Float, lean: Double = 0.0): Location {
+            val neck = seat.neck ?: return VehicleEntities.place(ground, seat.right, seat.up, seat.forward, heading, lean)
+            return VehicleEntities.place(ground, neck.right, neck.up, neck.forward, heading, lean).add(0.0, Doll.neckDrop(model), 0.0)
+        }
     }
 }

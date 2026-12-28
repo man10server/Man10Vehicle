@@ -66,8 +66,14 @@ class VehicleModel(
     val lean: Double,
 ) {
 
-    /** プレイヤーが座る位置。底面の中心から右・地面から上・前へのそれぞれの距離（ブロック）で表す。 */
-    class Seat(val right: Double, val up: Double, val forward: Double)
+    /**
+     * プレイヤーが座る位置。底面の中心から右・地面から上・前へのそれぞれの距離（ブロック）で表す。
+     * [neck] があれば、座った人の代わりに、リソースパックの人形を見せる。前傾や立ち乗りのように、座った姿勢ではない座席に使う。
+     */
+    class Seat(val right: Double, val up: Double, val forward: Double, val neck: Neck?)
+
+    /** 座席に見せる人形の、首の付け根の位置。測り方は [Seat] と同じ。 */
+    class Neck(val right: Double, val up: Double, val forward: Double)
 
     /** 車の塗装できる部分（色の枠）。プレイヤーに見せる名前と、塗装するまでの色（RGB）。 */
     class ColorSlot(val name: String, val default: Int)
@@ -140,6 +146,24 @@ class VehicleModel(
         if (steering?.glass == true) dressed(appearance, ITEM, itemModel = null, flags = only(STEERING_GLASS_ONLY)) else null,
     )
 
+    /**
+     * 座席に見せる人形の [part] を描くアイテム。[part] は、首から下なら座席の番号（最初の座席が 1）、頭なら [DOLL_HEAD]。
+     * [slim] は腕の細い人形かどうか、[colors] は人形のモデルの面に順に塗る色。
+     */
+    fun doll(part: String, slim: Boolean, colors: List<Color>): ItemStack {
+        val item = ItemStack(SOLID_ITEM)
+        item.editMeta { meta ->
+            meta.itemModel = ITEM.key
+            val data = meta.customModelDataComponent
+            data.floats = listOf(customModelData.toFloat())
+            data.colors = colors
+            data.strings = listOf(part)
+            data.flags = List(SLIM_ARMS + 1) { it == DOLL_ONLY || (it == SLIM_ARMS && slim) }
+            meta.setCustomModelDataComponent(data)
+        }
+        return item
+    }
+
     /** [flag] だけが立っているフラグ。 */
     private fun only(flag: Int): List<Boolean> = List(flag + 1) { it == flag }
 
@@ -200,9 +224,13 @@ class VehicleModel(
             }
 
             val seats = section.getMapList("seats").mapIndexed { index, seat ->
-                fun at(key: String): Double =
-                    requireNotNull((seat[key] as? Number)?.toDouble()) { "$path.seats[$index].$key には数を書いてください" }
-                Seat(at("right"), at("up"), at("forward"))
+                fun at(place: Map<*, *>, key: String, name: String = key): Double =
+                    requireNotNull((place[key] as? Number)?.toDouble()) { "$path.seats[$index].$name には数を書いてください" }
+                val neck = seat["doll"]?.let { doll ->
+                    require(doll is Map<*, *>) { "$path.seats[$index].doll には、人形の首の位置（right・up・forward）を書いてください" }
+                    Neck(at(doll, "right", "doll.right"), at(doll, "up", "doll.up"), at(doll, "forward", "doll.forward"))
+                }
+                Seat(at(seat, "right"), at(seat, "up"), at(seat, "forward"), neck)
             }
             require(seats.isNotEmpty()) { "$path.seats には、少なくとも運転席を書いてください" }
 
@@ -339,7 +367,7 @@ class VehicleModel(
          * アイテムモデルに渡すフラグ（custom_model_data の flags の番号）。順に、ブレーキランプとヘッドライト
          * （立っているものを描く）、タイヤの別表示と窓の別表示（立っていると、車体のモデルからそれを外す）、
          * 窓だけの表示（立っていると、窓だけを描く）、ハンドルの別表示とハンドルだけの表示（窓と同じ）、
-         * タイヤ 1 本だけの表示、ハンドルのガラスだけの表示。
+         * タイヤ 1 本だけの表示、ハンドルのガラスだけの表示、座席の人形だけの表示、腕の細い人形。
          */
         const val BRAKING = 0
         const val HEADLIGHTS = 1
@@ -350,6 +378,11 @@ class VehicleModel(
         const val STEERING_ONLY = 6
         const val WHEEL_ONLY = 7
         const val STEERING_GLASS_ONLY = 8
+        const val DOLL_ONLY = 9
+        const val SLIM_ARMS = 10
+
+        /** 人形の頭を描くときに、アイテムモデルに渡す名前。 */
+        const val DOLL_HEAD = "head"
 
         // ハンドルが回る角度（度）の、書かなかったときの値と上限。半回転を超えると、クライアントは近いほう（逆回り）でつないでしまう。
         private const val DEFAULT_STEERING_TURN = 90.0
