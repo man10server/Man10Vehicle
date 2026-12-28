@@ -31,8 +31,7 @@ internal class AreaBorder(private val model: VehicleModel, private val areas: Dr
         /** 中心から右へ [right]、前へ [forward] ブロックの点がある、ブロックの z 座標。 */
         fun blockZ(right: Double, forward: Double): Int = Location.locToBlock(z - right * sin + forward * cos)
 
-        // 地面ちょうどの高さは、計算の誤差で、地面のブロックに数えられることがある。
-        val blockY: Int get() = Location.locToBlock(y + FLOOR_MARGIN)
+        val blockY: Int get() = VehicleGeometry.blockY(y)
     }
 
     /** 車が [from] から [to] に動くと、走れない場所に踏み込むか。 */
@@ -61,7 +60,6 @@ internal class AreaBorder(private val model: VehicleModel, private val areas: Dr
     }
 
     private companion object {
-        const val FLOOR_MARGIN = 1e-4
         val ENDS = intArrayOf(1, -1)
         val SIDES = intArrayOf(-1, 0, 1)
     }
