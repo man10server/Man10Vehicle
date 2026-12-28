@@ -74,7 +74,12 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
             if (!folder.exists()) {
                 for (id in BUNDLED) plugin.saveResource("$VEHICLES/$id.yml", false)
             }
-            val files = folder.listFiles { file -> file.isFile && file.extension == "yml" }.orEmpty().sortedBy { it.name }
+            // Mac から外付けの記憶装置などを通して置くと、中身が車種ではない「._tofu.yml」のようなファイルも一緒にできる。
+            val (hidden, files) = folder.listFiles { file -> file.isFile && file.extension == "yml" }.orEmpty().sortedBy { it.name }
+                .partition { it.name.startsWith(".") }
+            if (hidden.isNotEmpty()) {
+                plugin.logger.warning("$VEHICLES フォルダの、「.」で始まるファイルは車種として読みません: ${hidden.joinToString { it.name }}")
+            }
             val vehicles = files.associateTo(LinkedHashMap()) { file -> file.nameWithoutExtension to load(file, "$VEHICLES/${file.name}") }
             return try {
                 Settings.parse(config, vehicles)
