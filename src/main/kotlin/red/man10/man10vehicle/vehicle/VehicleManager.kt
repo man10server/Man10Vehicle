@@ -283,6 +283,14 @@ class VehicleManager(
         entries.toList().forEach(::remove)
     }
 
+    /**
+     * 車に乗っていた人の、大きさとカメラの距離を元に戻す。プラグインの無効化時に、車をすべてしまったあとで使う。
+     * 無効になったプラグインには、降りたことが伝わらない。
+     */
+    fun restoreRiders() {
+        plugin.server.onlinePlayers.forEach(listener::restore)
+    }
+
     private fun tick() {
         val settings = settings.current
         // 走らせている途中で一覧を書き換えないように、廃車にする車は集めておいて、最後にまとめて消す。

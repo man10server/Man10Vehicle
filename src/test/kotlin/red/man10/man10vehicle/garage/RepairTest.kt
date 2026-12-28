@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
-import red.man10.man10vehicle.FakeServer.Companion.server
 import red.man10.man10vehicle.PluginHarness
+import red.man10.man10vehicle.TestPlayer
 import java.util.concurrent.CountDownLatch
 
 /** 車を出したまま修理している間に、車がダメージを受けたとき。 */
@@ -14,7 +14,7 @@ import java.util.concurrent.CountDownLatch
 class RepairTest {
 
     private val harness = PluginHarness()
-    private val player = server.addPlayer()
+    private val player = TestPlayer()
     private val key = harness.deliver(player)
 
     init {

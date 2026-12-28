@@ -1,19 +1,27 @@
 package red.man10.man10vehicle
 
+import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Input
 import org.bukkit.NamespacedKey
+import org.bukkit.attribute.Attribute
+import org.bukkit.attribute.AttributeInstance
+import org.bukkit.attribute.AttributeModifier
 import org.bukkit.block.BlockFace
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.Player
 import org.bukkit.event.HandlerList
 import org.bukkit.event.block.Action
+import org.bukkit.event.inventory.InventoryType
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.InventoryView
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.PluginDescriptionFile
+import org.mockbukkit.mockbukkit.attribute.AttributeInstanceMock
 import org.mockbukkit.mockbukkit.entity.PlayerMock
+import org.mockbukkit.mockbukkit.inventory.SimpleInventoryViewMock
 import red.man10.man10vehicle.FakeServer.Companion.server
 import red.man10.man10vehicle.config.MysqlSettings
 import red.man10.man10vehicle.config.Settings
@@ -169,7 +177,10 @@ open class TestPlugin : Man10Vehicle() {
     override fun storage(mysql: MysqlSettings): VehicleRepository = storage
 }
 
-/** サーバーに入っている人。MockBukkit のものは、押しているキーを尋ねると例外になるので、[input] で決められるようにする。 */
+/**
+ * サーバーに入っている人。MockBukkit のものに足りない所を補う。
+ * 押しているキー（[input] で決める）、体の大きさとカメラの距離、画面を開いていないときの画面。
+ */
 class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : PlayerMock(server, name, id) {
 
     var input = Keys()
@@ -178,6 +189,21 @@ class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : Player
         server.addPlayer(this)
     }
 
+    private val scale = PlainAttribute(Attribute.SCALE)
+    private val cameraDistance = PlainAttribute(Attribute.CAMERA_DISTANCE)
+
+    override fun getAttribute(attribute: Attribute): AttributeInstance? = when (attribute) {
+        Attribute.SCALE -> scale
+        Attribute.CAMERA_DISTANCE -> cameraDistance
+        else -> super.getAttribute(attribute)
+    }
+
+    // 本物のサーバーでは、画面を開いていない人は、自分のクラフトの画面を開いていることになる。
+    private val crafting by lazy { SimpleInventoryViewMock(this, server.createInventory(null, 9), inventory, InventoryType.CRAFTING) }
+
+    override fun getOpenInventory(): InventoryView =
+        super.getOpenInventory().takeUnless { it.type == InventoryType.CRAFTING } ?: crafting
+
     override fun getCurrentInput(): Input = input
 
     /** 抜けて、入り直す。入り直した後の Player を返す。持ち物は、抜けたときのものを引き継ぐ。 */
@@ -185,6 +211,11 @@ class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : Player
         val items = inventory.contents
         disconnect()
         return TestPlayer(name, uniqueId).also { it.inventory.contents = items }
+    }
+
+    private class PlainAttribute(attribute: Attribute) : AttributeInstanceMock(attribute, 1.0) {
+        override fun addTransientModifier(modifier: AttributeModifier) = addModifier(modifier)
+        override fun removeModifier(key: Key) = modifiers.filter { it.key == key }.forEach(::removeModifier)
     }
 
     data class Keys(private val forward: Boolean = false, private val backward: Boolean = false) : Input {
