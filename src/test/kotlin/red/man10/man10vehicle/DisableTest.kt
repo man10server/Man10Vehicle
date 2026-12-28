@@ -10,13 +10,18 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer.Companion.server
 import red.man10.man10vehicle.garage.Menu
+import red.man10.man10vehicle.storage.MemoryVehicleRepository
+import red.man10.man10vehicle.storage.VehicleRepository
 import java.util.Collections
 
 /** 保存の途中で、サーバーが止まったり、プラグインが無効になったりしたとき。 */
 @ExtendWith(FakeServer::class)
-class DisableTest {
+open class DisableTest {
 
-    private val harness = PluginHarness()
+    /** 車の保存先。同じ試験を MySQL にも流せるように、差し替えられるようにする。 */
+    protected open fun repository(): VehicleRepository = MemoryVehicleRepository()
+
+    private val harness = PluginHarness(repository())
     private val player = TestPlayer()
 
     private fun disable() = server.pluginManager.disablePlugin(harness.plugin)

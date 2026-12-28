@@ -7,13 +7,18 @@ import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
 import red.man10.man10vehicle.PluginHarness
 import red.man10.man10vehicle.TestPlayer
+import red.man10.man10vehicle.storage.MemoryVehicleRepository
+import red.man10.man10vehicle.storage.VehicleRepository
 import java.util.concurrent.CountDownLatch
 
 /** 車を出したまま修理している間に、車がダメージを受けたとき。 */
 @ExtendWith(FakeServer::class)
-class RepairTest {
+open class RepairTest {
 
-    private val harness = PluginHarness()
+    /** 車の保存先。同じ試験を MySQL にも流せるように、差し替えられるようにする。 */
+    protected open fun repository(): VehicleRepository = MemoryVehicleRepository()
+
+    private val harness = PluginHarness(repository())
     private val player = TestPlayer()
     private val key = harness.deliver(player)
 

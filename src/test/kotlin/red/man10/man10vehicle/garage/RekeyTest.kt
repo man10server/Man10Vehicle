@@ -8,12 +8,17 @@ import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
 import red.man10.man10vehicle.PluginHarness
 import red.man10.man10vehicle.TestPlayer
+import red.man10.man10vehicle.storage.MemoryVehicleRepository
+import red.man10.man10vehicle.storage.VehicleRepository
 
 /** ほかのサーバーで鍵が再発行されたとき。 */
 @ExtendWith(FakeServer::class)
-class RekeyTest {
+open class RekeyTest {
 
-    private val harness = PluginHarness { it.set("idle_seconds", 600) }
+    /** 車の保存先。同じ試験を MySQL にも流せるように、差し替えられるようにする。 */
+    protected open fun repository(): VehicleRepository = MemoryVehicleRepository()
+
+    private val harness = PluginHarness(repository()) { it.set("idle_seconds", 600) }
     private val player = TestPlayer()
     private val key = harness.deliver(player)
 

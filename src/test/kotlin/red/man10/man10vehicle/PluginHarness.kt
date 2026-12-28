@@ -42,11 +42,9 @@ import java.util.UUID
 
 /**
  * プラグイン全体を、偽のサーバー（[FakeServer]）で有効にしたもの。車種は [TestModels] の `test` だけ。
- * 車の保存先はメモリーの [repository] で、[changeConfig] で config.yml の内容を変えられる。
+ * 車は [repository] に保存する。[changeConfig] で config.yml の内容を変えられる。
  */
-class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
-
-    val repository = MemoryVehicleRepository()
+class PluginHarness(val repository: VehicleRepository = MemoryVehicleRepository(), changeConfig: (YamlConfiguration) -> Unit = {}) {
 
     /** プラグインが保存先を使う直前に、サーバースレッドの外で呼ぶ。操作の名前を渡す。待たせたり、例外を投げて失敗させたりできる。 */
     @Volatile
