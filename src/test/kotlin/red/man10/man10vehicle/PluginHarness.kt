@@ -1,6 +1,7 @@
 package red.man10.man10vehicle
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import org.bukkit.Input
 import org.bukkit.NamespacedKey
 import org.bukkit.block.BlockFace
 import org.bukkit.configuration.file.YamlConfiguration
@@ -124,8 +125,9 @@ class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
 
     val vehicles: VehicleManager get() = part(plugin, Man10Vehicle::class.java, "vehicles")
 
-    val workshop: Workshop
-        get() = part(HandlerList.getRegisteredListeners(plugin).first { it.listener is TuningMenus }.listener, TuningMenus::class.java, "workshop")
+    // プラグインは名前だけで比べられるので、前のテストのものが混ざらないように、同じものかどうかを確かめる。
+    val workshop: Workshop = HandlerList.getRegisteredListeners(plugin).first { it.plugin === plugin && it.listener is TuningMenus }
+        .let { part(it.listener, TuningMenus::class.java, "workshop") }
 
     /** 出ている、[key] の車。出ていなければ null。 */
     fun vehicle(key: KeyData): Vehicle? = vehicles.vehicleOf(key.vehicleId)
@@ -160,4 +162,26 @@ open class TestPlugin : Man10Vehicle() {
     internal lateinit var storage: VehicleRepository
 
     override fun storage(mysql: MysqlSettings): VehicleRepository = storage
+}
+
+/** サーバーに入っている人。MockBukkit のものは、押しているキーを尋ねると例外になるので、[input] で決められるようにする。 */
+class TestPlayer(name: String = "tester") : PlayerMock(server, name) {
+
+    var input = Keys()
+
+    init {
+        server.addPlayer(this)
+    }
+
+    override fun getCurrentInput(): Input = input
+
+    data class Keys(private val forward: Boolean = false, private val backward: Boolean = false) : Input {
+        override fun isForward(): Boolean = forward
+        override fun isBackward(): Boolean = backward
+        override fun isLeft(): Boolean = false
+        override fun isRight(): Boolean = false
+        override fun isJump(): Boolean = false
+        override fun isSneak(): Boolean = false
+        override fun isSprint(): Boolean = false
+    }
 }

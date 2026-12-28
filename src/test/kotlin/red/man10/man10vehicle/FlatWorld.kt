@@ -54,6 +54,8 @@ class FlatWorld(name: String) : WorldMock() {
     }
 
     private class CubeBlock(material: Material, location: Location) : BlockMock(material, location) {
+        override fun isPassable(): Boolean = isEmpty
+
         override fun getCollisionShape(): VoxelShape = CubeShape(if (isEmpty) emptyList() else listOf(BoundingBox(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)))
     }
 

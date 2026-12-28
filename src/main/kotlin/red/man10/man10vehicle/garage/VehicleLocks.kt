@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.garage
 
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -58,7 +59,10 @@ class VehicleLocks(
         }
     }
 
-    /** ロックの期限を延ばす。期限が切れて、ほかのサーバーにロックされていた車は、こちらではしまう。 */
+    /**
+     * ロックの期限を延ばす。期限が切れて、ほかのサーバーにロックされていた車は、こちらではしまう。
+     * ほかのサーバーで鍵が再発行された車も、古い鍵で出したものなので、しまう。
+     */
     private fun extend() {
         if (locked.isEmpty()) return
         val targets = locked.toSet()
@@ -67,11 +71,19 @@ class VehicleLocks(
                 plugin.logger.log(Level.WARNING, "車のロックの期限を延ばせませんでした", e)
                 return@run
             }
-            for (id in targets - kept) {
+            for (id in targets - kept.keys) {
                 // 期限を延ばしている間にしまわれた車は、対象から外す。
                 if (id !in locked) continue
                 plugin.logger.warning("車 $id がほかのサーバーに出ているため、このサーバーではしまいます")
                 locked -= id
+                vehicles.putAway(id)
+            }
+            for ((id, keyVersion) in kept) {
+                // 期限を延ばしている間に、新しい鍵で出し直されていることもある。
+                val out = vehicles.keyOf(id) ?: continue
+                if (out.version >= keyVersion) continue
+                val news = Messages.warn("鍵が再発行されたため車をしまいました。")
+                vehicles.vehicleOf(id)?.seats?.mapNotNull { it.rider }?.forEach { it.sendMessage(news) }
                 vehicles.putAway(id)
             }
         }

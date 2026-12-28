@@ -68,8 +68,16 @@ class MysqlRepositoryTest : RepositoryContract() {
         repository.unlock(released, server)
         // 期限が切れても、ほかのサーバーに取られていなければ、延ばして使い続けられる。
         expire(mine)
-        assertEquals(setOf(mine), repository.extendLocks(setOf(mine, stolen, released), server).toSet())
+        assertEquals(mapOf(mine to 1), repository.extendLocks(setOf(mine, stolen, released), server))
         assertNull(repository.lock(mine, other))
+    }
+
+    @Test
+    fun `ほかのサーバーで鍵が再発行されたことが、期限を延ばすときに分かる`() {
+        val id = register()
+        repository.lock(id, server)
+        repository.reissueKey(record(id).registeredBy, record(id).number)
+        assertEquals(mapOf(id to 2), repository.extendLocks(setOf(id), server))
     }
 
     @Test
