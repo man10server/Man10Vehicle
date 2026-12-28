@@ -80,6 +80,9 @@ class VehicleManager(
     /** 登録された車が走ったときに、車の ID、前回伝えてからの距離（ブロック）、いま運転している人（いなければ null）を伝える先。 */
     var onDriven: (UUID, Double, UUID?) -> Unit = { _, _, _ -> }
 
+    /** 出ている車が、その車の鍵を手に持った人にスニークしながら右クリックされるたびに、その人と鍵を伝える先。 */
+    var onSneakClicked: (Player, KeyData) -> Unit = { _, _ -> }
+
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 
@@ -105,9 +108,11 @@ class VehicleManager(
 
     private val explosion = Explosion()
 
+    private val listener = VehicleListener(plugin, keys, this)
+
     init {
         plugin.server.pluginManager.registerEvents(explosion, plugin)
-        plugin.server.pluginManager.registerEvents(VehicleListener(plugin, keys, this), plugin)
+        plugin.server.pluginManager.registerEvents(listener, plugin)
         plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 1L, 1L)
     }
 
@@ -201,6 +206,12 @@ class VehicleManager(
         vehicle.obstacles = ::obstaclesNear
         register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer))
         return other != null
+    }
+
+    /** 出ている車 [id] の運転席に [player] を座らせ、操作のしかたを伝える。車が出ていないか、座らせられなければ false。 */
+    fun seatDriver(id: UUID, player: Player): Boolean {
+        val active = byId[id] ?: return false
+        return active.vehicle.seatDriver(player).also { seated -> if (seated) listener.greetDriver(player, active) }
     }
 
     /**

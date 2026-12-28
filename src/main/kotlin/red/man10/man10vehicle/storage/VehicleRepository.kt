@@ -121,8 +121,9 @@ interface VehicleRepository {
     /**
      * 車 [id] を [server] でロックし、その時点の車を返す。ほかのサーバーがロックしているか、展示中なら、
      * 何もせずに null を返す。ロックは [LOCK_MINUTES] 分で期限が切れる。
+     * [unpark] なら、展示中の車は展示をやめてからロックする。
      */
-    fun lock(id: UUID, server: UUID): VehicleRecord?
+    fun lock(id: UUID, server: UUID, unpark: Boolean = false): VehicleRecord?
 
     /** [server] がロックしている車 [ids] の期限を延ばし、いまも [server] がロックしているものを返す。 */
     fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID>

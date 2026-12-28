@@ -28,7 +28,7 @@ import red.man10.man10vehicle.message.Messages
 
 /**
  * プレイヤーの操作を、出ている車につなぐ。
- * 右クリックで乗る、左クリックでクラクション、持ち替えキーでヘッドライト。
+ * 右クリックで乗る、鍵を持ってスニーク + 右クリックで展示する、左クリックでクラクション、持ち替えキーでヘッドライト。
  * 展示している車も、乗った後の操作はここで受け取る（右クリックを受け取るのは、展示の側）。
  * 乗っている間は、プレイヤーの体を車種で決めた大きさにする。降りたときは、車の横に立たせる。
  */
@@ -56,22 +56,14 @@ internal class VehicleListener(
         val player = event.player
         if (player.vehicle != null) return
         val mayDrive = keys.holds(player, active.key)
-        // スニーク中は、座ってもすぐ降りてしまう。
-        if (player.isSneaking) return
+        // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、鍵を手に持っている人の操作として伝える。
+        if (player.isSneaking) {
+            if (keys.read(player.inventory.itemInMainHand) == active.key) vehicles.onSneakClicked(player, active.key)
+            return
+        }
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
-            if (active.condition.isBroken) {
-                player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")))
-            } else {
-                player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN, TextDecoration.BOLD))
-                Speedometer.hold(active, HELP_TICKS)
-                val left = active.condition.durability - active.condition.damage
-                if (left <= VehicleManager.LOW_DURABILITY) {
-                    player.sendMessage(
-                        Messages.warn("車体の耐久力が残り $left です。0 になると廃車になります。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")),
-                    )
-                }
-            }
+            greetDriver(player, active)
         } else if (seat == null) {
             val driverSeat = vehicle.seats.first()
             val message = when {
@@ -81,6 +73,22 @@ internal class VehicleListener(
                 else -> "空いている座席がありません。"
             }
             player.sendMessage(Messages.error(message))
+        }
+    }
+
+    /** [active] の運転席に座った [player] に、操作のしかたと、車の傷み具合を伝える。 */
+    fun greetDriver(player: Player, active: ActiveVehicle) {
+        if (active.condition.isBroken) {
+            player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")))
+            return
+        }
+        player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN, TextDecoration.BOLD))
+        Speedometer.hold(active, HELP_TICKS)
+        val left = active.condition.durability - active.condition.damage
+        if (left <= VehicleManager.LOW_DURABILITY) {
+            player.sendMessage(
+                Messages.warn("車体の耐久力が残り $left です。0 になると廃車になります。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")),
+            )
         }
     }
 

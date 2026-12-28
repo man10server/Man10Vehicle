@@ -248,10 +248,10 @@ internal class VehicleEntities private constructor(
 
     /**
      * 点灯しているランプの明かりを、車のいまの位置に合わせる。明るさと、合わせる間隔（tick）は [spec] のとおり。
-     * ヘッドライトは車の前の道を、ブレーキランプは車のすぐ後ろを照らす。
+     * [now] なら、間隔を待たずに合わせる。ヘッドライトは車の前の道を、ブレーキランプは車のすぐ後ろを照らす。
      */
-    fun glow(spec: LampGlowSpec) {
-        if (glowTicks++ % spec.updateTicks != 0) return
+    fun glow(spec: LampGlowSpec, now: Boolean) {
+        if (glowTicks++ % spec.updateTicks != 0 && !now) return
         val (braking, headlights) = flags
         glow.show(body.trackedBy, model, location, heading, braking, headlights, spec)
     }
@@ -431,6 +431,9 @@ internal class VehicleEntities private constructor(
         }
         return seat.takeIf { seats.sit(player, it) }
     }
+
+    /** [player] を運転席に座らせる。ほかの人が座っているか、ほかのプラグインに止められたら false。 */
+    fun seatDriver(player: Player): Boolean = seats.driver == null && seats.sit(player, seats.all.first())
 
     /** 全員を降ろしてから、すべてのエンティティをワールドから消す。 */
     fun remove() {

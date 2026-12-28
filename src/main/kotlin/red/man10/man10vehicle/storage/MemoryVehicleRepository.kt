@@ -91,7 +91,11 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     // メモリーの車はほかのサーバーから見えないので、ロックは要らない。
-    override fun lock(id: UUID, server: UUID): VehicleRecord? = find(id)?.takeIf { it.parkingSpot == null }
+    @Synchronized
+    override fun lock(id: UUID, server: UUID, unpark: Boolean): VehicleRecord? {
+        if (unpark) unpark(id)
+        return find(id)?.takeIf { it.parkingSpot == null }
+    }
 
     override fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID> = ids
 
