@@ -38,6 +38,8 @@ import kotlin.math.sqrt
  * - 曲がるときに傾く車種では、どの部品も、底面の中心を通る前後の軸のまわりに、同じ角度だけ傾ける。
  *   傾いた車体の中心は底面の中心の真上から外れるので、車体の位置を transformation で表すと、上のハンドルと同じようにずれる。
  *   そのため、走っている車体と窓は、底面の中心を原点にして描く表示（[GROUNDED]）にして、回転だけで表す。
+ * - 姿勢を決めた座席のある車種では、座った人の代わりに人形（[Doll]）を見せる。首から下は、車体と同じモデルの中の部品とみなして、
+ *   車体と同じように回す。頭は座席に乗せる。
  *
  * どのエンティティもワールドには保存しない。
  */
@@ -182,7 +184,7 @@ internal class VehicleEntities private constructor(
     private var leanBefore = 0.0
     private var leanShown = 0.0
 
-    // ハンドルを最後に置いたときに、車の向きより先へ進めておいた角度（度）。
+    // ハンドルと人形の座席を最後に置いたときに、車の向きより先へ進めておいた角度（度）。
     private var steeringLead = 0f
 
     // 先の向きまでまとめて回している間の、その計画。していなければ null。
@@ -227,12 +229,14 @@ internal class VehicleEntities private constructor(
             if (steeringLead != 0f) {
                 steeringLead = 0f
                 moveSteering()
+                for (seat in seats.all) if (seat.doll != null) moveSeat(seat)
             }
             seatsBehind = false
             return
         }
         // クライアントは、エンティティの位置を、transformation で伝えた車体の向きより 1 tick ほど遅れて描く。
         // 曲がっている間は、その分だけ先の向きでの位置にハンドルを置いて、車体の中の位置からずれないようにする。
+        // 人形の頭を乗せた座席も、車体と一緒に描く首から下とずれないよう、同じようにする。
         steeringLead = Location.normalizeYaw(heading - this.heading) * STEERING_LEAD_TICKS
         this.x = x
         this.y = y
@@ -257,7 +261,15 @@ internal class VehicleEntities private constructor(
 
     /** [seat] のエンティティを、車のいまの位置・向き・傾きに合った場所へ動かす。 */
     private fun moveSeat(seat: Seat) {
-        seat.carrier.teleport(Seats.locationOf(seat.spec, location, heading, lean), TeleportFlag.EntityState.RETAIN_PASSENGERS)
+        val lead = if (seat.doll == null) 0f else steeringLead
+        seat.carrier.teleport(Seats.locationOf(model, seat.spec, location, heading + lead, lean), TeleportFlag.EntityState.RETAIN_PASSENGERS)
+    }
+
+    /** 姿勢を決めた座席に座っている人の代わりに、[skins] のスキンを写した人形を見せる。毎 tick 呼ぶ。 */
+    fun dress(skins: Skins) {
+        val added = seats.dress(skins, body, heading, lean) { drivenTransformation(model, heading, lean) }
+        // 車体を先の向きまでまとめて回している途中なら、出したばかりの人形と向きが揃わない。いまの向きから回し直す。
+        if (added && sweep != null) stopSweep()
     }
 
     /** 車が [by] 度だけ向きを変えたので、乗っている人の視線も同じだけ回す。 */
@@ -371,9 +383,7 @@ internal class VehicleEntities private constructor(
             val unsettled = !steady && sweeping.guessed && ticks - sweeping.from < stanceTicks + RENEW_MARGIN
             rerouted = drifted && !upset && turn != 0f && !unsettled
             if (upset || (drifted && !rerouted) || (!drifted && !steady)) {
-                sweep = null
-                settledAt = ticks + stanceTicks
-                turnBody(heading, stanceTicks)
+                stopSweep()
                 return
             }
         } else if (!due || (!now && ticks < settledAt)) {
@@ -399,6 +409,13 @@ internal class VehicleEntities private constructor(
         if (aimed != heading || leanShown != lean) turnBody(heading, stanceTicks)
     }
 
+    /** 先の向きまでまとめて回すのをやめて、いまの向きを伝え直す。 */
+    private fun stopSweep() {
+        sweep = null
+        settledAt = ticks + stanceTicks
+        turnBody(heading, stanceTicks)
+    }
+
     /**
      * 1 tick に [turn] 度ずつ曲がっていて、その角度が 1 tick ごとに [bend] 度ずつ変わっていく車体を、
      * 何 tick 先の向きまでまとめて回すか。
@@ -419,12 +436,12 @@ internal class VehicleEntities private constructor(
         return length
     }
 
-    /** 車体と窓を、[ticks] tick かけて [to] の向きまで回し、いまの傾きに合わせる。ハンドルも、それに合わせて動かす。 */
+    /** 車体と窓と人形を、[ticks] tick かけて [to] の向きまで回し、いまの傾きに合わせる。ハンドルも、それに合わせて動かす。 */
     private fun turnBody(to: Float, ticks: Int) {
         aimed = to
         leanShown = lean
-        val transformation = if (model.lean == 0.0) bodyTransformation(model, to) else leaningTransformation(model, to, lean)
-        for (display in listOfNotNull(body, glass)) {
+        val transformation = drivenTransformation(model, to, lean)
+        for (display in listOfNotNull(body, glass) + seats.dolls.map { it.body }) {
             display.interpolationDuration = ticks
             // 前の動きの途中でも、いまからすぐ動かし始める。指定しないと、前の動きが終わるまで待ってしまう。
             display.interpolationDelay = 0
@@ -667,7 +684,7 @@ internal class VehicleEntities private constructor(
         }
 
         /** 前が [heading] を向いて、右に [lean] 度だけ傾いた車の回転。 */
-        private fun facing(heading: Float, lean: Double): Quaternionf =
+        fun facing(heading: Float, lean: Double): Quaternionf =
             // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
             Quaternionf().rotationY(-Math.toRadians(heading.toDouble()).toFloat()).rotateZ(Math.toRadians(lean).toFloat())
 
@@ -723,12 +740,16 @@ internal class VehicleEntities private constructor(
         }
 
         /** [model] の車体を、前を [heading] に向けて地面に立たせて描くための transformation。 */
-        private fun bodyTransformation(model: VehicleModel, heading: Float): Transformation {
+        fun bodyTransformation(model: VehicleModel, heading: Float): Transformation {
             // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
             val turned = Quaternionf().rotationY(-Math.toRadians((heading + MODEL_YAW).toDouble()).toFloat())
             // アイテムはモデルの中心を基準に描かれる。車はモデルの底面で地面に立つので、半分の高さだけ持ち上げる。
             return Transformation(Vector3f(0f, model.scale / 2, 0f), turned, Vector3f(model.scale), Quaternionf())
         }
+
+        /** 走っている [model] の車体を、前を [heading] に向け、右に [lean] 度だけ傾けて描くための transformation。 */
+        private fun drivenTransformation(model: VehicleModel, heading: Float, lean: Double): Transformation =
+            if (model.lean == 0.0) bodyTransformation(model, heading) else leaningTransformation(model, heading, lean)
 
         /**
          * 傾く車種 [model] の走っている車体を、前を [heading] に向け、右に [lean] 度だけ傾けて描くための transformation。

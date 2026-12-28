@@ -154,6 +154,9 @@ class Vehicle private constructor(
     /** 点灯しているランプの明かりを、車のいまの位置に合わせる。明るさと、合わせる間隔は [spec] のとおり。 */
     fun glow(spec: LampGlowSpec) = entities.glow(spec, now = signal.isActive)
 
+    /** 姿勢を決めた座席に座っている人の代わりに、[skins] のスキンを写した人形を見せる。毎 tick 呼ぶ。 */
+    internal fun dress(skins: Skins) = entities.dress(skins)
+
     /** 合図として、ヘッドライトを [times] 回光らせる。 */
     fun signal(times: Int) = signal.start(times)
 

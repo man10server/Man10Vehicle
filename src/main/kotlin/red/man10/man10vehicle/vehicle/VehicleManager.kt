@@ -108,6 +108,9 @@ class VehicleManager(
 
     private val explosion = Explosion()
 
+    // 姿勢を決めた座席に見せる人形に写す、プレイヤーのスキン。
+    private val skins = Skins(plugin)
+
     private val listener = VehicleListener(plugin, keys, this)
 
     init {
@@ -290,8 +293,12 @@ class VehicleManager(
             }
             if (vehicle.turnedAway) turnAway(active)
             vehicle.glow(settings.lampGlow)
+            vehicle.dress(skins)
         }
-        fixtures.values.forEach { it.vehicle.tick(settings.lampGlow) }
+        for (fixture in fixtures.values) {
+            fixture.vehicle.tick(settings.lampGlow)
+            fixture.vehicle.dress(skins)
+        }
         wrecked.forEach { scrap(it, Sound.ENTITY_ITEM_BREAK, "車が壊れて廃車になった！") }
         for ((active, liquid) in sunk) {
             // 同じ tick に、ほかの車にぶつけられて廃車になっていることがある。
