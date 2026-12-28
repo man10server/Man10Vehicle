@@ -26,6 +26,15 @@ dependencies {
         // SLF4J はサーバーが用意している。jar にもう 1 つ入れると、そちらのログはどこにも出なくなる。
         exclude(group = "org.slf4j")
     }
+
+    testImplementation(platform("org.junit:junit-bom:5.13.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // サーバーを動かさずに、Bukkit のクラスを使うためのもの。Paper の API も、これと一緒に入る。
+    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v1.21:4.72.8")
+    testImplementation("com.github.MilkBowl:VaultAPI:1.7.1") { isTransitive = false }
+    // サーバーに入っているものと同じ版。
+    testRuntimeOnly("com.mysql:mysql-connector-j:9.2.0")
 }
 
 kotlin {
@@ -38,6 +47,16 @@ tasks {
         inputs.properties(props)
         filesMatching("paper-plugin.yml") {
             expand(props)
+        }
+    }
+
+    test {
+        useJUnitPlatform()
+        // 本物の MySQL を使うテストの接続先（ユーザー:パスワード@ホスト:ポート/データベース）。なければ、そのテストは飛ばす。
+        // データベースの中身は消えるので、使い捨てのものを渡す。
+        inputs.property("mysql", providers.environmentVariable("MAN10VEHICLE_TEST_MYSQL").orElse(""))
+        testLogging {
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
     }
 
