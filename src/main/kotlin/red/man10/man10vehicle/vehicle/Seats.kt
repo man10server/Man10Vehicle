@@ -94,7 +94,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
     /** [seat] から降りた人が立つ場所。座席のある側の、車のすぐ横の地面。そこが塞がっていれば null。 */
     fun exitLocation(seat: Seat, ground: Location, heading: Float): Location? {
         val beside = model.width / 2 + EXIT_CLEARANCE
-        val exit = VehicleEntities.place(ground, if (seat.spec.right < 0) -beside else beside, 0.0, seat.spec.forward, heading)
+        val exit = VehicleGeometry.place(ground, if (seat.spec.right < 0) -beside else beside, 0.0, seat.spec.forward, heading)
         val feet = exit.block
         return if (feet.isPassable && feet.getRelative(BlockFace.UP).isPassable) exit else null
     }
@@ -106,7 +106,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
     fun unseat(seat: Seat, ground: Location, heading: Float) {
         val rider = seat.rider ?: return
         val to = exitLocation(seat, ground, heading)
-            ?: VehicleEntities.place(ground, seat.spec.right, 0.0, seat.spec.forward, heading)
+            ?: VehicleGeometry.place(ground, seat.spec.right, 0.0, seat.spec.forward, heading)
         rider.leaveVehicle()
         rider.teleport(to.setDirection(rider.location.direction))
     }
@@ -141,8 +141,8 @@ internal class Seats private constructor(private val model: VehicleModel, val al
          * 人形を見せる座席では、座った人の目が、人形の目の高さに来る位置。
          */
         fun locationOf(model: VehicleModel, seat: VehicleModel.Seat, ground: Location, heading: Float, lean: Double = 0.0): Location {
-            val neck = seat.neck ?: return VehicleEntities.place(ground, seat.right, seat.up, seat.forward, heading, lean)
-            return VehicleEntities.place(ground, neck.right, neck.up, neck.forward, heading, lean).add(0.0, Doll.neckDrop(model), 0.0)
+            val neck = seat.neck ?: return VehicleGeometry.place(ground, seat.right, seat.up, seat.forward, heading, lean)
+            return VehicleGeometry.place(ground, neck.right, neck.up, neck.forward, heading, lean).add(0.0, Doll.neckDrop(model), 0.0)
         }
     }
 }

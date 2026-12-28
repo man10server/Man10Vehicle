@@ -79,7 +79,7 @@ internal class ParkedVehicle private constructor(
 
     /** 姿勢を決めた座席に座っている人の代わりに、[skins] のスキンを写した人形を見せる。毎 tick 呼ぶ。 */
     fun dress(skins: Skins) {
-        cabin?.dress(skins, body, heading, lean = 0.0) { VehicleEntities.bodyTransformation(model, heading) }
+        cabin?.dress(skins, body, heading, lean = 0.0) { VehicleGeometry.bodyTransformation(model, heading) }
     }
 
     /** 合図として、ヘッドライトを [times] 回光らせる。 */
