@@ -21,10 +21,19 @@ class FlatWorld(name: String) : WorldMock() {
 
     private val blocks = HashMap<Coordinate, BlockMock>()
 
+    /** 読み込まれているチャンクを調べる直前と、エンティティを出す直前に呼ぶ。例外を投げて失敗させられる。 */
+    var beforeChunkCheck: () -> Unit = {}
+    var beforeSpawn: () -> Unit = {}
+
     init {
         setName(name)
         // 車は、読み込まれているチャンクにだけ出せる。
         for (x in -2..2) for (z in -2..2) loadChunk(x, z)
+    }
+
+    override fun isChunkLoaded(x: Int, z: Int): Boolean {
+        beforeChunkCheck()
+        return super.isChunkLoaded(x, z)
     }
 
     override fun getBlockAt(coordinate: Coordinate): BlockMock = blocks.getOrPut(coordinate) {
@@ -39,6 +48,7 @@ class FlatWorld(name: String) : WorldMock() {
         randomizeData: Boolean,
         callSpawnEvent: Boolean,
     ): T {
+        beforeSpawn()
         if (type != ItemDisplay::class.java) return super.spawn(location, type, prepare, reason, randomizeData, callSpawnEvent)
         val display = UnseenDisplay()
         display.setLocation(checkNotNull(location))

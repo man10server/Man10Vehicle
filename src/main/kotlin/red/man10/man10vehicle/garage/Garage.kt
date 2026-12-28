@@ -171,11 +171,11 @@ class Garage(
     /** [key] の車を [clicked] の位置に出す。地面をクリックしていなければ、[player] の立っている場所に出す。 */
     private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
         if (!loading.add(key.vehicleId)) return
-        lookup.lookUp(player, key) { found ->
+        load(player, key) { found ->
             if (found?.parkingSpot != null) {
                 loading.remove(key.vehicleId)
                 parking.showParkedNotice(player, key, found)
-                return@lookUp
+                return@load
             }
             val model = found?.let { usableModel(player, key, it) }
             val ground = clicked ?: player.location
@@ -184,7 +184,7 @@ class Garage(
             if (model == null || refusal != null) {
                 loading.remove(key.vehicleId)
                 refusal?.tell(player)
-                return@lookUp
+                return@load
             }
             lock(player, key) { record ->
                 if (!player.isOnline) return@lock locks.unlock(record.id)
@@ -202,7 +202,7 @@ class Garage(
      */
     private fun driveOff(player: Player, key: KeyData) {
         if (!loading.add(key.vehicleId)) return
-        lookup.lookUp(player, key) { found ->
+        load(player, key) { found ->
             val model = found?.let { usableModel(player, key, it) }
             val spot = found?.parkingSpot
             val ground = spot?.let(parking::locationOf)
@@ -212,7 +212,7 @@ class Garage(
                 loading.remove(key.vehicleId)
                 if (model != null && ground == null) player.sendMessage(Messages.warn(Parking.NOT_PARKED))
                 refusal?.tell(player)
-                return@lookUp
+                return@load
             }
             lock(player, key, unpark = true) { record ->
                 parking.forget(player, found)
@@ -224,6 +224,18 @@ class Garage(
                     player.world == ground.world && player.location.distance(ground) <= Parking.REACH
                 if (!near || !vehicles.seatDriver(record.id, player)) player.sendMessage(Messages.detail(BOARDING_HELP))
                 if (replaced) player.sendMessage(Messages.detail(REPLACED))
+            }
+        }
+    }
+
+    /** [key] の車を読み込んで [then] に渡す。[then] で例外が出たら、読み込み中の印を外す。 */
+    private fun load(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
+        lookup.lookUp(player, key) { found ->
+            try {
+                then(found)
+            } catch (e: Exception) {
+                loading.remove(key.vehicleId)
+                throw e
             }
         }
     }
@@ -299,7 +311,13 @@ class Garage(
                 player.sendMessage(Messages.error("この鍵は無効になっています。"))
                 return@lock
             }
-            then(record)
+            try {
+                then(record)
+            } catch (e: Exception) {
+                // 車を出せないままロックだけが残ると、ほかのサーバーで出せなくなる。
+                if (vehicles.vehicleOf(record.id) == null) locks.unlock(record.id)
+                throw e
+            }
         }
     }
 

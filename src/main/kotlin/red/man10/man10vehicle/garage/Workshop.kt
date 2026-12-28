@@ -82,10 +82,10 @@ class Workshop(
      */
     fun upgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit) {
         purchase(key, done) { finish ->
-            lookup.lookUp(player, key) { record ->
+            load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
                 val cost = model?.let { priceOf(player, record, it, upgrade) }
-                if (record == null || model == null || cost == null) return@lookUp finish(false)
+                if (record == null || model == null || cost == null) return@load finish(false)
                 val level = record.tuning.level(upgrade)
                 // 同じ強化が同時に買われてレベルがすでに変わっていたら、raise は false を返す。
                 payAndSave(player, record.id, PaymentKind.UPGRADE, cost, "強化", "強化", finish, { repository.raise(record.id, upgrade, level, it) }) {
@@ -104,15 +104,21 @@ class Workshop(
      */
     fun downgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit) {
         purchase(key, done) { finish ->
-            lookup.lookUp(player, key) { record ->
+            load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
-                if (record == null || model == null) return@lookUp finish(false)
+                if (record == null || model == null) return@load finish(false)
                 val level = record.tuning.level(upgrade)
-                val cost = settings.downgradeCost(model, upgrade, level.coerceAtLeast(1))
-                val refusal = if (level <= 0) Messages.warn("${upgrade.displayName}はまだ強化していません。") else payments.shortfall(player, cost)
-                if (refusal != null) {
-                    player.sendMessage(refusal)
-                    return@lookUp finish(false)
+                val reachable = 1..settings.upgrade(upgrade).maxLevel
+                val cost = if (level in reachable) settings.downgradeCost(model, upgrade, level) else null
+                val refusal = when {
+                    level < 1 -> Messages.warn("${upgrade.displayName}はまだ強化していません。")
+                    // 画面を開いた後で、設定の最高レベルが車のレベルより下げられると、下げる費用が決まらない。
+                    cost == null -> Messages.error("${upgrade.displayName}は今は下げられません。")
+                    else -> payments.shortfall(player, cost)
+                }
+                if (cost == null || refusal != null) {
+                    refusal?.let(player::sendMessage)
+                    return@load finish(false)
                 }
                 // 同じ強化が同時に変えられてレベルがすでに変わっていたら、lower は false を返す。
                 val save = { payment: Payment -> repository.lower(record.id, upgrade, level, payment) }
@@ -132,15 +138,15 @@ class Workshop(
      */
     fun repair(player: Player, key: KeyData, done: (Boolean) -> Unit) {
         purchase(key, done) { finish ->
-            lookup.lookUp(player, key) { record ->
+            load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
-                if (record == null || model == null) return@lookUp finish(false)
+                if (record == null || model == null) return@load finish(false)
                 val scrapped = record.damage >= model.durability
                 val cost = settings.repairCost(model, record.damage)
                 val refusal = if (record.damage == 0) Messages.warn("修理の必要はありません。") else payments.shortfall(player, cost)
                 if (refusal != null) {
                     player.sendMessage(refusal)
-                    return@lookUp finish(false)
+                    return@load finish(false)
                 }
                 // 保存を待つ間に、車がまたダメージを受けることがある。直すのは、ここまでに受けた分だけ。
                 val repaired = vehicles.damageOf(record.id)
@@ -195,14 +201,14 @@ class Workshop(
      */
     private fun restyle(player: Player, key: KeyData, done: (Boolean) -> Unit, change: (VehicleRecord, VehicleModel) -> Restyle?) {
         purchase(key, done) { finish ->
-            lookup.lookUp(player, key) { record ->
+            load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
                 val wanted = model?.let { change(record, it) }
-                if (record == null || model == null || wanted == null) return@lookUp finish(false)
+                if (record == null || model == null || wanted == null) return@load finish(false)
                 val shortfall = payments.shortfall(player, wanted.cost)
                 if (shortfall != null) {
                     player.sendMessage(shortfall)
-                    return@lookUp finish(false)
+                    return@load finish(false)
                 }
                 val save = { payment: Payment -> repository.setAppearance(record.id, wanted.appearance, payment); true }
                 payAndSave(player, record.id, wanted.kind, wanted.cost, "見た目", "変更", finish, save) {
@@ -222,9 +228,18 @@ class Workshop(
      */
     private fun purchase(key: KeyData, done: (Boolean) -> Unit, work: (finish: (Boolean) -> Unit) -> Unit) {
         if (!buying.add(key.vehicleId)) return done(false)
-        work { bought ->
-            buying.remove(key.vehicleId)
-            done(bought)
+        work { bought -> if (buying.remove(key.vehicleId)) done(bought) }
+    }
+
+    /** [key] の車を読み込んで [then] に渡す。[then] で例外が出たら、購入できなかったことにして [finish] を呼ぶ。 */
+    private fun load(player: Player, key: KeyData, finish: (Boolean) -> Unit, then: (VehicleRecord?) -> Unit) {
+        lookup.lookUp(player, key) { record ->
+            try {
+                then(record)
+            } catch (e: Exception) {
+                finish(false)
+                throw e
+            }
         }
     }
 
@@ -247,14 +262,17 @@ class Workshop(
     ) {
         val payment = payments.charge(player, kind, cost) ?: return finish(false)
         background.run(id, { save(payment) }) { result ->
-            if (result.getOrDefault(false)) {
-                saved()
-                finish(true)
-            } else {
-                result.exceptionOrNull()?.let { plugin.logger.log(Level.SEVERE, "車 $id の${subject}を保存できませんでした", it) }
-                payments.refund(player, cost)
-                player.sendMessage(Messages.error("${what}できなかったため費用を返金しました。"))
-                finish(false)
+            val bought = result.getOrDefault(false)
+            try {
+                if (bought) {
+                    saved()
+                } else {
+                    result.exceptionOrNull()?.let { plugin.logger.log(Level.SEVERE, "車 $id の${subject}を保存できませんでした", it) }
+                    payments.refund(player, cost)
+                    player.sendMessage(Messages.error("${what}できなかったため費用を返金しました。"))
+                }
+            } finally {
+                finish(bought)
             }
         }
     }
