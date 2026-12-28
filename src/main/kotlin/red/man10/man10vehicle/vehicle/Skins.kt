@@ -30,6 +30,14 @@ internal class Skins(private val plugin: Plugin) {
         checkNotNull(Skin.of(image, slim = false)) { "$PLAIN がスキンの大きさではありません" }
     }
 
+    /**
+     * [player] が座席に座る前に、スキンを読み込んでおく。座ってから読み込むと、人形を見せられるようになるまでの間、
+     * 小さく縮めた本人が見えてしまう。
+     */
+    fun prepare(player: Player) {
+        of(player)
+    }
+
     /** [player] のスキン。まだ読み込めていなければ、読み込みを始めて null を返す。 */
     fun of(player: Player): Skin? {
         val textures = player.playerProfile.textures

@@ -208,6 +208,8 @@ class VehicleManager(
         vehicle.horn = horn
         vehicle.obstacles = ::obstaclesNear
         register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer))
+        // 出した人は、このあとすぐに乗ることが多い。
+        if (model.seats.any { it.neck != null }) plugin.server.getPlayer(bringer)?.let(skins::prepare)
         return other != null
     }
 
