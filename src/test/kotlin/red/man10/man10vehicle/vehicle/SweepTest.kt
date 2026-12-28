@@ -2,16 +2,13 @@ package red.man10.man10vehicle.vehicle
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import red.man10.man10vehicle.FakeServer
-import red.man10.man10vehicle.TestModels
 
-@ExtendWith(FakeServer::class)
 class SweepTest {
 
-    private val car = TestModels.model("wheels: { radius: 0.3, places: [{ right: 0.7, forward: 1.2, steers: true }] }")
+    private fun length(turn: Float, bend: Float, stanceTicks: Int = 2) = Sweep.length(turn, bend, stanceTicks)
 
-    private fun length(turn: Float, bend: Float, stanceTicks: Int = 2) = GeometryCalls.sweepLength(car, turn, bend, stanceTicks)
+    private fun plan(change: Float, fromNanos: Long) =
+        Sweep(start = 10f, rate = 2f, change, guessed = false, from = 100, fromNanos, renewAt = 0, viewers = 0)
 
     @Test
     fun `同じ速さで曲がる間は、40 tick 先か、150 度まで回す`() {
@@ -34,17 +31,17 @@ class SweepTest {
 
     @Test
     fun `計画の向きは、変わっていく曲がる角度を足し合わせたもの`() {
-        val sweep = GeometryCalls.sweep(start = 10f, rate = 2f, change = 0.5f, from = 100, fromNanos = 0)
-        assertEquals(10f, GeometryCalls.headingAt(sweep, 100))
+        val sweep = plan(change = 0.5f, fromNanos = 0)
+        assertEquals(10f, sweep.headingAt(100))
         // 2.5 + 3.0 + 3.5 + 4.0
-        assertEquals(23f, GeometryCalls.headingAt(sweep, 104))
+        assertEquals(23f, sweep.headingAt(104))
     }
 
     @Test
     fun `サーバーの tick が遅れた分だけ、クライアントが先に回している`() {
-        val sweep = GeometryCalls.sweep(start = 10f, rate = 2f, change = 0f, from = 100, fromNanos = 1_000_000_000)
-        assertEquals(0.0, GeometryCalls.ahead(sweep, 104, 1_200_000_000))
-        assertEquals(1.0, GeometryCalls.ahead(sweep, 104, 1_250_000_000))
-        assertEquals(-1.0, GeometryCalls.ahead(sweep, 104, 1_150_000_000))
+        val sweep = plan(change = 0f, fromNanos = 1_000_000_000)
+        assertEquals(0.0, sweep.ahead(104, 1_200_000_000))
+        assertEquals(1.0, sweep.ahead(104, 1_250_000_000))
+        assertEquals(-1.0, sweep.ahead(104, 1_150_000_000))
     }
 }
