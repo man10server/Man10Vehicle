@@ -134,7 +134,7 @@ class Parking(
             // データベースには秒までしか入らない。
             LocalDateTime.now().withNano(0),
         )
-        background.run({
+        background.run(key.vehicleId, {
             val outcome = repository.park(key.vehicleId, spot, limit)
             outcome to if (outcome == ParkResult.PARKED) repository.find(key.vehicleId) else null
         }) { result ->
@@ -279,7 +279,7 @@ class Parking(
 
     /** [player] の操作で、[record] の車の展示をやめる。 */
     private fun unpark(player: Player, record: VehicleRecord) {
-        background.run({ repository.unpark(record.id) }) { result ->
+        background.run(record.id, { repository.unpark(record.id) }) { result ->
             val ended = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "車 ${record.id} の展示をやめられませんでした", e)
                 player.sendMessage(Messages.error(Messages.DATABASE_DOWN))

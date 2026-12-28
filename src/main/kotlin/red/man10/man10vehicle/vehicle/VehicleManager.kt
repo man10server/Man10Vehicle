@@ -74,8 +74,11 @@ class VehicleManager(
     private val areas: DrivingAreas?,
 ) {
 
-    /** 衝突で車にダメージが入るたびに、車の ID と新しいダメージの数を伝える先。 */
-    var onDamaged: (UUID, Int) -> Unit = { _, _ -> }
+    /** 衝突で車にダメージが入るたびに、車の ID を伝える先。 */
+    var onDamaged: (UUID) -> Unit = {}
+
+    /** 車が廃車になるたびに、その ID と耐久力を伝える先。 */
+    var onWrecked: (UUID, Int) -> Unit = { _, _ -> }
 
     /** 登録された車が走ったときに、車の ID、前回伝えてからの距離（ブロック）、いま運転している人（いなければ null）を伝える先。 */
     var onDriven: (UUID, Double, UUID?) -> Unit = { _, _, _ -> }
@@ -259,11 +262,14 @@ class VehicleManager(
         vehicle.horn = horn
     }
 
-    /** 車 [id] が出ていれば、ダメージをすべて直す。 */
-    fun repair(id: UUID) {
+    /** 出ている車 [id] が受けているダメージ。出ていなければ 0。 */
+    fun damageOf(id: UUID): Int = byId[id]?.condition?.damage ?: 0
+
+    /** 車 [id] が出ていれば、ダメージを [damage] 回分直す。修理を保存している間に受けたダメージは、残しておく。 */
+    fun repair(id: UUID, damage: Int) {
         val active = byId[id] ?: return
-        active.condition.damage = 0
-        active.vehicle.immobile = false
+        active.condition.damage -= damage
+        active.vehicle.immobile = active.condition.isBroken
     }
 
     /** 車 [id] をしまう。出ていなければ false を返す。 */
@@ -378,7 +384,7 @@ class VehicleManager(
         if (condition.isBroken || Random.nextDouble() < condition.toughness) return false
 
         condition.damage++
-        onDamaged(active.key.vehicleId, condition.damage)
+        onDamaged(active.key.vehicleId)
         if (condition.isBroken) return true
         val riders = vehicle.seats.mapNotNull { it.rider }
         if (!active.warned) {
@@ -409,11 +415,7 @@ class VehicleManager(
         val riders = vehicle.seats.mapNotNull { it.rider }
         at.world.playSound(at, sound, CRASH_VOLUME, BREAK_PITCH)
         // 水や溶岩に沈んだ車は、耐久力が残っていても、尽きたことにする。
-        val condition = active.condition
-        if (!condition.isBroken) {
-            condition.damage = condition.durability
-            onDamaged(active.key.vehicleId, condition.damage)
-        }
+        onWrecked(active.key.vehicleId, active.condition.durability)
         remove(active)
         val news = Messages.error(headline).append(Messages.note(" 修理するまでこの車は出せません。$BROKEN_HELP"))
         riders.forEach { it.sendMessage(news) }

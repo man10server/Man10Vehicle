@@ -5,6 +5,7 @@ import org.bukkit.NamespacedKey
 import org.bukkit.block.BlockFace
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.Player
+import org.bukkit.event.HandlerList
 import org.bukkit.event.block.Action
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
@@ -16,10 +17,13 @@ import red.man10.man10vehicle.FakeServer.Companion.server
 import red.man10.man10vehicle.config.MysqlSettings
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.garage.KeyData
+import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
+import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.storage.MemoryVehicleRepository
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.ActiveVehicle
 import red.man10.man10vehicle.vehicle.Vehicle
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.io.File
@@ -118,12 +122,32 @@ class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
     /** 持ち物のうち、[key] の鍵のアイテム。 */
     fun keyItem(player: Player, key: KeyData): ItemStack = player.inventory.contents.first { keys.read(it) == key }!!
 
-    /** 出ている、[key] の車。出ていなければ null。 */
-    fun vehicle(key: KeyData): Vehicle? = part<VehicleManager>("vehicles").vehicleOf(key.vehicleId)
+    val vehicles: VehicleManager get() = part(plugin, Man10Vehicle::class.java, "vehicles")
 
-    /** [Man10Vehicle] の [field] に入っている部品。 */
-    private inline fun <reified T> part(field: String): T =
-        Man10Vehicle::class.java.getDeclaredField(field).apply { isAccessible = true }.get(plugin) as T
+    val workshop: Workshop
+        get() = part(HandlerList.getRegisteredListeners(plugin).first { it.listener is TuningMenus }.listener, TuningMenus::class.java, "workshop")
+
+    /** 出ている、[key] の車。出ていなければ null。 */
+    fun vehicle(key: KeyData): Vehicle? = vehicles.vehicleOf(key.vehicleId)
+
+    /** [player] に、[key] の車を出させる。 */
+    fun bringOut(player: Player, key: KeyData) {
+        use(player, keyItem(player, key))
+        until("車が出る") { vehicle(key) != null }
+    }
+
+    /** 出ている [key] の車が、ダメージを受ける強さでぶつかったことにする。 */
+    fun crash(key: KeyData) {
+        val active = vehicles.activeOf(checkNotNull(vehicle(key)).hitbox)
+        VehicleManager::class.java.getDeclaredMethod("crashed", ActiveVehicle::class.java, String::class.java)
+            .apply { isAccessible = true }.invoke(vehicles, active, "")
+    }
+
+    /** 出ている [key] の車が受けているダメージ。 */
+    fun damageOf(key: KeyData): Int = checkNotNull(vehicles.activeOf(checkNotNull(vehicle(key)).hitbox)).condition.damage
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> part(owner: Any, type: Class<*>, field: String): T = type.getDeclaredField(field).apply { isAccessible = true }.get(owner) as T
 
     /** [player] に届いた文を、届いた順に取り出す。 */
     fun messages(player: PlayerMock): List<String> =

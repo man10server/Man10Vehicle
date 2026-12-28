@@ -3,6 +3,8 @@ package red.man10.man10vehicle.storage
 import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -29,19 +31,46 @@ class Background(private val plugin: Plugin) {
     // 頼まれてから、結果を渡し終えていない処理の数。サーバースレッドだけが触る。
     private var unfinished = 0
 
+    // 車ごとの、最後に頼まれた処理。サーバースレッドの外での処理が終わると、完了になる。サーバースレッドだけが触る。
+    private val last = HashMap<UUID, CompletableFuture<Unit>>()
+
     /** [work] をサーバースレッドの外で実行し、サーバースレッドに戻ってから、その結果を [then] に渡す。サーバースレッドから呼ぶ。 */
     fun <T> run(work: () -> T, then: (Result<T>) -> Unit) {
         unfinished++
         executor.execute {
             val result = runCatching(work)
-            finished += { then(result) }
-            // 無効になったプラグインは、サーバースレッドの処理を予約できない。残りは finish が受け取る。
-            if (!plugin.isEnabled) return@execute
-            try {
-                plugin.server.scheduler.runTask(plugin, Runnable { finished.poll()?.let(::settle) })
-            } catch (e: IllegalPluginAccessException) {
-                // 確かめた直後に無効になった。
+            deliver { then(result) }
+        }
+    }
+
+    /**
+     * 車 [vehicle] についての [work] を、同じ車について先に頼まれた処理が終わってから実行する。結果の渡し方は、もう 1 つの [run] と同じ。
+     * 順番が入れ替わると、直したはずのダメージが戻ったり、ロックを外す前に次のロックを取りに行ったりする。
+     */
+    fun <T> run(vehicle: UUID, work: () -> T, then: (Result<T>) -> Unit) {
+        unfinished++
+        val done = CompletableFuture<Unit>()
+        val start = Runnable {
+            val result = runCatching(work)
+            done.complete(Unit)
+            deliver {
+                last.remove(vehicle, done)
+                then(result)
             }
+        }
+        val previous = last.put(vehicle, done)
+        if (previous == null) executor.execute(start) else previous.thenRunAsync(start, executor)
+    }
+
+    /** 結果を渡す処理 [settlement] を、サーバースレッドに頼む。 */
+    private fun deliver(settlement: () -> Unit) {
+        finished += settlement
+        // 無効になったプラグインは、サーバースレッドの処理を予約できない。残りは finish が受け取る。
+        if (!plugin.isEnabled) return
+        try {
+            plugin.server.scheduler.runTask(plugin, Runnable { finished.poll()?.let(::settle) })
+        } catch (e: IllegalPluginAccessException) {
+            // 確かめた直後に無効になった。
         }
     }
 

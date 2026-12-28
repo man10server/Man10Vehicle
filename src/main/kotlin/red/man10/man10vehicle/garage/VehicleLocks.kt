@@ -31,9 +31,6 @@ class VehicleLocks(
     // このサーバーがロックしている車。
     private val locked = HashSet<UUID>()
 
-    // ロックを外している途中の車と、外し終えたら続ける処理。
-    private val unlocking = HashMap<UUID, (() -> Unit)?>()
-
     init {
         vehicles.onPutAway = ::unlock
         plugin.server.scheduler.runTaskTimer(plugin, Runnable { extend() }, EXTEND_TICKS, EXTEND_TICKS)
@@ -44,12 +41,7 @@ class VehicleLocks(
      * 受け取った側は、車を出すか、出さないなら [unlock] を呼ぶ。[unpark] なら、展示中の車は展示をやめてからロックする。
      */
     fun lock(id: UUID, unpark: Boolean = false, then: (Result<VehicleRecord?>) -> Unit) {
-        // 前のロックを外す処理と順序が入れ替わると、車が出ているのにロックが外れてしまう。外し終えるのを待つ。
-        if (id in unlocking) {
-            unlocking[id] = { lock(id, unpark, then) }
-            return
-        }
-        background.run({ repository.lock(id, serverId, unpark) }) { result ->
+        background.run(id, { repository.lock(id, serverId, unpark) }) { result ->
             if (result.getOrNull() != null) locked += id
             then(result)
         }
@@ -58,18 +50,12 @@ class VehicleLocks(
     /** 車 [id] のロックを外す。 */
     fun unlock(id: UUID) {
         if (id !in locked) return
-        unlocking[id] = null
         locked -= id
-        background.run({ repository.unlock(id, serverId) }) { result ->
+        background.run(id, { repository.unlock(id, serverId) }) { result ->
             result.exceptionOrNull()?.let { e ->
                 plugin.logger.log(Level.WARNING, "車 $id のロックを外せませんでした。期限が切れるまで、ほかのサーバーでは出せません", e)
             }
-            finishUnlock(id)
         }
-    }
-
-    private fun finishUnlock(id: UUID) {
-        unlocking.remove(id)?.invoke()
     }
 
     /** ロックの期限を延ばす。期限が切れて、ほかのサーバーにロックされていた車は、こちらではしまう。 */
@@ -83,7 +69,7 @@ class VehicleLocks(
             }
             for (id in targets - kept) {
                 // 期限を延ばしている間にしまわれた車は、対象から外す。
-                if (id !in locked || id in unlocking) continue
+                if (id !in locked) continue
                 plugin.logger.warning("車 $id がほかのサーバーに出ているため、このサーバーではしまいます")
                 locked -= id
                 vehicles.putAway(id)

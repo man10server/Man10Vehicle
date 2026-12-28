@@ -65,9 +65,15 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     @Synchronized
-    override fun setDamage(id: UUID, damage: Int) {
+    override fun addDamage(id: UUID) {
         val entry = entries[id] ?: return
-        entry.record = entry.record.with(damage = damage)
+        entry.record = entry.record.with(damage = entry.record.damage + 1)
+    }
+
+    @Synchronized
+    override fun wreck(id: UUID, durability: Int) {
+        val entry = entries[id] ?: return
+        entry.record = entry.record.with(damage = maxOf(entry.record.damage, durability))
     }
 
     @Synchronized

@@ -9,7 +9,10 @@ import red.man10.man10vehicle.FakeServer
 import red.man10.man10vehicle.FakeServer.Companion.server
 import java.io.IOException
 import java.time.Duration
+import java.util.Collections
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @ExtendWith(FakeServer::class)
 class BackgroundTest {
@@ -65,5 +68,44 @@ class BackgroundTest {
         background.finish(Duration.ofMillis(100)) { closed.countDown() }
 
         assertEquals(listOf("保存 の失敗"), results)
+    }
+
+    @Test
+    fun `同じ車の処理は、頼んだ順に 1 つずつ行う`() {
+        val vehicle = UUID.randomUUID()
+        val done = Collections.synchronizedList(ArrayList<Int>())
+        repeat(5) { turn ->
+            background.run(vehicle, {
+                Thread.sleep(20L * (5 - turn))
+                done += turn
+            }) { results += "$turn" }
+        }
+
+        background.finish { }
+
+        assertEquals(listOf(0, 1, 2, 3, 4), done)
+        assertEquals(listOf("0", "1", "2", "3", "4"), results)
+    }
+
+    @Test
+    fun `先に頼んだ処理が失敗しても、同じ車の次の処理は行う`() {
+        val vehicle = UUID.randomUUID()
+        background.run(vehicle, { error("テスト") }) { results += "失敗" }
+        background.run(vehicle, { }) { results += "次" }
+
+        background.finish { }
+
+        assertEquals(listOf("失敗", "次"), results)
+    }
+
+    @Test
+    fun `別の車の処理は、待たせない`() {
+        val other = CountDownLatch(1)
+        background.run(UUID.randomUUID(), { check(other.await(5, TimeUnit.SECONDS)) }) { results += if (it.isSuccess) "待っていた車" else "失敗" }
+        background.run(UUID.randomUUID(), { other.countDown() }) { results += "別の車" }
+
+        background.finish { }
+
+        assertEquals(setOf("待っていた車", "別の車"), results.toSet())
     }
 }

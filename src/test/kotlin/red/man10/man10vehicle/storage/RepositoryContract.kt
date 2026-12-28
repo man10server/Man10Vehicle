@@ -79,11 +79,21 @@ abstract class RepositoryContract {
     @Test
     fun `修理すると、ダメージがなくなり、支払いが残る`() {
         val id = register()
-        repository.setDamage(id, 7)
-        assertEquals(7, record(id).damage)
+        repeat(3) { repository.addDamage(id) }
+        assertEquals(3, record(id).damage)
         repository.repair(id, payment(Cost(0.0, 2), PaymentKind.REPAIR))
         assertEquals(0, record(id).damage)
         assertEquals(Cost(0.0, 2), record(id).history.spent)
+    }
+
+    @Test
+    fun `廃車になると、受けたダメージが耐久力まで増える。もう届いていれば変わらない`() {
+        val id = register()
+        repository.addDamage(id)
+        repository.wreck(id, 10)
+        assertEquals(10, record(id).damage)
+        repository.wreck(id, 5)
+        assertEquals(10, record(id).damage)
     }
 
     @Test

@@ -34,7 +34,7 @@ class VehicleLookup(
      * 印を外すために必ず結果を受け取る必要がある。
      */
     fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
-        background.run({ repository.find(key.vehicleId) }) { result ->
+        background.run(key.vehicleId, { repository.find(key.vehicleId) }) { result ->
             // 無効になる途中で、新しい支払いを始めたり、車を出したりしない。
             if (!player.isOnline || !plugin.isEnabled) return@run then(null)
             val problem = when {
