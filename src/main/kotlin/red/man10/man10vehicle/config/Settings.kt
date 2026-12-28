@@ -105,8 +105,8 @@ data class Settings(
             (0 until minOf(tuning.level(upgrade), upgrade(upgrade).maxLevel)).map { upgradeCost(model, upgrade, it) }
         }
         val paints = model.colors.indices.filter { model.colorOf(appearance, it) != model.colors[it].default }.map { paintCost(model) }
-        val parts = model.options.indices.map { model.choiceOf(appearance, it) to model.options[it].choices.first() }
-            .mapNotNull { (chosen, stock) -> chosen.cost.takeIf { chosen !== stock } }
+        val parts = model.options.indices.map { model.choiceOf(appearance, it) }
+            .filterIndexed { option, choice -> choice !== model.options[option].choices.first() }.map { it.cost }
         return (upgrades + paints + parts).fold(Cost.FREE, Cost::plus)
     }
 

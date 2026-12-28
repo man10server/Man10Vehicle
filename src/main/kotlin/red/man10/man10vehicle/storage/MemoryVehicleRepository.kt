@@ -49,19 +49,18 @@ class MemoryVehicleRepository : VehicleRepository {
         return entry.record
     }
 
-    @Synchronized
-    override fun raise(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean {
-        val entry = entries[id] ?: return false
-        if (entry.record.tuning.level(upgrade) != from) return false
-        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, from + 1), history = entry.record.history.paid(payment))
-        return true
-    }
+    override fun raise(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean =
+        moveLevel(id, upgrade, from, from + 1, payment)
 
+    override fun lower(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean =
+        moveLevel(id, upgrade, from, from - 1, payment)
+
+    /** 車 [id] の [upgrade] を、レベル [from] から [to] にする。車がもう [from] でなければ false を返す。 */
     @Synchronized
-    override fun lower(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean {
+    private fun moveLevel(id: UUID, upgrade: Upgrade, from: Int, to: Int, payment: Payment): Boolean {
         val entry = entries[id] ?: return false
         if (entry.record.tuning.level(upgrade) != from) return false
-        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, from - 1), history = entry.record.history.paid(payment))
+        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, to), history = entry.record.history.paid(payment))
         return true
     }
 

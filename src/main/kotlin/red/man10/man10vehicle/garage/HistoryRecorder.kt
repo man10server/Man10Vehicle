@@ -16,7 +16,8 @@ import java.util.UUID
 import java.util.logging.Level
 
 /**
- * 車歴（走行距離や運転した人数）を記録する。支払いだけは、支払うときに [VehicleRepository] が記録する。走った分を車ごとにためておき、[SAVE_TICKS] ごとにまとめて保存する。
+ * 車歴（走行距離や運転した人数）を記録する。走った分を車ごとにためておき、[SAVE_TICKS] ごとにまとめて保存する。
+ * 支払いはここでは扱わず、車の変更と一緒に [VehicleRepository] が記録する。
  * プレイヤーに見せるときの書き方も、ここで決める。
  */
 class HistoryRecorder(
