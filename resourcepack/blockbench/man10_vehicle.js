@@ -80,6 +80,8 @@
 	const STEERING_APART = 5, STEERING_ONLY = 6;
 	// 立っていると、タイヤ 1 本だけを描く。車体からタイヤを外すフラグは、上の WHEELS_APART。
 	const WHEEL_ONLY = 7;
+	// 立っていると、ハンドルのガラス（バイクの風防など）だけを描く。窓と同じ理由で、ハンドルとも別に表示する。
+	const STEERING_GLASS_ONLY = 8;
 	// 塗装の絵の一番明るい色を決めるとき、小さな照り返しに引きずられないよう、明るいほうから数えて除く点の割合。
 	const STRAY = 0.01;
 	// バイクのハンドルとフォークが、前輪をいっぱいに切ったときに回る角度（度）。
@@ -857,24 +859,30 @@
 		}
 		// ハンドル。車体の中の位置に置いたものと、プラグインが別に表示して回す、回る中心を基準にしたもの。
 		const steering = steeringOf(front, problems);
-		const fixed = steering && model(centred(steering.boxes));
+		const attached = steering && centred(steering.boxes), around = steering && steering.boxes.map(box => move(box, steering.centre.map(value => 8 - value)));
+		const fixed = steering && model(attached, material => !material.glass);
+		const pane = steering && model(attached, material => material.glass);
+		if (pane && !fixed) errors.push(`「${STEERING}」のグループには、ガラスでない箱も入れてください`);
 		let turning = null;
 		if (fixed) {
 			boxes += fixed.elements.length;
 			parts.push(flagged(STEERING_APART, EMPTY, add('steering', fixed)));
-			turning = add('steering_turn', model(steering.boxes.map(box => move(box, steering.centre.map(value => 8 - value)))));
+			turning = add('steering_turn', model(around, material => !material.glass));
 		}
 
-		// 窓は、向こうに見える部品が先に描かれるよう、最後に置く。
-		const glass = model(visible, material => material.glass);
+		// 窓は、向こうに見える部品が先に描かれるよう、最後に置く。ハンドルに付いたガラスも、ハンドルが回らない間は、窓と一緒に描く。
+		const glass = model(visible, material => material.glass), windows = [];
+		if (glass) windows.push(add('glass', glass));
+		if (pane) windows.push(flagged(STEERING_APART, EMPTY, add('steering_glass', pane)));
+		boxes += (glass?.elements.length ?? 0) + (pane?.elements.length ?? 0);
 		let car = { type: 'minecraft:composite', models: parts };
 		if (turning) car = flagged(STEERING_ONLY, turning, car);
-		if (glass) {
-			boxes += glass.elements.length;
-			const shown = add('glass', glass);
+		if (windows.length) {
+			const shown = windows.length > 1 ? { type: 'minecraft:composite', models: windows } : windows[0];
 			parts.push(flagged(GLASS_APART, EMPTY, shown));
 			car = flagged(GLASS_ONLY, shown, car);
 		}
+		if (pane) car = flagged(STEERING_GLASS_ONLY, add('steering_glass_turn', model(around, material => material.glass)), car);
 		car = flagged(WHEEL_ONLY, wheel, car);
 		if (boxes > MAX_BOXES) warnings.push(`車体のポリゴン（箱）が ${boxes} 個あります。${MAX_BOXES} 個以下が目安です（多いほどゲームが重くなります。ホイールは数えません）`);
 
@@ -934,7 +942,7 @@
 			size: { width: size.width * unit, length: size.length * unit, height: size.height * unit },
 			seats: seatLines, radius: front.centre[1] * unit, places: wheels.flatMap(placesOf), glass: !!glass, colors, options,
 			steering: fixed && {
-				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt, turn: steering.turn,
+				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt, turn: steering.turn, glass: !!pane,
 			},
 		});
 		// 共通のテクスチャにない色には、いちばん近い色を添える。
@@ -973,7 +981,7 @@
 			'  places:',
 			...places.map(place => `    - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
 			...(glass ? ['glass: true'] : []),
-			...(steering ? [`steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)}${steering.turn ? `, turn: ${steering.turn}` : ''} }`] : []),
+			...(steering ? [`steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)}${steering.turn ? `, turn: ${steering.turn}` : ''}${steering.glass ? ', glass: true' : ''} }`] : []),
 			...(colors.length ? ['colors:'] : []),
 			...colors.map(({ name, color }) => `  - { name: ${quoted(name)}, default: '${hex(color)}' }`),
 			'options:',

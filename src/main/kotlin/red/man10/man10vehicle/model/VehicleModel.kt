@@ -58,7 +58,7 @@ class VehicleModel(
     val options: List<Option>,
     /** 回転させるために車体と別に表示するタイヤ。なければ、タイヤは車体のアイテムモデルが自分で描く。 */
     val wheels: Wheels?,
-    /** 半透明の窓があるか。あれば、ワールドでは窓を車体と別に表示する。 */
+    /** 車体に半透明の窓があるか。あれば、ワールドでは窓を車体と別に表示する。 */
     val glass: Boolean,
     /** 前輪と一緒に回すために車体と別に表示するハンドル。なければ、ハンドルは車体のアイテムモデルが自分で描いて、回らない。 */
     val steering: Steering?,
@@ -114,14 +114,16 @@ class VehicleModel(
      * [right]・[up]・[forward] はその中心の位置（底面の中心からのブロック数）。
      * [tilt] は、モデルでハンドルを x 軸のまわりに傾けた角度（度）。ハンドルは、前後の向きの軸をそれだけ傾けた軸で回る。
      * [turn] は、前輪をいっぱいに切ったときにハンドルが回る角度（度）。[Wheel.forked] のタイヤも、同じ軸で同じだけ回る。
+     * [glass] は、バイクの風防のように、ハンドルと一緒に回る半透明の部分があるか。あれば、窓と同じ理由で、それもハンドルと別に表示する。
      */
-    class Steering(val right: Double, val up: Double, val forward: Double, val tilt: Double, val turn: Double)
+    class Steering(val right: Double, val up: Double, val forward: Double, val tilt: Double, val turn: Double, val glass: Boolean)
 
     /**
      * ワールドでの車の表示。車体と、タイヤを車体と別に表示するときはタイヤ 1 本分、窓があるときは窓、
-     * ハンドルを車体と別に表示するときはハンドル。車体には、表示する側が [BRAKING] などのフラグを付ける。
+     * ハンドルを車体と別に表示するときはハンドルと、そのガラス。車体には、表示する側が [BRAKING] などのフラグを付ける。
+     * [glass] は、回っていないハンドルのガラスも描く。ハンドルを別に表示する側は、[STEERING_APART] を立てて、それを外す。
      */
-    class Look(val body: ItemStack, val wheel: ItemStack?, val glass: ItemStack?, val steering: ItemStack?)
+    class Look(val body: ItemStack, val wheel: ItemStack?, val glass: ItemStack?, val steering: ItemStack?, val steeringGlass: ItemStack?)
 
     /** この車種で見た目が [appearance] の車を、タイヤまで含めてかたどったアイテム。画面のスロットに表示するためのもの。 */
     fun item(appearance: Appearance): ItemStack = dressed(appearance, ITEM, itemModel = null)
@@ -131,8 +133,9 @@ class VehicleModel(
         dressed(appearance, SOLID_ITEM, ITEM.key),
         // タイヤには車体と同じ情報をすべて渡し、タイヤのモデルがそこからタイヤに関わるものだけを使う。
         wheels?.let { dressed(appearance, SOLID_ITEM, ITEM.key, flags = only(WHEEL_ONLY)) },
-        if (glass) dressed(appearance, ITEM, itemModel = null, flags = only(GLASS_ONLY)) else null,
+        if (glass || steering?.glass == true) dressed(appearance, ITEM, itemModel = null, flags = only(GLASS_ONLY)) else null,
         steering?.let { dressed(appearance, SOLID_ITEM, ITEM.key, flags = only(STEERING_ONLY)) },
+        if (steering?.glass == true) dressed(appearance, ITEM, itemModel = null, flags = only(STEERING_GLASS_ONLY)) else null,
     )
 
     /** [flag] だけが立っているフラグ。 */
@@ -259,7 +262,9 @@ class VehicleModel(
                 }
                 val turn = at("turn", DEFAULT_STEERING_TURN)
                 require(turn > 0.0 && turn <= MAX_STEERING_TURN) { "$at.turn は 0 より大きく、$MAX_STEERING_TURN 以下にしてください（現在の値: $turn）" }
-                Steering(at("right"), at("up"), at("forward"), at("tilt", 0.0), turn)
+                val pane = part.get("glass", false)
+                require(pane is Boolean) { "$at.glass には true か false を書いてください" }
+                Steering(at("right"), at("up"), at("forward"), at("tilt", 0.0), turn, pane)
             }
 
             val forSale = section.get("for_sale", true)
@@ -325,7 +330,7 @@ class VehicleModel(
          * アイテムモデルに渡すフラグ（custom_model_data の flags の番号）。順に、ブレーキランプとヘッドライト
          * （立っているものを描く）、タイヤの別表示と窓の別表示（立っていると、車体のモデルからそれを外す）、
          * 窓だけの表示（立っていると、窓だけを描く）、ハンドルの別表示とハンドルだけの表示（窓と同じ）、
-         * タイヤ 1 本だけの表示。
+         * タイヤ 1 本だけの表示、ハンドルのガラスだけの表示。
          */
         const val BRAKING = 0
         const val HEADLIGHTS = 1
@@ -335,6 +340,7 @@ class VehicleModel(
         const val STEERING_APART = 5
         const val STEERING_ONLY = 6
         const val WHEEL_ONLY = 7
+        const val STEERING_GLASS_ONLY = 8
 
         // ハンドルが回る角度（度）の、書かなかったときの値と上限。半回転を超えると、クライアントは近いほう（逆回り）でつないでしまう。
         private const val DEFAULT_STEERING_TURN = 90.0
