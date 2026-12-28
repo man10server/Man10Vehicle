@@ -155,9 +155,9 @@ class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
     @Suppress("UNCHECKED_CAST")
     private fun <T> part(owner: Any, type: Class<*>, field: String): T = type.getDeclaredField(field).apply { isAccessible = true }.get(owner) as T
 
-    /** [player] に届いた文を、届いた順に取り出す。 */
+    /** [player] に届いた文を、届いた順に取り出す。先頭のプレフィックスは外す。 */
     fun messages(player: PlayerMock): List<String> =
-        generateSequence { player.nextComponentMessage() }.map { PlainTextComponentSerializer.plainText().serialize(it) }.toList()
+        generateSequence { player.nextComponentMessage() }.map { PlainTextComponentSerializer.plainText().serialize(it).removePrefix("[MVehicle]\u00a0") }.toList()
 }
 
 /** 車の保存先を [storage] に差し替えたプラグイン。 */

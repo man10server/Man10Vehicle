@@ -7,6 +7,7 @@ import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.message.Messages
 import java.text.DecimalFormat
 import java.time.LocalDateTime
+import java.util.logging.Level
 
 /** プレイヤーから費用を取る。お金は経済プラグインがあれば Vault を通して、カーチケットは持ち物から取る。 */
 class Payments(private val plugin: Plugin, private val tickets: Tickets) {
@@ -50,14 +51,24 @@ class Payments(private val plugin: Plugin, private val tickets: Tickets) {
      */
     fun charge(player: Player, kind: PaymentKind, cost: Cost): Payment? {
         if (refusal(player, cost) != null) return null
-        if (cost.money > 0.0 && money?.take(player, cost.money) != true) return null
+        if (cost.money > 0.0 && money?.take(player, cost.money) != true) {
+            plugin.logger.warning("${player.name}（${player.uniqueId}）から ${cost.money} を引き落とせませんでした")
+            return null
+        }
         if (cost.tickets > 0) tickets.take(player, cost.tickets)
         return Payment(kind, cost, player.uniqueId, LocalDateTime.now())
     }
 
-    /** [cost] を [player] に返す。持ちきれないカーチケットは足元に落とす。 */
-    fun refund(player: Player, cost: Cost) {
-        if (cost.money > 0.0) money?.give(player, cost.money)
+    /**
+     * [cost] を [player] に返す。持ちきれないカーチケットは足元に落とす。
+     * お金を返せなかったときは、運営が後から返せるようにログに残して、false を返す。
+     */
+    fun refund(player: Player, cost: Cost): Boolean {
         if (cost.tickets > 0) tickets.give(player, cost.tickets)
+        if (cost.money <= 0.0) return true
+        val given = runCatching { money?.give(player, cost.money) ?: false }
+        if (given.getOrDefault(false)) return true
+        plugin.logger.log(Level.SEVERE, "${player.name}（${player.uniqueId}）に ${cost.money} を返金できませんでした", given.exceptionOrNull())
+        return false
     }
 }

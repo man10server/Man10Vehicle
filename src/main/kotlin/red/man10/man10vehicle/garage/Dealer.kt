@@ -93,9 +93,9 @@ class Dealer(
         }
         register(player, model, name, payment) { buyer, record ->
             if (record == null) {
-                payments.refund(buyer, cost)
+                val refunded = payments.refund(buyer, cost)
                 buyer.sendMessage(Messages.error("データベースに保存できず購入できませんでした。"))
-                buyer.sendMessage(Messages.detail("代金は返金しました。"))
+                buyer.sendMessage(if (refunded) Messages.detail("代金は返金しました。") else Messages.error("代金を返金できませんでした。運営に連絡してください。"))
             } else {
                 delivery.celebrate(buyer, model)
                 buyer.sendMessage(

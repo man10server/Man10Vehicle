@@ -261,7 +261,11 @@ class Workshop(
         save: (Payment) -> Boolean,
         saved: (Player) -> Unit,
     ) {
-        val payment = payments.charge(player, kind, cost) ?: return finish(false)
+        val payment = payments.charge(player, kind, cost)
+        if (payment == null) {
+            player.sendMessage(Messages.error("支払いに失敗しました。"))
+            return finish(false)
+        }
         background.run(id, { save(payment) }) { result ->
             val buyer = player.current()
             val bought = result.getOrDefault(false)
@@ -270,8 +274,11 @@ class Workshop(
                     saved(buyer)
                 } else {
                     result.exceptionOrNull()?.let { plugin.logger.log(Level.SEVERE, "車 $id の${subject}を保存できませんでした", it) }
-                    payments.refund(buyer, cost)
-                    buyer.sendMessage(Messages.error("${what}できなかったため費用を返金しました。"))
+                    if (payments.refund(buyer, cost)) {
+                        buyer.sendMessage(Messages.error("${what}できなかったため費用を返金しました。"))
+                    } else {
+                        buyer.sendMessage(Messages.error("${what}できず費用も返金できませんでした。運営に連絡してください。"))
+                    }
                 }
             } finally {
                 finish(bought)
