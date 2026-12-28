@@ -1,30 +1,44 @@
 package red.man10.man10vehicle
 
+import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import org.bukkit.Input
 import org.bukkit.NamespacedKey
+import org.bukkit.attribute.Attribute
+import org.bukkit.attribute.AttributeInstance
+import org.bukkit.attribute.AttributeModifier
 import org.bukkit.block.BlockFace
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.Player
+import org.bukkit.event.HandlerList
 import org.bukkit.event.block.Action
+import org.bukkit.event.inventory.InventoryType
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.InventoryView
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.PluginDescriptionFile
+import org.mockbukkit.mockbukkit.attribute.AttributeInstanceMock
 import org.mockbukkit.mockbukkit.entity.PlayerMock
+import org.mockbukkit.mockbukkit.inventory.SimpleInventoryViewMock
 import red.man10.man10vehicle.FakeServer.Companion.server
 import red.man10.man10vehicle.config.MysqlSettings
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.garage.KeyData
+import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
+import red.man10.man10vehicle.garage.Workshop
 import red.man10.man10vehicle.payment.Tickets
 import red.man10.man10vehicle.storage.MemoryVehicleRepository
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.ActiveVehicle
 import red.man10.man10vehicle.vehicle.Vehicle
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
+import java.util.UUID
 
 /**
  * プラグイン全体を、偽のサーバー（[FakeServer]）で有効にしたもの。車種は [TestModels] の `test` だけ。
@@ -60,9 +74,13 @@ class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
             }
         } as VehicleRepository
         val config = TestModels.yaml(checkNotNull(javaClass.getResource("/config.yml")).readText())
+        config.set("mysql.enabled", false)
         config.set("allowed_worlds", listOf(world.name))
         // MockBukkit のワールドには、水や溶岩の深さがない。
         config.set("crash.sink_depth", 0)
+        // お金には経済プラグインが要るので、修理の費用はカーチケット 1 枚にしておく。
+        config.set("repair.cost.money", 0)
+        config.set("repair.cost.ticket", 1)
         changeConfig(config)
         config.save(File(plugin.dataFolder, "config.yml"))
         File(plugin.dataFolder, "vehicles").mkdirs()
@@ -118,16 +136,37 @@ class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
     /** 持ち物のうち、[key] の鍵のアイテム。 */
     fun keyItem(player: Player, key: KeyData): ItemStack = player.inventory.contents.first { keys.read(it) == key }!!
 
+    val vehicles: VehicleManager get() = part(plugin, Man10Vehicle::class.java, "vehicles")
+
+    // プラグインは名前だけで比べられるので、前のテストのものが混ざらないように、同じものかどうかを確かめる。
+    val workshop: Workshop = HandlerList.getRegisteredListeners(plugin).first { it.plugin === plugin && it.listener is TuningMenus }
+        .let { part(it.listener, TuningMenus::class.java, "workshop") }
+
     /** 出ている、[key] の車。出ていなければ null。 */
-    fun vehicle(key: KeyData): Vehicle? = part<VehicleManager>("vehicles").vehicleOf(key.vehicleId)
+    fun vehicle(key: KeyData): Vehicle? = vehicles.vehicleOf(key.vehicleId)
 
-    /** [Man10Vehicle] の [field] に入っている部品。 */
-    private inline fun <reified T> part(field: String): T =
-        Man10Vehicle::class.java.getDeclaredField(field).apply { isAccessible = true }.get(plugin) as T
+    /** [player] に、[key] の車を出させる。 */
+    fun bringOut(player: Player, key: KeyData) {
+        use(player, keyItem(player, key))
+        until("車が出る") { vehicle(key) != null }
+    }
 
-    /** [player] に届いた文を、届いた順に取り出す。 */
+    /** 出ている [key] の車が、ダメージを受ける強さでぶつかったことにする。 */
+    fun crash(key: KeyData) {
+        val active = vehicles.activeOf(checkNotNull(vehicle(key)).hitbox)
+        VehicleManager::class.java.getDeclaredMethod("crashed", ActiveVehicle::class.java, String::class.java)
+            .apply { isAccessible = true }.invoke(vehicles, active, "")
+    }
+
+    /** 出ている [key] の車が受けているダメージ。 */
+    fun damageOf(key: KeyData): Int = checkNotNull(vehicles.activeOf(checkNotNull(vehicle(key)).hitbox)).condition.damage
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> part(owner: Any, type: Class<*>, field: String): T = type.getDeclaredField(field).apply { isAccessible = true }.get(owner) as T
+
+    /** [player] に届いた文を、届いた順に取り出す。先頭のプレフィックスは外す。 */
     fun messages(player: PlayerMock): List<String> =
-        generateSequence { player.nextComponentMessage() }.map { PlainTextComponentSerializer.plainText().serialize(it) }.toList()
+        generateSequence { player.nextComponentMessage() }.map { PlainTextComponentSerializer.plainText().serialize(it).removePrefix("[MVehicle]\u00a0") }.toList()
 }
 
 /** 車の保存先を [storage] に差し替えたプラグイン。 */
@@ -136,4 +175,56 @@ open class TestPlugin : Man10Vehicle() {
     internal lateinit var storage: VehicleRepository
 
     override fun storage(mysql: MysqlSettings): VehicleRepository = storage
+}
+
+/**
+ * サーバーに入っている人。MockBukkit のものに足りない所を補う。
+ * 押しているキー（[input] で決める）、体の大きさとカメラの距離、画面を開いていないときの画面。
+ */
+class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : PlayerMock(server, name, id) {
+
+    var input = Keys()
+
+    init {
+        server.addPlayer(this)
+    }
+
+    private val scale = PlainAttribute(Attribute.SCALE)
+    private val cameraDistance = PlainAttribute(Attribute.CAMERA_DISTANCE)
+
+    override fun getAttribute(attribute: Attribute): AttributeInstance? = when (attribute) {
+        Attribute.SCALE -> scale
+        Attribute.CAMERA_DISTANCE -> cameraDistance
+        else -> super.getAttribute(attribute)
+    }
+
+    // 本物のサーバーでは、画面を開いていない人は、自分のクラフトの画面を開いていることになる。
+    private val crafting by lazy { SimpleInventoryViewMock(this, server.createInventory(null, 9), inventory, InventoryType.CRAFTING) }
+
+    override fun getOpenInventory(): InventoryView =
+        super.getOpenInventory().takeUnless { it.type == InventoryType.CRAFTING } ?: crafting
+
+    override fun getCurrentInput(): Input = input
+
+    /** 抜けて、入り直す。入り直した後の Player を返す。持ち物は、抜けたときのものを引き継ぐ。 */
+    fun rejoin(): TestPlayer {
+        val items = inventory.contents
+        disconnect()
+        return TestPlayer(name, uniqueId).also { it.inventory.contents = items }
+    }
+
+    private class PlainAttribute(attribute: Attribute) : AttributeInstanceMock(attribute, 1.0) {
+        override fun addTransientModifier(modifier: AttributeModifier) = addModifier(modifier)
+        override fun removeModifier(key: Key) = modifiers.filter { it.key == key }.forEach(::removeModifier)
+    }
+
+    data class Keys(private val forward: Boolean = false, private val backward: Boolean = false) : Input {
+        override fun isForward(): Boolean = forward
+        override fun isBackward(): Boolean = backward
+        override fun isLeft(): Boolean = false
+        override fun isRight(): Boolean = false
+        override fun isJump(): Boolean = false
+        override fun isSneak(): Boolean = false
+        override fun isSprint(): Boolean = false
+    }
 }
