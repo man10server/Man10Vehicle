@@ -50,6 +50,14 @@ class CostTest {
     }
 
     @Test
+    fun `ちょうどの倍率では、小数の誤差で切り上がらない`() {
+        for ((money, expected) in listOf(50.0 to 55.0, 100.0 to 110.0, 3000.0 to 3300.0, 50000.0 to 55000.0, 100000.0 to 110000.0)) {
+            assertEquals(Cost(expected, 0), Cost(money, 0) * 1.1)
+        }
+        assertEquals(Cost(0.0, 11), Cost(0.0, 10) * 1.1)
+    }
+
+    @Test
     fun `足すと、お金とチケットが別々に足される`() {
         assertEquals(Cost(300.0, 3), Cost(100.0, 3) + Cost(200.0, 0))
     }

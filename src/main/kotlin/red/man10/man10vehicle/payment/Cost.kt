@@ -2,6 +2,8 @@ package red.man10.man10vehicle.payment
 
 import net.kyori.adventure.text.Component
 import org.bukkit.entity.Player
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.ceil
 
 /**
@@ -13,9 +15,13 @@ data class Cost(val money: Double, val tickets: Int) {
     val isFree: Boolean get() = money <= 0.0 && tickets <= 0
 
     /** この費用の [multiplier] 倍。お金もカーチケットも整数に切り上げる。 */
-    operator fun times(multiplier: Double): Cost = Cost(ceil(money * multiplier), ceil(tickets * multiplier).toInt())
+    operator fun times(multiplier: Double): Cost = Cost(scaled(money, multiplier), scaled(tickets.toDouble(), multiplier).toInt())
 
     operator fun plus(other: Cost): Cost = Cost(money + other.money, tickets + other.tickets)
+
+    // 小数のまま掛けると、100 × 1.1 が 110 よりわずかに大きくなり、切り上げで 111 になる。書いてあるとおりの 10 進数で掛ける。
+    private fun scaled(amount: Double, multiplier: Double): Double =
+        (BigDecimal.valueOf(amount) * BigDecimal.valueOf(multiplier)).setScale(0, RoundingMode.CEILING).toDouble()
 
     companion object {
         val FREE = Cost(0.0, 0)
