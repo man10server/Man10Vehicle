@@ -62,12 +62,13 @@ class Garage(
 
     init {
         parking.onKeyUsed = ::driveOff
-        vehicles.onDamaged = { id, damage ->
-            background.run(id, { repository.setDamage(id, damage) }) { result ->
-                result.exceptionOrNull()?.let { e ->
-                    plugin.logger.log(Level.SEVERE, "車 $id のダメージを保存できませんでした", e)
-                }
-            }
+        vehicles.onDamaged = { id -> saveDamage(id) { repository.addDamage(id) } }
+        vehicles.onWrecked = { id, durability -> saveDamage(id) { repository.wreck(id, durability) } }
+    }
+
+    private fun saveDamage(id: UUID, save: () -> Unit) {
+        background.run(id, save) { result ->
+            result.exceptionOrNull()?.let { e -> plugin.logger.log(Level.SEVERE, "車 $id のダメージを保存できませんでした", e) }
         }
     }
 

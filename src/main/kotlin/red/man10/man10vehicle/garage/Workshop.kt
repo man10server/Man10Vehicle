@@ -142,8 +142,10 @@ class Workshop(
                     player.sendMessage(refusal)
                     return@lookUp finish(false)
                 }
+                // 保存を待つ間に、車がまたダメージを受けることがある。直すのは、ここまでに受けた分だけ。
+                val repaired = vehicles.damageOf(record.id)
                 payAndSave(player, record.id, PaymentKind.REPAIR, cost, "修理", "修理", finish, { repository.repair(record.id, it); true }) {
-                    vehicles.repair(record.id)
+                    vehicles.repair(record.id, repaired)
                     player.sendMessage(
                         Messages.success(if (scrapped) "廃車になった「${record.name}」を修理しました。鍵でまた出せます。" else "「${record.name}」を修理しました。"),
                     )
