@@ -19,6 +19,7 @@ import red.man10.man10vehicle.giveOrDrop
 import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.isCurrent
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Payments
@@ -187,7 +188,7 @@ class Garage(
                 return@load
             }
             lock(player, key) { record ->
-                if (!player.isOnline) return@lock locks.unlock(record.id)
+                if (!player.isCurrent) return@lock locks.unlock(record.id)
                 val replaced = place(player, key, record, model, ground, heading)
                 player.sendMessage(Messages.success("「${record.name}」を出しました。"))
                 player.sendMessage(Messages.detail(BOARDING_HELP))
@@ -220,7 +221,7 @@ class Garage(
                 vehicles.vehicleOf(record.id)?.signal(LampSignal.DRIVE)
                 player.sendMessage(Messages.success("「${record.name}」の展示をやめました。"))
                 // 保存を待つ間に、離れた場所へ行ったり、ほかの車に乗ったりした人は、座らせない。
-                val near = player.isOnline && !player.isDead && player.vehicle == null &&
+                val near = player.isCurrent && !player.isDead && player.vehicle == null &&
                     player.world == ground.world && player.location.distance(ground) <= Parking.REACH
                 if (!near || !vehicles.seatDriver(record.id, player)) player.sendMessage(Messages.detail(BOARDING_HELP))
                 if (replaced) player.sendMessage(Messages.detail(REPLACED))
