@@ -714,8 +714,9 @@
 			if (rim < 0) kinds.push(kind);
 			else kinds[rim] = choice.name === choice.id ? { ...kind, name: kinds[rim].name } : kind;
 		}
-		if (!kinds.length) errors.push(`「リム」のテクスチャか、「${WHEEL_SHAPES}」のグループがありません`);
 		const { lone, placed } = laid(tyre, front.centre);
+		// リムの絵も「ホイール」のグループもなければ、前輪の形をただ 1 つの種類にする。
+		if (!kinds.length) kinds.push({ id: 'normal', name: 'ノーマル', lone, placed, boxes: tyre });
 		const rimmed = shape => {
 			const rims = kinds.filter(kind => !kind.boxes);
 			if (rims.length) {
@@ -742,11 +743,8 @@
 			return each.length > 1 ? chosen(0, each.slice(1), each[0][1]) : each[0][1];
 		};
 		// プラグインが車体と別に表示して転がす、タイヤ 1 本。
-		let wheel = null;
-		if (kinds.length) {
-			parts.push(flagged(WHEELS_APART, EMPTY, rimmed('wheels')));
-			wheel = rimmed('wheel');
-		}
+		parts.push(flagged(WHEELS_APART, EMPTY, rimmed('wheels')));
+		const wheel = rimmed('wheel');
 
 		// 付け替えられるパーツ。0 番はホイール、1 番はクラクション。
 		const options = [
@@ -819,7 +817,7 @@
 			parts.push(flagged(GLASS_APART, EMPTY, shown));
 			car = flagged(GLASS_ONLY, shown, car);
 		}
-		if (wheel) car = flagged(WHEEL_ONLY, wheel, car);
+		car = flagged(WHEEL_ONLY, wheel, car);
 		if (boxes > MAX_BOXES) warnings.push(`車体のポリゴン（箱）が ${boxes} 個あります。${MAX_BOXES} 個以下が目安です（多いほどゲームが重くなります。ホイールは数えません）`);
 
 		// 画面のスロットに、斜めから見た車がちょうど収まる大きさにする。
