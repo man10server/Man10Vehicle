@@ -17,6 +17,8 @@ import org.mockbukkit.mockbukkit.tags.TagRegistry
 class FakeServer : TestInstancePreConstructCallback, AfterEachCallback, TestExecutionExceptionHandler {
 
     override fun preConstructTestInstance(factoryContext: TestInstanceFactoryContext, context: ExtensionContext) {
+        // 前のテストが、組み立ての途中で失敗すると、片付けが呼ばれない。
+        if (MockBukkit.isMocked()) MockBukkit.unmock()
         MockBukkit.mock()
         // MockBukkit は、フォルダに入ったタグを読まない。Paper の API がアイテムを調べるときに使うので、足しておく。
         for (name in listOf("enchantable/vanishing", "enchantable/durability", "enchantable/fishing")) {
