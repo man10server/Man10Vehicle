@@ -15,6 +15,8 @@ data class Cost(val money: Double, val tickets: Int) {
     /** この費用の [multiplier] 倍。お金もカーチケットも整数に切り上げる。 */
     operator fun times(multiplier: Double): Cost = Cost(ceil(money * multiplier), ceil(tickets * multiplier).toInt())
 
+    operator fun plus(other: Cost): Cost = Cost(money + other.money, tickets + other.tickets)
+
     companion object {
         val FREE = Cost(0.0, 0)
 

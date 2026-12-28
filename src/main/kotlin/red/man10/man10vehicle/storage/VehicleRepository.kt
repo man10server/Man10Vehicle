@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.storage
 
 import red.man10.man10vehicle.model.Appearance
+import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import java.time.LocalDateTime
@@ -30,8 +31,11 @@ class VehicleRecord(
     val plate: String get() = formatPlate(number)
 }
 
-/** 車がこれまでどう使われてきたか。[distance] は走った距離（ブロック）、[drivers] は運転したことのある人の数。 */
-class History(val registeredAt: LocalDateTime, val distance: Double, val drivers: Int)
+/**
+ * 車がこれまでどう使われてきたか。[distance] は走った距離（ブロック）、[drivers] は運転したことのある人の数、
+ * [spent] は記録に残っている支払いの合計。
+ */
+class History(val registeredAt: LocalDateTime, val distance: Double, val drivers: Int, val spent: Cost)
 
 /**
  * 車を展示している場所。[serverId] はそのサーバーの ID、[x]・[y]・[z] は車の底面の中心、[yaw] は車の前が向いている方角。
@@ -69,14 +73,17 @@ private fun formatPlate(number: Int): String = number.toString().padStart(4, '0'
 /**
  * 登録された車の保存先。どの呼び出しも、保存先を待ってブロックすることがある。サーバースレッドから呼んではいけない。
  * 保存先に届かなかったときは、例外を投げる。
+ *
+ * [Payment] を受け取る操作は、車の変更と支払いの記録を、両方とも残すか、どちらも残さない。無料の支払いは記録しない。
  */
 interface VehicleRepository {
 
     /**
      * [model] の車を新しく保存し、割り当てたナンバーとともに返す。ナンバーは、[registeredBy] の車がまだ
      * 使っていないものから無作為に選ぶ。空いているナンバーがなければ例外を投げる。
+     * 買った車なら、その支払いを [payment] に渡す。
      */
-    fun insert(id: UUID, name: String, model: String, registeredBy: UUID, registeredAt: LocalDateTime): VehicleRecord
+    fun insert(id: UUID, name: String, model: String, registeredBy: UUID, registeredAt: LocalDateTime, payment: Payment?): VehicleRecord
 
     fun find(id: UUID): VehicleRecord?
 
@@ -93,16 +100,19 @@ interface VehicleRepository {
      * 車 [id] の [upgrade] を、レベル [from] から次のレベルに上げる。車がもうそのレベルでなければ false を返す
      * （同じ強化が同時に 2 回買われたときなど）。
      */
-    fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean
+    fun raise(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean
 
     /**
      * 車 [id] の [upgrade] を、レベル [from] から 1 つ下のレベルに下げる。車がもうそのレベルでなければ false を返す。
      */
-    fun lower(id: UUID, upgrade: Upgrade, from: Int): Boolean
+    fun lower(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean
 
     fun setDamage(id: UUID, damage: Int)
 
-    fun setAppearance(id: UUID, appearance: Appearance)
+    /** 車 [id] のダメージをなくす。 */
+    fun repair(id: UUID, payment: Payment)
+
+    fun setAppearance(id: UUID, appearance: Appearance, payment: Payment)
 
     /** 車 [id] の走った距離に [distance] ブロックを足し、[drivers] を運転したことのある人に加える。 */
     fun logDrive(id: UUID, distance: Double, drivers: Set<UUID>)

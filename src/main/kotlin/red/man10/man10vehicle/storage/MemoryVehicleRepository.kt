@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.storage
 
 import red.man10.man10vehicle.model.Appearance
+import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import java.time.LocalDateTime
@@ -20,13 +21,13 @@ class MemoryVehicleRepository : VehicleRepository {
     private val entries = LinkedHashMap<UUID, Entry>()
 
     @Synchronized
-    override fun insert(id: UUID, name: String, model: String, registeredBy: UUID, registeredAt: LocalDateTime): VehicleRecord {
+    override fun insert(id: UUID, name: String, model: String, registeredBy: UUID, registeredAt: LocalDateTime, payment: Payment?): VehicleRecord {
         val taken = entries.values.filter { it.record.registeredBy == registeredBy }.mapTo(HashSet()) { it.record.number }
         val free = (0 until VehicleRepository.NUMBERS).filter { it !in taken }
         check(free.isNotEmpty()) { "$registeredBy の車がすべてのナンバーを使い切っています" }
         val record = VehicleRecord(
             id, free.random(), name, model, VehicleRepository.FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0, Appearance.STOCK,
-            History(registeredAt, distance = 0.0, drivers = 0),
+            History(registeredAt, distance = 0.0, drivers = 0, spent = payment?.cost ?: Cost.FREE),
         )
         entries[id] = Entry(record)
         return record
@@ -48,18 +49,18 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     @Synchronized
-    override fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean {
+    override fun raise(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean {
         val entry = entries[id] ?: return false
         if (entry.record.tuning.level(upgrade) != from) return false
-        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, from + 1))
+        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, from + 1), history = entry.record.history.paid(payment))
         return true
     }
 
     @Synchronized
-    override fun lower(id: UUID, upgrade: Upgrade, from: Int): Boolean {
+    override fun lower(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean {
         val entry = entries[id] ?: return false
         if (entry.record.tuning.level(upgrade) != from) return false
-        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, from - 1))
+        entry.record = entry.record.with(tuning = entry.record.tuning.with(upgrade, from - 1), history = entry.record.history.paid(payment))
         return true
     }
 
@@ -70,9 +71,15 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     @Synchronized
-    override fun setAppearance(id: UUID, appearance: Appearance) {
+    override fun repair(id: UUID, payment: Payment) {
         val entry = entries[id] ?: return
-        entry.record = entry.record.with(appearance = appearance)
+        entry.record = entry.record.with(damage = 0, history = entry.record.history.paid(payment))
+    }
+
+    @Synchronized
+    override fun setAppearance(id: UUID, appearance: Appearance, payment: Payment) {
+        val entry = entries[id] ?: return
+        entry.record = entry.record.with(appearance = appearance, history = entry.record.history.paid(payment))
     }
 
     @Synchronized
@@ -80,7 +87,7 @@ class MemoryVehicleRepository : VehicleRepository {
         val entry = entries[id] ?: return
         entry.drivers += drivers
         val before = entry.record.history
-        entry.record = entry.record.with(history = History(before.registeredAt, before.distance + distance, entry.drivers.size))
+        entry.record = entry.record.with(history = History(before.registeredAt, before.distance + distance, entry.drivers.size, before.spent))
     }
 
     // メモリーの車はほかのサーバーから見えないので、ロックは要らない。
@@ -107,6 +114,9 @@ class MemoryVehicleRepository : VehicleRepository {
 
     @Synchronized
     override fun listParked(server: UUID): List<VehicleRecord> = entries.values.map { it.record }.filter { it.parkingSpot?.serverId == server }
+
+    // メモリーの車で要るのは車歴に出す合計だけなので、1 回ごとの支払いは残さない。
+    private fun History.paid(payment: Payment) = History(registeredAt, distance, drivers, spent + payment.cost)
 
     private fun VehicleRecord.with(
         keyVersion: Int = this.keyVersion,

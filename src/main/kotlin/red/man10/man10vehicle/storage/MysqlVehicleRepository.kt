@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.storage
 
 import red.man10.man10vehicle.model.Appearance
+import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import java.sql.Connection
@@ -13,17 +14,25 @@ import java.util.UUID
 /** MySQL の vehicle テーブルに車を保存する。データベースに届かなかったときは [SQLException] を投げる。 */
 class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
 
-    override fun insert(id: UUID, name: String, model: String, registeredBy: UUID, registeredAt: LocalDateTime): VehicleRecord =
-        db.withConnection { connection ->
-            repeat(INSERT_ATTEMPTS) {
-                val taken = numbersOf(connection, registeredBy)
-                val free = (0 until VehicleRepository.NUMBERS).filter { it !in taken }
-                if (free.isEmpty()) throw SQLException("$registeredBy の車がすべてのナンバーを使い切っています")
-                val record = VehicleRecord(
-                    id, free.random(), name, model, VehicleRepository.FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0, Appearance.STOCK,
-                    History(registeredAt, distance = 0.0, drivers = 0),
-                )
-                try {
+    override fun insert(
+        id: UUID,
+        name: String,
+        model: String,
+        registeredBy: UUID,
+        registeredAt: LocalDateTime,
+        payment: Payment?,
+    ): VehicleRecord {
+        repeat(INSERT_ATTEMPTS) {
+            try {
+                // 選び直すときに、ほかの場所で登録されたばかりのナンバーも見えるように、トランザクションは 1 回ごとに始め直す。
+                return db.inTransaction { connection ->
+                    val taken = numbersOf(connection, registeredBy)
+                    val free = (0 until VehicleRepository.NUMBERS).filter { it !in taken }
+                    if (free.isEmpty()) throw SQLException("$registeredBy の車がすべてのナンバーを使い切っています")
+                    val record = VehicleRecord(
+                        id, free.random(), name, model, VehicleRepository.FIRST_KEY_VERSION, registeredBy, Tuning.STOCK, damage = 0, Appearance.STOCK,
+                        History(registeredAt, distance = 0.0, drivers = 0, spent = payment?.cost ?: Cost.FREE),
+                    )
                     connection.prepareStatement(INSERT).use { statement ->
                         statement.setString(1, record.id.toString())
                         statement.setInt(2, record.number)
@@ -34,13 +43,15 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
                         statement.setObject(7, registeredAt)
                         statement.executeUpdate()
                     }
-                    return@withConnection record
-                } catch (e: SQLIntegrityConstraintViolationException) {
-                    // その間に、同じプレイヤーの別の車がほかの場所でこのナンバーで登録された。選び直す。
+                    if (payment != null) logPayment(connection, id, payment)
+                    record
                 }
+            } catch (e: SQLIntegrityConstraintViolationException) {
+                // その間に、同じプレイヤーの別の車がほかの場所でこのナンバーで登録された。選び直す。
             }
-            throw SQLException("$registeredBy の車に空きナンバーを割り当てられませんでした")
         }
+        throw SQLException("$registeredBy の車に空きナンバーを割り当てられませんでした")
+    }
 
     override fun find(id: UUID): VehicleRecord? = db.withConnection { find(it, id) }
 
@@ -84,22 +95,33 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun raise(id: UUID, upgrade: Upgrade, from: Int): Boolean = moveLevel(id, upgrade, from, from + 1)
+    override fun raise(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean =
+        moveLevel(id, upgrade, from, from + 1, payment)
 
-    override fun lower(id: UUID, upgrade: Upgrade, from: Int): Boolean = moveLevel(id, upgrade, from, from - 1)
+    override fun lower(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean =
+        moveLevel(id, upgrade, from, from - 1, payment)
 
     /** 車 [id] の [upgrade] を、レベル [from] から [to] にする。車がもう [from] でなければ false を返す。 */
-    private fun moveLevel(id: UUID, upgrade: Upgrade, from: Int, to: Int): Boolean = db.withConnection { connection ->
+    private fun moveLevel(id: UUID, upgrade: Upgrade, from: Int, to: Int, payment: Payment): Boolean = db.inTransaction { connection ->
         val column = levelColumn(upgrade)
-        connection.prepareStatement("UPDATE vehicle SET $column = ? WHERE id = ? AND $column = ?").use { statement ->
+        val moved = connection.prepareStatement("UPDATE vehicle SET $column = ? WHERE id = ? AND $column = ?").use { statement ->
             statement.setInt(1, to)
             statement.setString(2, id.toString())
             statement.setInt(3, from)
             statement.executeUpdate() == 1
         }
+        if (moved) logPayment(connection, id, payment)
+        moved
     }
 
-    override fun setDamage(id: UUID, damage: Int): Unit = db.withConnection { connection ->
+    override fun setDamage(id: UUID, damage: Int): Unit = db.withConnection { setDamage(it, id, damage) }
+
+    override fun repair(id: UUID, payment: Payment): Unit = db.inTransaction { connection ->
+        setDamage(connection, id, 0)
+        logPayment(connection, id, payment)
+    }
+
+    private fun setDamage(connection: Connection, id: UUID, damage: Int) {
         connection.prepareStatement("UPDATE vehicle SET damage = ? WHERE id = ?").use { statement ->
             statement.setInt(1, damage)
             statement.setString(2, id.toString())
@@ -107,11 +129,26 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun setAppearance(id: UUID, appearance: Appearance): Unit = db.withConnection { connection ->
+    override fun setAppearance(id: UUID, appearance: Appearance, payment: Payment): Unit = db.inTransaction { connection ->
         connection.prepareStatement("UPDATE vehicle SET colors = ?, choices = ? WHERE id = ?").use { statement ->
             statement.setString(1, appearance.encodedColors)
             statement.setString(2, appearance.encodedChoices)
             statement.setString(3, id.toString())
+            statement.executeUpdate()
+        }
+        logPayment(connection, id, payment)
+    }
+
+    /** 車 [id] への [payment] を、[connection] のトランザクションの中で記録する。 */
+    private fun logPayment(connection: Connection, id: UUID, payment: Payment) {
+        if (payment.cost.isFree) return
+        connection.prepareStatement(INSERT_PAYMENT).use { statement ->
+            statement.setString(1, id.toString())
+            statement.setString(2, payment.kind.key)
+            statement.setDouble(3, payment.cost.money)
+            statement.setInt(4, payment.cost.tickets)
+            statement.setString(5, payment.paidBy.toString())
+            statement.setObject(6, payment.paidAt)
             statement.executeUpdate()
         }
     }
@@ -225,7 +262,12 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         tuning = Tuning(Upgrade.entries.associateWith { getInt(levelColumn(it)) }),
         damage = getInt("damage"),
         appearance = Appearance.decode(getString("colors"), getString("choices")),
-        history = History(getObject("registered_at", LocalDateTime::class.java), getDouble("distance"), getInt("drivers")),
+        history = History(
+            getObject("registered_at", LocalDateTime::class.java),
+            getDouble("distance"),
+            getInt("drivers"),
+            Cost(getDouble("spent_money"), getInt("spent_tickets")),
+        ),
         parkingSpot = getString("server_id")?.let { serverId ->
             ParkingSpot(
                 UUID.fromString(serverId),
@@ -250,10 +292,17 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """
 
+        const val INSERT_PAYMENT = """
+            INSERT INTO vehicle_payment (vehicle_id, kind, money, tickets, paid_by, paid_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """
+
         // すべての列と、展示中ならその場所。
         val SELECT_RECORD =
             "SELECT id, number, name, model, key_version, registered_by, registered_at, damage, colors, choices, distance, " +
                 "(SELECT COUNT(*) FROM vehicle_driver WHERE vehicle_id = vehicle.id) AS drivers, " +
+                "(SELECT COALESCE(SUM(money), 0) FROM vehicle_payment WHERE vehicle_id = vehicle.id) AS spent_money, " +
+                "(SELECT COALESCE(SUM(tickets), 0) FROM vehicle_payment WHERE vehicle_id = vehicle.id) AS spent_tickets, " +
                 "server_id, world, x, y, z, yaw, parked_by, parked_at, " +
                 Upgrade.entries.joinToString { "${it.key}_level" } +
                 " FROM vehicle LEFT JOIN vehicle_parking ON vehicle_parking.vehicle_id = vehicle.id"
