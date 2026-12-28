@@ -212,12 +212,12 @@ internal class VehicleEntities private constructor(
      * 人が座っている座席は、車体と同じ tick に動かす。そうすれば、クライアントは車体と座席を同じように滑らかに動かす。
      * 空席は見えないので、毎 tick は動かさない（動かすたびに、見ている人全員へ位置を送ることになる）。
      * 車から離れすぎないように [EMPTY_SEAT_TICKS] tick ごとに追いつかせ、車が止まったらすべて正しい位置に戻す。
-     * ハンドルも同じで、だれかが乗っている間だけ、毎 tick 動かす。
+     * ハンドルは見えるので、だれも乗っていない車が惰性で走っている間も、毎 tick 動かす。
      */
     fun moveTo(x: Double, y: Double, z: Double, heading: Float) {
         if (x == this.x && y == this.y && z == this.z && heading == this.heading) {
             if (seatsBehind) seats.all.forEach(::moveSeat)
-            if (seatsBehind || steeringLead != 0f) {
+            if (steeringLead != 0f) {
                 steeringLead = 0f
                 moveSteering()
             }
@@ -236,8 +236,8 @@ internal class VehicleEntities private constructor(
         for (seat in seats.all) {
             if (everySeat || seat.rider != null) moveSeat(seat) else seatsBehind = true
         }
-        if (everySeat || seats.hasRiders) moveSteering() else if (steeringParts.isNotEmpty()) seatsBehind = true
         if (everySeat) seatsBehind = false
+        moveSteering()
     }
 
     /** ハンドルのエンティティを、車のいまの位置と、[steeringLead] だけ先の向きに合った場所へ動かす。 */
@@ -447,10 +447,7 @@ internal class VehicleEntities private constructor(
      */
     fun board(player: Player, mayDrive: Boolean): Seat? {
         val seat = seats.nearest(player, mayDrive, location, heading) ?: return null
-        if (seatsBehind) {
-            moveSeat(seat)
-            moveSteering()
-        }
+        if (seatsBehind) moveSeat(seat)
         return seat.takeIf { seats.sit(player, it) }
     }
 
