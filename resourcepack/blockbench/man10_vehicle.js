@@ -67,7 +67,7 @@
 		'ガラス': { file: 'glass', glass: true },
 		'ヘッドライト': { file: 'lamp_head', lamp: 'head', common: 'lightgray', was: [206, 211, 216] },
 		'ブレーキランプ': { file: 'lamp_brake', lamp: 'brake' },
-		'タイヤ': { file: 'tire', common: 'gray14', was: [24, 24, 24] },
+		'タイヤ': { file: 'tire', tyre: true, common: 'gray14', was: [24, 24, 24] },
 		'人形': { file: 'dummy', dummy: true },
 	};
 	// 点灯したランプと、プラグインが立てるフラグの番号。色は、共通のテクスチャ（common）か、ここで決めた色（color）。
@@ -124,13 +124,21 @@
 	 */
 	const nameOf = texture => texture.name.normalize('NFC').replace(/\.png$/i, '').trim();
 
-	function materialOf(texture) {
+	/** テクスチャの名前だけで決まる素材。 */
+	function namedMaterial(texture) {
 		const name = nameOf(texture);
 		if (Object.hasOwn(MATERIALS, name)) return { name, texture, ...MATERIALS[name] };
 		const rim = name.match(/^リム\s+([a-z0-9_]+)(?:\s+(.+))?$/);
 		if (rim) return { name, texture, file: 'rim_' + rim[1], slot: SLOT.rim, rim: { id: rim[1], name: rim[2] || rim[1] } };
 		// 作る人が足した絵。ファイル名に使えない名前なら、番号で付ける。
 		return { name, texture, file: /^[a-z0-9_]+$/.test(name) ? name : 'texture_' + Texture.all.indexOf(texture) };
+	}
+
+	/** [texture] の素材。同じ名前の絵が何枚かあるときは、絵が混ざらないよう、2 枚目から番号を付けて別のファイルにする。 */
+	function materialOf(texture) {
+		const material = namedMaterial(texture);
+		const nth = Texture.all.filter(each => namedMaterial(each).file === material.file).indexOf(texture);
+		return nth > 0 ? { ...material, file: `${material.file}_${nth + 1}` } : material;
 	}
 
 	/** 塗装の素材。素材を付けていない面は、塗装として扱う。 */
@@ -281,7 +289,7 @@
 	function measureWheel(group) {
 		const boxes = [];
 		eachCube(group, cube => boxes.push(boxOf(cube, { errors: [] })));
-		const rubber = boxes.filter(box => usesMaterial(box, material => material.file === 'tire'));
+		const rubber = boxes.filter(box => usesMaterial(box, material => material.tyre));
 		const bounds = boundsOf(rubber.length ? rubber : boxes);
 		if (!bounds) return null;
 		return {
