@@ -80,6 +80,9 @@ class VehicleManager(
     /** 登録された車が走ったときに、車の ID、前回伝えてからの距離（ブロック）、いま運転している人（いなければ null）を伝える先。 */
     var onDriven: (UUID, Double, UUID?) -> Unit = { _, _, _ -> }
 
+    /** 出ている車が、その車の鍵を手に持った人にスニークしながら右クリックされるたびに、その人と鍵を伝える先。 */
+    var onSneakClicked: (Player, KeyData) -> Unit = { _, _ -> }
+
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 

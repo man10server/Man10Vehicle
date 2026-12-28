@@ -75,7 +75,7 @@ class Parking(
     // 展示の保存を待っているプレイヤー。続けて実行して、台数の上限を超えないようにする。
     private val saving = HashSet<UUID>()
 
-    // プレイヤーごとの、最後に展示の車を調べたときのサーバーの tick。
+    // プレイヤーごとの、最後に展示の車を右クリックしたか、車を展示しようとしたときのサーバーの tick。
     private val lastClick = HashMap<UUID, Int>()
 
     // このサーバーで展示を始めたかやめた回数。一覧を読んでいる間に変わったら、読んだ一覧は古い。
@@ -85,6 +85,9 @@ class Parking(
     private var loadFailed = false
 
     init {
+        vehicles.onSneakClicked = { player, key ->
+            if (!isRepeated(player) && player.hasPermission(Permissions.USER)) park(player, key)
+        }
         refresh()
         plugin.server.scheduler.runTaskTimer(plugin, Runnable { refresh() }, REFRESH_TICKS, REFRESH_TICKS)
         plugin.server.scheduler.runTaskTimer(plugin, Runnable { entries.values.forEach(::syncDisplay) }, SYNC_TICKS, SYNC_TICKS)
@@ -189,10 +192,7 @@ class Parking(
         event.isCancelled = true
         if (event.hand != EquipmentSlot.HAND) return
         val player = event.player
-        val now = plugin.server.currentTick
-        val last = lastClick.put(player.uniqueId, now)
-        if (last != null && now - last < CLICK_COOLDOWN_TICKS) return
-        if (player.vehicle != null) return
+        if (isRepeated(player) || player.vehicle != null) return
         // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、車の情報を見せる。
         if (!player.isSneaking) {
             val key = keys.read(player.inventory.itemInMainHand)
@@ -218,6 +218,13 @@ class Parking(
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         lastClick.remove(event.player.uniqueId)
+    }
+
+    /** [player] の右クリックが、押し続けたために続けて届いたものかどうか。右クリックを受け取るたびに呼ぶ。 */
+    private fun isRepeated(player: Player): Boolean {
+        val now = plugin.server.currentTick
+        val last = lastClick.put(player.uniqueId, now)
+        return last != null && now - last < CLICK_COOLDOWN_TICKS
     }
 
     /** [player] を、展示中の車 [display] の空いている座席に座らせる。運転席にも、だれでも座れる。 */

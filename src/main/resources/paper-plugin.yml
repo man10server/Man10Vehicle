@@ -25,7 +25,7 @@ permissions:
     description: /vehicle buy で車を購入できる
     default: op
   man10vehicle.user:
-    description: 鍵を手に持って、/vehicle tune（強化・修理・カスタム）、/vehicle status（車の状態）、/vehicle park（展示）を使える
+    description: 鍵を手に持って、/vehicle tune（強化・修理・カスタム）、/vehicle status（車の状態）、/vehicle park（展示。車をスニークしながら右クリックしても同じ）を使える
     default: op
   man10vehicle.admin:
     description: /vehicle admin で、車・カーチケット・納車券の配布、登録された車の一覧、鍵の再発行、config.yml の再読み込み、車を使えるワールドの設定ができる。/vehicle park で、車を出せる場所ならどこにでも、何台でも展示できる

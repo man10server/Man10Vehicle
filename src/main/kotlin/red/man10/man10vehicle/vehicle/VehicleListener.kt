@@ -28,7 +28,7 @@ import red.man10.man10vehicle.message.Messages
 
 /**
  * プレイヤーの操作を、出ている車につなぐ。
- * 右クリックで乗る、左クリックでクラクション、持ち替えキーでヘッドライト。
+ * 右クリックで乗る、鍵を持ってスニーク + 右クリックで展示する、左クリックでクラクション、持ち替えキーでヘッドライト。
  * 展示している車も、乗った後の操作はここで受け取る（右クリックを受け取るのは、展示の側）。
  * 乗っている間は、プレイヤーの体を車種で決めた大きさにする。降りたときは、車の横に立たせる。
  */
@@ -56,8 +56,11 @@ internal class VehicleListener(
         val player = event.player
         if (player.vehicle != null) return
         val mayDrive = keys.holds(player, active.key)
-        // スニーク中は、座ってもすぐ降りてしまう。
-        if (player.isSneaking) return
+        // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、鍵を手に持っている人の操作として伝える。
+        if (player.isSneaking) {
+            if (keys.read(player.inventory.itemInMainHand) == active.key) vehicles.onSneakClicked(player, active.key)
+            return
+        }
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
             greetDriver(player, active)
