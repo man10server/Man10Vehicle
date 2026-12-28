@@ -80,6 +80,8 @@
 	const STEERING_APART = 5, STEERING_ONLY = 6;
 	// 立っていると、タイヤ 1 本だけを描く。車体からタイヤを外すフラグは、上の WHEELS_APART。
 	const WHEEL_ONLY = 7;
+	// 塗装の絵の一番明るい色を決めるとき、小さな照り返しに引きずられないよう、明るいほうから数えて除く点の割合。
+	const STRAY = 0.01;
 	// 点灯したランプを、消えているランプよりどれだけ大きくするか。
 	const LAMP_GROW = 0.1;
 	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
@@ -483,10 +485,11 @@
 
 	const brightness = (r, g, b) => r * 0.299 + g * 0.587 + b * 0.114;
 
-	/** [texture] の濃淡だけを残し、一番多い色を [color] に置き換えた絵。[color] が白なら、ゲームで塗装するための絵になる。 */
-	function recolored(texture, color) {
-		const { canvas, context, image } = pixelsOf(texture), base = mainColor(texture), { data } = image;
-		const level = brightness(base >> 16, base >> 8 & 255, base & 255);
+	const channelsOf = color => [color >> 16, color >> 8 & 255, color & 255];
+
+	/** [texture] の濃淡だけを残し、明るさが [level]（決めなければ、一番多い色の明るさ）の所を [color] に置き換えた絵。 */
+	function recolored(texture, color, level = brightness(...channelsOf(mainColor(texture)))) {
+		const { canvas, context, image } = pixelsOf(texture), { data } = image;
 		for (let at = 0; at < data.length; at += 4) {
 			const ratio = level > 0 ? brightness(data[at], data[at + 1], data[at + 2]) / level : 1;
 			data[at] = Math.min(255, (color >> 16) * ratio);
@@ -495,6 +498,31 @@
 		}
 		context.putImageData(image, 0, 0);
 		return canvas;
+	}
+
+	/**
+	 * 同じ色に塗る絵 [textures] を、ゲームで塗装するための白い絵にするときの基準。
+	 * [level] は白にする明るさ、[color] は最初に掛ける色。
+	 *
+	 * ゲームは絵に色を掛けるので、絵より明るくはできない。一番多い色を白にすると、それより明るい濃淡が消えるので、
+	 * 明るい所を白にする。その分だけ [color] を明るくして、一番多い色は元の絵と同じに見えるようにする。
+	 */
+	function shadesOf(textures) {
+		const main = channelsOf(mainColor(textures[0])), own = brightness(...main), counts = Array(256).fill(0);
+		let total = 0;
+		for (const texture of textures) {
+			const { data } = pixelsOf(texture).image;
+			for (let at = 0; at < data.length; at += 4) {
+				if (data[at + 3] < 128) continue;
+				counts[Math.floor(brightness(data[at], data[at + 1], data[at + 2]))]++;
+				total++;
+			}
+		}
+		let brightest = 255;
+		for (let passed = counts[brightest]; brightest > 0 && passed <= total * STRAY;) passed += counts[--brightest];
+		// 掛ける色は 255 までなので、鮮やかな色ほど、明るくできる幅は小さい。
+		const gain = own > 0 ? Math.max(1, Math.min(brightest / own, 255 / Math.max(...main))) : 1;
+		return { level: own * gain, color: rgb(main.map(value => Math.round(value * gain))) };
 	}
 
 	function solid([r, g, b]) {
@@ -560,6 +588,13 @@
 			return plainness.get(texture);
 		};
 
+		// 塗装の枠ごとの、絵を白くするときの基準。その枠の絵がなければ入れない。
+		const shades = {};
+		for (const slot of [SLOT.body, SLOT.sub]) {
+			const painted = Texture.all.filter(texture => materialOf(texture).slot === slot);
+			if (painted.length) shades[slot] = shadesOf(painted);
+		}
+
 		// 共通のテクスチャの、色ごとの名前。同じ色がいくつもあれば、このプラグインが決めている名前を先に使う。
 		const palette = new Map();
 		for (const [name, color] of [...Object.entries(COMMON_COLORS), ...packCommons]) {
@@ -572,7 +607,8 @@
 			if (material.rim || !isPlain(material.texture)) return null;
 			const now = pixelsOf(material.texture).image.data.slice(0, 4);
 			if (now[3] !== 255) return null;
-			if (material.slot === SLOT.body || material.slot === SLOT.sub) return material.common;
+			// 同じ枠のほかの絵より暗ければ、白では足りない。
+			if (shades[material.slot]) return brightness(...now) >= shades[material.slot].level ? material.common : null;
 			const color = rgb(now);
 			if (material.common && (color === rgb(COMMON_COLORS[material.common]) || (material.was && color === rgb(material.was)))) return material.common;
 			if (!palette.has(color)) uncommon.set(material.file, { name: material.name, color });
@@ -632,13 +668,12 @@
 			if (!elements.length) return null;
 			return { format_version: '1.21.6', parent: `${ref}/base`, textures: used, elements };
 		};
-		const sub = Texture.all.find(texture => materialOf(texture).slot === SLOT.sub);
 		const base = paint();
 		// 色の枠ごとの、表示名と最初の色。
 		const slots = {
-			[SLOT.body]: { name: 'ボディ', color: base ? mainColor(base) : 0xFFFFFF },
+			[SLOT.body]: { name: 'ボディ', color: shades[SLOT.body]?.color ?? 0xFFFFFF },
 			[SLOT.rim]: { name: 'ホイール', color: RIM_COLOR },
-			[SLOT.sub]: { name: 'サブカラー', color: sub ? mainColor(sub) : 0xFFFFFF },
+			[SLOT.sub]: { name: 'サブカラー', color: shades[SLOT.sub]?.color ?? 0xFFFFFF },
 		};
 		// どのモデルにも付ける色の一覧。どの枠を使うかは、すべてのモデルができてから決まるので、最後に入れる。
 		const tints = [];
@@ -850,8 +885,8 @@
 					break;
 				}
 			}
-			const tinted = material.slot === SLOT.body || material.slot === SLOT.sub;
-			files[`textures/${ref}/${file}.png`] = tinted ? recolored(texture, 0xFFFFFF) : pixelsOf(texture).canvas;
+			const shade = shades[material.slot];
+			files[`textures/${ref}/${file}.png`] = shade ? recolored(texture, 0xFFFFFF, shade.level) : pixelsOf(texture).canvas;
 		}
 
 		// 座席。人形の頭が、屋根などに当たっていないかも確かめる。
