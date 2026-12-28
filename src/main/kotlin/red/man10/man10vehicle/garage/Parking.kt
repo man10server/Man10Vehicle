@@ -306,7 +306,7 @@ class Parking(
     }
 
     /** 展示の一覧を読み直す。ほかのサーバーで展示をやめた車や見た目を変えた車も、これで反映される。 */
-    private fun refresh() {
+    fun refresh() {
         val before = changes
         background.run({ repository.listParked(locks.serverId) }) { result ->
             val records = result.getOrElse { e ->

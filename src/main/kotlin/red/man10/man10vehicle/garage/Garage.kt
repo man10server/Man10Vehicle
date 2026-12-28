@@ -292,6 +292,13 @@ class Garage(
             }
             // ロックを待つ間に、プラグインが無効になった。
             if (!plugin.isEnabled) return@lock locks.unlock(record.id)
+            // 車を読み込んでからロックするまでの間に、鍵が再発行された。
+            if (record.keyVersion != key.version) {
+                locks.unlock(record.id)
+                if (unpark) parking.refresh()
+                player.sendMessage(Messages.error("この鍵は無効になっています。"))
+                return@lock
+            }
             then(record)
         }
     }

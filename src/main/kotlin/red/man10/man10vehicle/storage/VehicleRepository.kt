@@ -129,8 +129,8 @@ interface VehicleRepository {
      */
     fun lock(id: UUID, server: UUID, unpark: Boolean = false): VehicleRecord?
 
-    /** [server] がロックしている車 [ids] の期限を延ばし、いまも [server] がロックしているものを返す。 */
-    fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID>
+    /** [server] がロックしている車 [ids] の期限を延ばし、いまも [server] がロックしているものと、その有効な鍵の番号を返す。 */
+    fun extendLocks(ids: Set<UUID>, server: UUID): Map<UUID, Int>
 
     /** [server] による車 [id] のロックを外す。ほかのサーバーがロックしていれば何もしない。 */
     fun unlock(id: UUID, server: UUID)

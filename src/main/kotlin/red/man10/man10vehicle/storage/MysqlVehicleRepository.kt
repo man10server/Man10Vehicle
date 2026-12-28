@@ -189,12 +189,21 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         if (locked == 0) null else find(connection, id)
     }
 
-    override fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID> = db.withConnection { connection ->
-        connection.prepareStatement("UPDATE vehicle SET lock_expires_at = $LOCK_EXPIRES_AT WHERE id = ? AND lock_server_id = ?").use { statement ->
-            ids.filterTo(HashSet()) { id ->
+    override fun extendLocks(ids: Set<UUID>, server: UUID): Map<UUID, Int> = db.withConnection { connection ->
+        val kept = connection.prepareStatement("UPDATE vehicle SET lock_expires_at = $LOCK_EXPIRES_AT WHERE id = ? AND lock_server_id = ?").use { statement ->
+            ids.filter { id ->
                 statement.setString(1, id.toString())
                 statement.setString(2, server.toString())
                 statement.executeUpdate() == 1
+            }
+        }
+        connection.prepareStatement("SELECT key_version FROM vehicle WHERE id = ?").use { statement ->
+            kept.associateWith { id ->
+                statement.setString(1, id.toString())
+                statement.executeQuery().use { rows ->
+                    rows.next()
+                    rows.getInt(1)
+                }
             }
         }
     }
