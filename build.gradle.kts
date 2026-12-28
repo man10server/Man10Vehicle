@@ -69,7 +69,7 @@ tasks {
         // Blockbench のテンプレートとプラグイン。
         from("resourcepack/blockbench") { into("blockbench") }
         from("docs") {
-            include("車モデルの作り方.md", "車をテンプレートから作る.md", "images/sample-car.jpg", "images/template.jpg")
+            include("車モデルの作り方.md", "車をテンプレートから作る.md", "images/sample-car.jpg", "images/template.jpg", "images/pose.jpg")
             // zip の中の日本語のファイル名は、展開するソフトによって文字化けする。
             rename("車モデルの作り方.md", "README.md")
             rename("車をテンプレートから作る.md", "TEMPLATE.md")
