@@ -36,6 +36,8 @@ internal class ParkedVehicle private constructor(
     private var braking = false
     private var headlightsShown = false
 
+    private val signal = LampSignal()
+
     // 点灯したランプの明かりと、だれかが乗ってからの tick 数。
     private val glow = LampGlow()
     private var glowTicks = 0
@@ -63,21 +65,23 @@ internal class ParkedVehicle private constructor(
      * 全員が降りていたら、ランプを消して座席を片付け、だれも乗る前の展示に戻す。
      */
     fun tick(spec: LampGlowSpec) {
-        val cabin = cabin ?: return
-        if (!cabin.hasRiders) {
+        if (cabin?.hasRiders == false) {
             removeSeats()
             headlights = false
-            light(braking = false)
-            return
         }
-        light(braking = cabin.driver?.currentInput?.isJump == true)
-        if (glowTicks++ % spec.updateTicks == 0) {
-            glow.show(body.trackedBy, model, ground, heading, braking, headlights, spec)
+        val signaling = signal.isActive
+        light(braking = cabin?.driver?.currentInput?.isJump == true, headlights = signal.tick(headlights))
+        if (cabin == null && !signaling) return
+        if (glowTicks++ % spec.updateTicks == 0 || signaling) {
+            glow.show(body.trackedBy, model, ground, heading, braking, headlightsShown, spec)
         }
     }
 
+    /** 合図として、ヘッドライトを [times] 回光らせる。 */
+    fun signal(times: Int) = signal.start(times)
+
     /** ランプの状態を車体に反映する。前回と同じなら何も送らない。 */
-    private fun light(braking: Boolean) {
+    private fun light(braking: Boolean, headlights: Boolean) {
         if (braking == this.braking && headlights == headlightsShown) return
         this.braking = braking
         headlightsShown = headlights

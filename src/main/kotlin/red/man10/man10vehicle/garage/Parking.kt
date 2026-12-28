@@ -25,6 +25,7 @@ import red.man10.man10vehicle.storage.ParkResult
 import red.man10.man10vehicle.storage.ParkingSpot
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.LampSignal
 import red.man10.man10vehicle.vehicle.Outline
 import red.man10.man10vehicle.vehicle.ParkedVehicle
 import red.man10.man10vehicle.vehicle.VehicleEntities
@@ -150,6 +151,7 @@ class Parking(
                     changes++
                     vehicles.putAway(key.vehicleId)
                     if (record != null) addOrUpdate(record)
+                    entries[key.vehicleId]?.display?.signal(LampSignal.PARK)
                     player.sendMessage(Messages.success("「${record?.name}」を展示しました。"))
                     player.sendMessage(Messages.detail("また走るときは鍵を持って車を右クリック！"))
                 }

@@ -26,6 +26,7 @@ import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.Condition
+import red.man10.man10vehicle.vehicle.LampSignal
 import red.man10.man10vehicle.vehicle.Vehicle
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.util.UUID
@@ -215,6 +216,7 @@ class Garage(
             lock(player, key, unpark = true) { record ->
                 parking.forget(player, found)
                 val replaced = place(player, key, record, model, ground, spot.yaw)
+                vehicles.vehicleOf(record.id)?.signal(LampSignal.DRIVE)
                 player.sendMessage(Messages.success("「${record.name}」の展示をやめました。"))
                 // 保存を待つ間に、離れた場所へ行ったり、ほかの車に乗ったりした人は、座らせない。
                 val near = player.isOnline && !player.isDead && player.vehicle == null &&

@@ -57,6 +57,8 @@ class Vehicle private constructor(
 
     private var braking = false
 
+    private val signal = LampSignal()
+
     // ハンドルの切れ具合。-1（左いっぱい）から 1（右いっぱい）で、0 がまっすぐ。
     private var steering = 0.0
 
@@ -147,7 +149,10 @@ class Vehicle private constructor(
     fun restyle(look: VehicleModel.Look) = entities.restyle(look)
 
     /** 点灯しているランプの明かりを、車のいまの位置に合わせる。明るさと、合わせる間隔は [spec] のとおり。 */
-    fun glow(spec: LampGlowSpec) = entities.glow(spec)
+    fun glow(spec: LampGlowSpec) = entities.glow(spec, now = signal.isActive)
+
+    /** 合図として、ヘッドライトを [times] 回光らせる。 */
+    fun signal(times: Int) = signal.start(times)
 
     /** 全員を降ろしてから、車をワールドから消す。 */
     fun remove() = entities.remove()
@@ -161,6 +166,7 @@ class Vehicle private constructor(
     fun tick(turnView: Boolean, steeringTicks: Int): Impact? {
         turnedAway = false
         if (!entities.isValid) return null
+        val lit = signal.tick(headlights)
         val controls = driverControls() ?: autopilot
         steer(controls?.steer ?: 0, steeringTicks)
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
@@ -171,7 +177,7 @@ class Vehicle private constructor(
             if (idleTicks++ % GROUND_CHECK_TICKS == 0) settle(entities.world)
             // 位置は同じでも呼んでおく。走っている間に置いていかれた空席が、ここで正しい位置に戻る。
             entities.moveTo(x, y, z, heading)
-            entities.light(braking, headlights)
+            entities.light(braking, lit)
             // ハンドルを離すと前輪はまっすぐに戻る。タイヤを、止まった位置で描いておく。
             entities.animate(speed, steering, now = true)
             return null
@@ -196,7 +202,7 @@ class Vehicle private constructor(
 
         entities.moveTo(x, y, z, heading)
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
-        entities.light(braking, headlights)
+        entities.light(braking, lit)
         entities.animate(speed, steering, now = false)
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall, struckVehicle, struck) else null
     }
