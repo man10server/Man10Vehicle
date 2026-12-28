@@ -174,74 +174,94 @@ class Garage(
                 parking.showParkedNotice(player, key, found)
                 return@lookUp
             }
-            val model = found?.let { lookup.modelOf(player, it) }
-            // 耐久力が尽きた車は、廃車になっている。修理するまで出せない。
-            if (model != null && found.damage >= model.durability) {
-                loading.remove(key.vehicleId)
-                player.sendMessage(Messages.error("この車は廃車になっています。"))
-                player.sendMessage(
-                    Messages.detail("修理が必要。修理代: ").append(Messages.price(payments.describe(settings.repairCost(model, found.damage)))),
-                )
-                // 修理は /vehicle tune の画面でする。そのコマンドを使える人には、そのまま画面を開く。
-                if (player.hasPermission(Permissions.USER)) onScrappedKey(player, key)
-                return@lookUp
-            }
+            val model = found?.let { usableModel(player, key, it) }
             val ground = clicked ?: player.location
             val heading = player.location.yaw
-            if (model == null || !Vehicle.fits(model, ground, heading)) {
+            val refusal = model?.let { refusalAt(player, it, ground, heading) }
+            if (model == null || refusal != null) {
                 loading.remove(key.vehicleId)
-                if (model == null) return@lookUp
-                player.sendMessage(Messages.error("車を出すスペースがありません。"))
-                player.sendMessage(Messages.detail("広い場所で鍵を使ってください。"))
+                refusal?.tell(player)
                 return@lookUp
             }
-            if (!vehicles.isInArea(model, ground, heading)) {
-                loading.remove(key.vehicleId)
-                player.sendMessage(Messages.error("ここでは車を出せません。"))
-                player.sendMessage(Messages.detail("車が入れない場所です。"))
-                return@lookUp
-            }
-            if (!vehicles.isClear(model, ground, heading, player.uniqueId)) {
-                loading.remove(key.vehicleId)
-                player.sendMessage(Messages.error("他の車で車が出せません。"))
-                player.sendMessage(Messages.detail("空いている場所で鍵を使ってください。"))
-                return@lookUp
-            }
-            // 深い水や溶岩の中に出した車は、すぐに沈んで廃車になる。出す前に止める。
-            val depth = settings.sinkDepth
-            val liquid = if (depth > 0.0) Vehicle.sunkAt(ground.world, ground.x, ground.y, ground.z, depth) else null
-            if (liquid != null) {
-                loading.remove(key.vehicleId)
-                val name = when (liquid) {
-                    Vehicle.Liquid.WATER -> "水"
-                    Vehicle.Liquid.LAVA -> "溶岩"
-                }
-                player.sendMessage(Messages.error("${name}の中には車を出せません。"))
-                player.sendMessage(Messages.detail("${name}に浸かった車は廃車になります。"))
-                return@lookUp
-            }
-            locks.lock(key.vehicleId) { result ->
-                loading.remove(key.vehicleId)
-                val record = result.getOrElse { e ->
-                    plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} をロックできませんでした", e)
-                    player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
-                    return@lock
-                }
-                when {
-                    record == null -> {
-                        player.sendMessage(Messages.error("この車はほかのサーバーに出ています。"))
-                        player.sendMessage(Messages.detail("しばらく待ってから使ってください。"))
-                    }
-                    !player.isOnline -> locks.unlock(record.id)
-                    else -> place(player, key, record, model, ground, heading)
-                }
+            lock(player, key) { record ->
+                if (!player.isOnline) return@lock locks.unlock(record.id)
+                val replaced = place(player, key, record, model, ground, heading)
+                player.sendMessage(Messages.success("「${record.name}」を出しました。"))
+                player.sendMessage(Messages.detail(BOARDING_HELP))
+                if (replaced) player.sendMessage(Messages.detail(REPLACED))
             }
         }
     }
 
-    /** このサーバーに出すと決まった [record] の車を、[ground] に [heading] の向きで出し、[player] に伝える。 */
-    private fun place(player: Player, key: KeyData, record: VehicleRecord, model: VehicleModel, ground: Location, heading: Float) {
-        val replaced = vehicles.bringOut(
+    /** 車 [record] の車種。車種が設定からなくなっているか、車が廃車になっていて出せなければ、[player] にそう伝えて null を返す。 */
+    private fun usableModel(player: Player, key: KeyData, record: VehicleRecord): VehicleModel? {
+        val model = lookup.modelOf(player, record) ?: return null
+        // 耐久力が尽きた車は、廃車になっている。修理するまで出せない。
+        if (record.damage < model.durability) return model
+        player.sendMessage(Messages.error("この車は廃車になっています。"))
+        player.sendMessage(
+            Messages.detail("修理が必要。修理代: ").append(Messages.price(payments.describe(settings.repairCost(model, record.damage)))),
+        )
+        // 修理は /vehicle tune の画面でする。そのコマンドを使える人には、そのまま画面を開く。
+        if (player.hasPermission(Permissions.USER)) onScrappedKey(player, key)
+        return null
+    }
+
+    /** ある場所に車を出せない理由 [reason] と、どうすればよいか [advice]。 */
+    private class Refusal(val reason: String, val advice: String) {
+        fun tell(player: Player) {
+            player.sendMessage(Messages.error(reason))
+            player.sendMessage(Messages.detail(advice))
+        }
+    }
+
+    /** [player] が [model] の車を、[ground] に [heading] の向きで出せない理由。出せるなら null。 */
+    private fun refusalAt(player: Player, model: VehicleModel, ground: Location, heading: Float): Refusal? = when {
+        !Vehicle.fits(model, ground, heading) -> Refusal("車を出すスペースがありません。", "広い場所で鍵を使ってください。")
+        !vehicles.isInArea(model, ground, heading) -> Refusal("ここでは車を出せません。", "車が入れない場所です。")
+        !vehicles.isClear(model, ground, heading, player.uniqueId) -> Refusal("他の車で車が出せません。", "空いている場所で鍵を使ってください。")
+        else -> sinkingAt(ground)
+    }
+
+    /** 深い水や溶岩の中に出した車は、すぐに沈んで廃車になる。[ground] がそういう場所なら、出せない理由を返す。 */
+    private fun sinkingAt(ground: Location): Refusal? {
+        val depth = settings.sinkDepth
+        if (depth <= 0.0) return null
+        val name = when (Vehicle.sunkAt(ground.world, ground.x, ground.y, ground.z, depth)) {
+            Vehicle.Liquid.WATER -> "水"
+            Vehicle.Liquid.LAVA -> "溶岩"
+            null -> return null
+        }
+        return Refusal("${name}の中には車を出せません。", "${name}に浸かった車は廃車になります。")
+    }
+
+    /**
+     * [key] の車をこのサーバーでロックして [then] に渡す。ロックできなければ、理由を [player] に伝える。
+     * どちらの場合も、読み込み中の印を外す。
+     */
+    private fun lock(player: Player, key: KeyData, then: (VehicleRecord) -> Unit) {
+        locks.lock(key.vehicleId) { result ->
+            loading.remove(key.vehicleId)
+            val record = result.getOrElse { e ->
+                plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} をロックできませんでした", e)
+                player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
+                return@lock
+            }
+            if (record == null) {
+                player.sendMessage(Messages.error("この車はほかのサーバーに出ています。"))
+                player.sendMessage(Messages.detail("しばらく待ってから使ってください。"))
+                return@lock
+            }
+            then(record)
+        }
+    }
+
+    /**
+     * このサーバーに出すと決まった [record] の車を、[ground] に [heading] の向きで出す。
+     * [player] が先に出していた車をしまったら true を返す。
+     */
+    private fun place(player: Player, key: KeyData, record: VehicleRecord, model: VehicleModel, ground: Location, heading: Float): Boolean =
+        vehicles.bringOut(
             player.uniqueId,
             key,
             model,
@@ -253,15 +273,14 @@ class Garage(
             heading,
             settings.idleSeconds,
         )
-        player.sendMessage(Messages.success("「${record.name}」を出しました。"))
-        player.sendMessage(Messages.detail("運転席を右クリックで乗車！"))
-        if (replaced) player.sendMessage(Messages.detail("先に出していた車はしまいました。"))
-    }
 
     /** [player] の名前。このサーバーが名前を知らないプレイヤーなら ID を返す。 */
     private fun nameOf(player: OfflinePlayer): String = player.name ?: player.uniqueId.toString()
 
     private companion object {
         const val USE_COOLDOWN_TICKS = 5
+
+        const val BOARDING_HELP = "運転席を右クリックで乗車！"
+        const val REPLACED = "先に出していた車はしまいました。"
     }
 }
