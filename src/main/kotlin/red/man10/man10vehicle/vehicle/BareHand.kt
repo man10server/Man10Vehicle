@@ -17,11 +17,10 @@ internal class BareHand(private val rider: Player) {
     private var ticks = 0
 
     /** 毎 tick 呼ぶ。 */
-    fun hide() {
-        val server = server ?: return
+    fun hide() = withServer { server ->
         val state = server.stateOf(rider)
         // 本人の状態が変わると、サーバーは本当の状態を伝え直す。状態が変わらなくても伝え直すことがあるので、ときどき送り直す。
-        if (state == told && ++ticks < RENEW_TICKS) return
+        if (state == told && ++ticks < RENEW_TICKS) return@withServer
         told = state
         ticks = 0
         server.tell(rider, (state.toInt() or INVISIBLE).toByte())
@@ -31,7 +30,7 @@ internal class BareHand(private val rider: Player) {
     fun show() {
         if (told == null || !rider.isOnline) return
         told = null
-        server?.let { it.tell(rider, it.stateOf(rider)) }
+        withServer { it.tell(rider, it.stateOf(rider)) }
     }
 
     /** サーバーの内部のクラスのうち、使うもの。 */
@@ -65,12 +64,21 @@ internal class BareHand(private val rider: Player) {
 
         const val RENEW_TICKS = 20
 
-        // サーバーの内部は、版によって変わる。使えなければ null にして、手が二重に見えるままにする。
-        val server: Server? by lazy {
-            runCatching { Server() }.onFailure {
-                JavaPlugin.getProvidingPlugin(BareHand::class.java).logger
-                    .warning("人形の座席に座った人の素手を消せません。一人称で、人形の腕と二重に見えます: $it")
-            }.getOrNull()
+        // サーバーの内部は、版によって変わる。準備か、使っている途中で一度でも失敗したら、使うのをやめて、手が二重に見えるままにする。
+        private val prepared: Server? by lazy { runCatching { Server() }.onFailure(::giveUp).getOrNull() }
+        private var givenUp = false
+
+        /** [work] に、使える状態のサーバーの内部を渡す。使えなければ何もしない。 */
+        inline fun withServer(work: (Server) -> Unit) {
+            val server = prepared
+            if (server == null || givenUp) return
+            runCatching { work(server) }.onFailure(::giveUp)
+        }
+
+        fun giveUp(cause: Throwable) {
+            givenUp = true
+            JavaPlugin.getProvidingPlugin(BareHand::class.java).logger
+                .warning("人形の座席に座った人の素手を消せません。一人称で、人形の腕と二重に見えます: $cause")
         }
     }
 }

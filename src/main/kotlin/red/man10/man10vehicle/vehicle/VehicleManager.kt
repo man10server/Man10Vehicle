@@ -14,6 +14,7 @@ import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import java.util.UUID
+import java.util.logging.Level
 import kotlin.math.abs
 import kotlin.random.Random
 
@@ -108,6 +109,9 @@ class VehicleManager(
     private val byBringer = HashMap<UUID, ActiveVehicle>()
 
     private var ticks = 0
+
+    // ログに出した例外の、種類と出た場所。毎 tick 出る例外で、ログを埋めないために覚えておく。
+    private val reported = HashSet<String>()
 
     private val explosion = Explosion()
 
@@ -280,7 +284,18 @@ class VehicleManager(
 
     /** 出ている車をすべてしまう。 */
     fun removeAll() {
-        entries.toList().forEach(::remove)
+        entries.toList().forEach { guarded(it.key.vehicleId) { remove(it) } }
+    }
+
+    /** 車 [id] についての [work] を行う。例外が出ても、ほかの車の処理は続ける。同じ例外は 1 度だけログに出す。 */
+    private inline fun guarded(id: UUID, work: () -> Unit) {
+        try {
+            work()
+        } catch (e: Exception) {
+            if (reported.add("${e.javaClass.name} ${e.stackTrace.firstOrNull()}")) {
+                plugin.logger.log(Level.SEVERE, "車 $id の処理に失敗しました（同じ失敗は、もうログに出しません）", e)
+            }
+        }
     }
 
     /**
@@ -300,32 +315,38 @@ class VehicleManager(
         val everyone = ticks % 20 == 0
         val depth = settings.sinkDepth
         for (active in entries) {
-            val vehicle = active.vehicle
-            val impact = vehicle.tick(settings.turnView, settings.steeringTicks)
-            val liquid = if (depth > 0.0 && (everyone || !vehicle.isStopped)) vehicle.sunkIn(depth) else null
-            when {
-                liquid != null -> sunk += active to liquid
-                impact != null -> collide(active, impact, settings, wrecked)
+            guarded(active.key.vehicleId) {
+                val vehicle = active.vehicle
+                val impact = vehicle.tick(settings.turnView, settings.steeringTicks)
+                val liquid = if (depth > 0.0 && (everyone || !vehicle.isStopped)) vehicle.sunkIn(depth) else null
+                when {
+                    liquid != null -> sunk += active to liquid
+                    impact != null -> collide(active, impact, settings, wrecked)
+                }
+                if (vehicle.turnedAway) turnAway(active)
+                vehicle.glow(settings.lampGlow)
+                vehicle.dress(skins)
             }
-            if (vehicle.turnedAway) turnAway(active)
-            vehicle.glow(settings.lampGlow)
-            vehicle.dress(skins)
         }
-        for (fixture in fixtures.values) {
-            fixture.vehicle.tick(settings.lampGlow)
-            fixture.vehicle.dress(skins)
+        for ((id, fixture) in fixtures) {
+            guarded(id) {
+                fixture.vehicle.tick(settings.lampGlow)
+                fixture.vehicle.dress(skins)
+            }
         }
-        wrecked.forEach { scrap(it, Sound.ENTITY_ITEM_BREAK, "車が壊れて廃車になった！") }
+        for (active in wrecked) guarded(active.key.vehicleId) { scrap(active, Sound.ENTITY_ITEM_BREAK, "車が壊れて廃車になった！") }
         for ((active, liquid) in sunk) {
             // 同じ tick に、ほかの車にぶつけられて廃車になっていることがある。
             if (active in wrecked) continue
-            when (liquid) {
-                Vehicle.Liquid.WATER -> scrap(active, Sound.ENTITY_GENERIC_SPLASH, "車が水没して廃車になった！")
-                Vehicle.Liquid.LAVA -> scrap(active, Sound.BLOCK_LAVA_EXTINGUISH, "車が溶岩に沈んで廃車になった！")
+            guarded(active.key.vehicleId) {
+                when (liquid) {
+                    Vehicle.Liquid.WATER -> scrap(active, Sound.ENTITY_GENERIC_SPLASH, "車が水没して廃車になった！")
+                    Vehicle.Liquid.LAVA -> scrap(active, Sound.BLOCK_LAVA_EXTINGUISH, "車が溶岩に沈んで廃車になった！")
+                }
             }
         }
         if (++ticks % 20 == 0) sweep()
-        if (ticks % Speedometer.INTERVAL_TICKS == 0) entries.forEach(Speedometer::show)
+        if (ticks % Speedometer.INTERVAL_TICKS == 0) for (active in entries) guarded(active.key.vehicleId) { Speedometer.show(active) }
     }
 
     /**
@@ -440,23 +461,22 @@ class VehicleManager(
     private fun sweep() {
         // 見回りの途中で一覧を書き換えないように、しまう車は集めておいて、最後にまとめてしまう。
         val leaving = ArrayList<ActiveVehicle>()
-        for (active in entries) {
-            logDrive(active)
-            if (!active.vehicle.isValid) {
-                leaving += active
-                continue
-            }
-            // 車を出した後で、そのワールドが「車を使えるワールド」から外されることがある。
-            if (!settings.current.allows(active.vehicle.location.world)) {
-                val news = Messages.warn("このワールドでは車を使えなくなったため車をしまいました。")
-                active.vehicle.seats.mapNotNull { it.rider }.forEach { it.sendMessage(news) }
-                leaving += active
-                continue
-            }
-            active.idleSeconds = if (active.vehicle.hasRiders) 0 else active.idleSeconds + 1
-            if (active.idleSeconds >= active.idleLimit) leaving += active
+        for (active in entries) guarded(active.key.vehicleId) { if (shouldLeave(active)) leaving += active }
+        for (active in leaving) guarded(active.key.vehicleId) { remove(active) }
+    }
+
+    /** 見回りで [active] を確かめる。走った分を伝え、もうしまうべきなら true を返す。 */
+    private fun shouldLeave(active: ActiveVehicle): Boolean {
+        logDrive(active)
+        if (!active.vehicle.isValid) return true
+        // 車を出した後で、そのワールドが「車を使えるワールド」から外されることがある。
+        if (!settings.current.allows(active.vehicle.location.world)) {
+            val news = Messages.warn("このワールドでは車を使えなくなったため車をしまいました。")
+            active.vehicle.seats.mapNotNull { it.rider }.forEach { it.sendMessage(news) }
+            return true
         }
-        leaving.forEach(::remove)
+        active.idleSeconds = if (active.vehicle.hasRiders) 0 else active.idleSeconds + 1
+        return active.idleSeconds >= active.idleLimit
     }
 
     /** [active] が前回から走った分を [onDriven] に伝える。負荷測定用の車は登録がないので、伝えない。 */
@@ -484,9 +504,12 @@ class VehicleManager(
         active.vehicle.seats.forEach { byEntity.remove(it.carrier.uniqueId) }
         byId.remove(active.key.vehicleId, active)
         byBringer.remove(active.bringer, active)
-        active.vehicle.remove()
-        if (active.bringer == STRESS) return
-        onPutAway(active.key.vehicleId)
+        try {
+            active.vehicle.remove()
+        } finally {
+            // もう管理から外したので、うまく消せなくても、ロックは外す。
+            if (active.bringer != STRESS) onPutAway(active.key.vehicleId)
+        }
     }
 
     companion object {
