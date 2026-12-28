@@ -82,6 +82,8 @@
 	const WHEEL_ONLY = 7;
 	// 塗装の絵の一番明るい色を決めるとき、小さな照り返しに引きずられないよう、明るいほうから数えて除く点の割合。
 	const STRAY = 0.01;
+	// バイクのハンドルとフォークが、前輪をいっぱいに切ったときに回る角度（度）。
+	const FORK_TURN = 30;
 	// 点灯したランプを、消えているランプよりどれだけ大きくするか。
 	const LAMP_GROW = 0.1;
 	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
@@ -331,26 +333,39 @@
 		return seats;
 	}
 
+	/** 「ハンドル」のグループの箱。グループがなければ空。 */
+	function steeringBoxes(problems) {
+		const group = steeringGroup();
+		return group ? cubesOf(group).filter(cube => cube.export !== false).map(cube => boxOf(cube, problems)) : [];
+	}
+
 	/**
-	 * 回るハンドル。箱と、その中心の位置、X 軸のまわりに傾けた角度（度）。「ハンドル」のグループに箱がなければ null。
+	 * 回るハンドル。箱と、回る中心の位置、軸を X 軸のまわりに傾けた角度（度）。「ハンドル」のグループに箱がなければ null。
 	 * 左右に写すグループの中にあっても、写さない。
 	 *
-	 * ハンドルを傾けるときは、すべての箱を、X 軸のまわりに同じ角度だけ回しておく。その角度が、ハンドルの傾きになる。
+	 * 前輪 [front] が真ん中に 1 本だけ付くバイクでは、前輪もフォークもハンドルと一緒に回る。前輪の中心とハンドルのグループの
+	 * 中心を結ぶ線を軸にするので、箱の傾きは揃っていなくてよい。軸が前輪の中心を通るので、回しても前輪の位置は動かない。
+	 *
+	 * ほかの車では、グループの中心を通る、前後の向きの軸で回る。ハンドルを傾けるときは、すべての箱を、X 軸のまわりに同じ角度だけ回しておく。その角度が、ハンドルの傾きになる。
 	 * X 軸のまわりに回した箱が 1 つもなければ、傾けていないハンドルで、前後の向きの軸で回る。このときは、箱をほかの軸で
 	 * 回してあってもよい（丸いハンドルの、輪の斜めの部分など）。箱は 1 つの軸でしか回せないので、傾きと両方は付けられない。
 	 */
-	function steeringOf(problems) {
-		const group = steeringGroup();
-		const boxes = group ? cubesOf(group).filter(cube => cube.export !== false).map(cube => boxOf(cube, problems)) : [];
+	function steeringOf(front, problems) {
+		const boxes = steeringBoxes(problems);
 		if (!boxes.length) return null;
+		const bounds = boundsOf(boxes), centre = [0, 1, 2].map(axis => (bounds.from[axis] + bounds.to[axis]) / 2);
+		if (isCentral(front)) {
+			const [, y, z] = front.centre;
+			// 軸の向きは、右に切るときに右回りになるよう、ハンドルから前輪へ向かう向きで測る。
+			return { boxes, tilt: Math.atan2(y - centre[1], centre[2] - z) * 180 / Math.PI, turn: FORK_TURN, centre: [8, y, z] };
+		}
 		const tilted = boxes.filter(box => box.rotation && box.rotation.axis === 0);
 		const tilt = tilted.length ? tilted[0].rotation.angle : 0;
 		const same = tilted.every(box => Math.abs(box.rotation.angle - tilt) < 1e-4);
 		if (!same || (tilted.length && tilted.length < boxes.length)) {
 			problems.errors.push(`「${STEERING}」のグループを傾けるときは、すべての箱を、X 軸のまわりに同じ角度で回してください。X 軸で回した箱と、そうでない箱が混ざっています（丸いハンドルのように、ほかの軸で回した箱を使うときは、どの箱も X 軸では回さないでください）`);
 		}
-		const bounds = boundsOf(boxes);
-		return { boxes, tilt, centre: [0, 1, 2].map(axis => (bounds.from[axis] + bounds.to[axis]) / 2) };
+		return { boxes, tilt, centre };
 	}
 
 	function bodyNodes() {
@@ -363,6 +378,9 @@
 		const found = name.trim().match(/^([a-z0-9_]{1,32})(?:\s+(.+))?$/);
 		return found && { id: found[1], name: found[2] || found[1] };
 	}
+
+	/** 車の大きさを測る箱。車体の箱 [body] と、前輪が真ん中に 1 本だけ付くバイクでは、車体の前に出るフォークを含むハンドルの箱。 */
+	const outerBoxes = (body, wheels) => wheels.some(wheel => wheel.steers && isCentral(wheel)) ? [...body, ...steeringBoxes({ errors: [] })] : body;
 
 	/** 車の大きさ。ミラーのように横へ張り出す部品は、ぶつかる範囲に入れない。 */
 	function sizeOf(boxes) {
@@ -565,7 +583,7 @@
 		if (!Number.isInteger(settings.number) || settings.number < 1) errors.push('「車の設定」の番号は、1 以上の整数にしてください');
 
 		const body = bodyNodes().flatMap(node => boxesIn(node, problems));
-		const size = sizeOf(body), wheels = wheelsOf(), seats = seatsOf();
+		const wheels = wheelsOf(), size = sizeOf(outerBoxes(body, wheels)), seats = seatsOf();
 		if (!size) errors.push('車体の箱がありません');
 		if (!wheels.some(wheel => wheel.steers)) errors.push(`「${FRONT_WHEEL}」のグループがありません`);
 		if (!seats.length) errors.push(`「${SEATS}」のグループに人形がありません`);
@@ -837,8 +855,8 @@
 			}
 			parts.push(flagged(LAMPS[lamp].flag, add(`lamp_${lamp}`, json), EMPTY));
 		}
-		// ハンドル。車体の中の位置に置いたものと、プラグインが別に表示して回す、ハンドルの中心を基準にしたもの。
-		const steering = steeringOf(problems);
+		// ハンドル。車体の中の位置に置いたものと、プラグインが別に表示して回す、回る中心を基準にしたもの。
+		const steering = steeringOf(front, problems);
 		const fixed = steering && model(centred(steering.boxes));
 		let turning = null;
 		if (fixed) {
@@ -861,7 +879,7 @@
 		if (boxes > MAX_BOXES) warnings.push(`車体のポリゴン（箱）が ${boxes} 個あります。${MAX_BOXES} 個以下が目安です（多いほどゲームが重くなります。ホイールは数えません）`);
 
 		// 画面のスロットに、斜めから見た車がちょうど収まる大きさにする。
-		const whole = boundsOf(visible);
+		const whole = boundsOf(centred(outerBoxes(body, wheels)));
 		const [width, length, height] = [whole.to[0] - whole.from[0], whole.to[2] - whole.from[2], whole.to[1]];
 		const icon = 19 / (0.72 * (width + length));
 		// スロット以外では、車の長いほうの辺が決まった大きさになるように縮める。手に持ったときは、ミニカーの大きさになる。
@@ -916,7 +934,7 @@
 			size: { width: size.width * unit, length: size.length * unit, height: size.height * unit },
 			seats: seatLines, radius: front.centre[1] * unit, places: wheels.flatMap(placesOf), glass: !!glass, colors, options,
 			steering: fixed && {
-				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt,
+				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt, turn: steering.turn,
 			},
 		});
 		// 共通のテクスチャにない色には、いちばん近い色を添える。
@@ -955,7 +973,7 @@
 			'  places:',
 			...places.map(place => `    - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
 			...(glass ? ['glass: true'] : []),
-			...(steering ? [`steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)} }`] : []),
+			...(steering ? [`steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)}${steering.turn ? `, turn: ${steering.turn}` : ''} }`] : []),
 			...(colors.length ? ['colors:'] : []),
 			...colors.map(({ name, color }) => `  - { name: ${quoted(name)}, default: '${hex(color)}' }`),
 			'options:',
@@ -1690,7 +1708,7 @@
 	function status() {
 		if (!isCar()) return { size: null, wheel: '', grounded: true, boxes: 0, materials: [], ready: false, chassis: false, steering: '' };
 		const settings = settingsOf(Project), unit = unitOf(settings), ignored = { errors: [] };
-		const body = bodyNodes().flatMap(node => boxesIn(node, ignored)), size = sizeOf(body), wheels = wheelsOf();
+		const body = bodyNodes().flatMap(node => boxesIn(node, ignored)), wheels = wheelsOf(), size = sizeOf(outerBoxes(body, wheels));
 		removeHidden(body);
 		const off = wheels.map(wheel => wheel.bottom * unit).find(bottom => Math.abs(bottom) >= 0.01);
 		const length = value => round(value * unit, 2).toFixed(2);
