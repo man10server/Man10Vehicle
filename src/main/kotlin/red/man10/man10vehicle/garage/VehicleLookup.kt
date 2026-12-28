@@ -30,12 +30,13 @@ class VehicleLookup(
 
     /**
      * [key] の車を読み込んで [then] に渡す。鍵で開けられる車がなければ、その理由を [player] に伝えて null を渡す。
-     * その間に [player] がログアウトしていたときも null を渡す。呼び出し側は車に処理中の印を付けているので、
+     * その間に [player] がログアウトしたか、プラグインが無効になったときも null を渡す。呼び出し側は車に処理中の印を付けているので、
      * 印を外すために必ず結果を受け取る必要がある。
      */
     fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
         background.run({ repository.find(key.vehicleId) }) { result ->
-            if (!player.isOnline) return@run then(null)
+            // 無効になる途中で、新しい支払いを始めたり、車を出したりしない。
+            if (!player.isOnline || !plugin.isEnabled) return@run then(null)
             val problem = when {
                 result.isFailure -> {
                     plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} を読み込めませんでした", result.exceptionOrNull())

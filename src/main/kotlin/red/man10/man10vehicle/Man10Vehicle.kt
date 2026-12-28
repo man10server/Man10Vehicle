@@ -35,9 +35,9 @@ open class Man10Vehicle : JavaPlugin() {
     private val database = Database(logger)
 
     // 有効化のときに作る。作るとタスクを開始するが、プラグインは有効になる前にタスクを開始できない。
+    private var background: Background? = null
     private var vehicles: VehicleManager? = null
     private var history: HistoryRecorder? = null
-    private var locks: VehicleLocks? = null
     private var parking: Parking? = null
 
     // 車が走れる場所。WorldGuard がなければ null で、どこでも走れる。
@@ -70,11 +70,11 @@ open class Man10Vehicle : JavaPlugin() {
         val vehicles = VehicleManager(this, keys, settings, areas).also { vehicles = it }
         val tickets = Tickets(this) { settings.current.ticket }
         val payments = Payments(this, tickets)
-        val background = Background(this)
+        val background = Background(this).also { background = it }
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val vouchers = Vouchers(this) { settings.current.voucher }
         val dealer = Dealer(this, repository, background, keys, vouchers, payments, settings)
-        val locks = VehicleLocks(this, repository, background, vehicles).also { locks = it }
+        val locks = VehicleLocks(this, repository, background, vehicles)
         val history = HistoryRecorder(this, repository, background, payments, settings, vehicles).also { history = it }
         val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, history, settings).also { parking = it }
         val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, payments, settings)
@@ -106,12 +106,12 @@ open class Man10Vehicle : JavaPlugin() {
     }
 
     override fun onDisable() {
+        // 車をしまうと、最後に走った分が伝わってきて、ロックも外される。
         vehicles?.removeAll()
+        history?.save()
+        // ここまでに頼まれた保存や支払いを、最後まで片付ける。終わらないものは、接続を閉じて失敗させる（代金は返る）。
+        background?.finish(giveUp = database::close)
         parking?.close()
-        // 車をしまうときに、最後に走った分が伝わってくる。
-        history?.close()
-        // ロックを外すのは、すべて保存し終えてから。
-        locks?.close()
         database.close()
     }
 }

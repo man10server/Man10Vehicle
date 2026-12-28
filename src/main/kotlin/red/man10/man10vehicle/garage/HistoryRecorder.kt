@@ -9,7 +9,6 @@ import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.VehicleManager
-import java.sql.SQLException
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
@@ -58,30 +57,23 @@ class HistoryRecorder(
 
     private fun describe(cost: Cost): String = PlainTextComponentSerializer.plainText().serialize(payments.describe(cost))
 
-    /** プラグインの無効化時に使う。無効化のあとはバックグラウンドで処理を動かせないので、保存し終えてから戻る。 */
-    fun close() {
-        for ((id, entry) in unsaved) {
-            try {
-                repository.logDrive(id, entry.distance, entry.drivers)
-            } catch (e: SQLException) {
-                plugin.logger.log(Level.SEVERE, "車 $id の走行距離を保存できませんでした", e)
-            }
-        }
-        unsaved.clear()
-    }
-
     private fun add(id: UUID, distance: Double, drivers: Set<UUID>) {
         val entry = unsaved.getOrPut(id) { Unsaved() }
         entry.distance += distance
         entry.drivers += drivers
     }
 
-    private fun save() {
+    /** ためておいた分を保存する。プラグインの無効化時にも、車をすべてしまったあとで使う。 */
+    fun save() {
         if (unsaved.isEmpty()) return
         val saving = HashMap(unsaved)
         unsaved.clear()
         background.run({ saving.mapValues { (id, entry) -> runCatching { repository.logDrive(id, entry.distance, entry.drivers) } } }) { result ->
             val failed = result.getOrThrow().filterValues { it.isFailure }
+            if (!plugin.isEnabled) {
+                for ((id, attempt) in failed) plugin.logger.log(Level.SEVERE, "車 $id の走行距離を保存できませんでした", attempt.exceptionOrNull())
+                return@run
+            }
             // 保存できなかった分は戻しておき、次の機会に保存する。
             for (id in failed.keys) saving.getValue(id).let { add(id, it.distance, it.drivers) }
             failed.values.firstOrNull()?.exceptionOrNull()?.let { e ->

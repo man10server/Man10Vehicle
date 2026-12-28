@@ -289,6 +289,8 @@ class Garage(
                 player.sendMessage(Messages.detail("しばらく待ってから使ってください。"))
                 return@lock
             }
+            // ロックを待つ間に、プラグインが無効になった。
+            if (!plugin.isEnabled) return@lock locks.unlock(record.id)
             then(record)
         }
     }

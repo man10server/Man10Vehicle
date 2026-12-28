@@ -5,7 +5,6 @@ import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.VehicleManager
-import java.sql.SQLException
 import java.util.UUID
 import java.util.logging.Level
 
@@ -58,8 +57,7 @@ class VehicleLocks(
 
     /** 車 [id] のロックを外す。 */
     fun unlock(id: UUID) {
-        // プラグインの無効化中は、バックグラウンドで処理を動かせない。close がまとめて片付ける。
-        if (!plugin.isEnabled || id !in locked) return
+        if (id !in locked) return
         unlocking[id] = null
         locked -= id
         background.run({ repository.unlock(id, serverId) }) { result ->
@@ -68,18 +66,6 @@ class VehicleLocks(
             }
             finishUnlock(id)
         }
-    }
-
-    /** プラグインの無効化時に、車をすべてしまったあとで使う。 */
-    fun close() {
-        for (id in locked) {
-            try {
-                repository.unlock(id, serverId)
-            } catch (e: SQLException) {
-                plugin.logger.log(Level.WARNING, "車 $id のロックを外せませんでした", e)
-            }
-        }
-        locked.clear()
     }
 
     private fun finishUnlock(id: UUID) {
