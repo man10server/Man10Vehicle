@@ -1,0 +1,139 @@
+package red.man10.man10vehicle
+
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import org.bukkit.NamespacedKey
+import org.bukkit.block.BlockFace
+import org.bukkit.configuration.file.YamlConfiguration
+import org.bukkit.entity.Player
+import org.bukkit.event.block.Action
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.ItemStack
+import org.bukkit.persistence.PersistentDataType
+import org.bukkit.plugin.PluginDescriptionFile
+import org.mockbukkit.mockbukkit.entity.PlayerMock
+import red.man10.man10vehicle.FakeServer.Companion.server
+import red.man10.man10vehicle.config.MysqlSettings
+import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.garage.KeyData
+import red.man10.man10vehicle.garage.VehicleKeys
+import red.man10.man10vehicle.payment.Tickets
+import red.man10.man10vehicle.storage.MemoryVehicleRepository
+import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.Vehicle
+import red.man10.man10vehicle.vehicle.VehicleManager
+import java.io.File
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
+
+/**
+ * プラグイン全体を、偽のサーバー（[FakeServer]）で有効にしたもの。車種は [TestModels] の `test` だけ。
+ * 車の保存先はメモリーの [repository] で、[changeConfig] で config.yml の内容を変えられる。
+ */
+class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
+
+    val repository = MemoryVehicleRepository()
+
+    /** プラグインが保存先を使う直前に、サーバースレッドの外で呼ぶ。操作の名前を渡す。待たせたり、例外を投げて失敗させたりできる。 */
+    @Volatile
+    var beforeStorage: (operation: String) -> Unit = {}
+
+    val world = FlatWorld("world").also(server::addWorld)
+
+    private val loaded: TestPlugin = server.pluginManager.loadPlugin(
+        TestPlugin::class.java,
+        PluginDescriptionFile("Man10Vehicle", "1.0", TestPlugin::class.java.name),
+        emptyArray(),
+    ) as TestPlugin
+
+    val plugin: Man10Vehicle get() = loaded
+
+    private val settings: Settings
+
+    init {
+        loaded.storage = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(VehicleRepository::class.java)) { _, method, arguments ->
+            beforeStorage(method.name)
+            try {
+                method.invoke(repository, *arguments.orEmpty())
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
+        } as VehicleRepository
+        val config = TestModels.yaml(checkNotNull(javaClass.getResource("/config.yml")).readText())
+        config.set("allowed_worlds", listOf(world.name))
+        // MockBukkit のワールドには、水や溶岩の深さがない。
+        config.set("crash.sink_depth", 0)
+        changeConfig(config)
+        config.save(File(plugin.dataFolder, "config.yml"))
+        File(plugin.dataFolder, "vehicles").mkdirs()
+        File(plugin.dataFolder, "vehicles/test.yml").writeText(TestModels.YAML)
+        settings = Settings.parse(config, mapOf("test" to TestModels.yaml(TestModels.YAML)))
+        server.pluginManager.enablePlugin(plugin)
+    }
+
+    val model = checkNotNull(settings.model("test"))
+    val keys = VehicleKeys(plugin) { settings.key }
+    val tickets = Tickets(plugin) { settings.ticket }
+
+    /** [model] の納車券。Vouchers.create は、MockBukkit にないアイテムの書き込み方を使うので、同じ印を付けて作る。 */
+    fun voucher(amount: Int = 1): ItemStack = ItemStack(settings.voucher.material, amount).also { item ->
+        item.editMeta { it.persistentDataContainer.set(NamespacedKey(plugin, "voucher_model"), PersistentDataType.STRING, model.id) }
+    }
+
+    /** [item] を利き手に持って、何もない所を右クリックする。 */
+    fun use(player: Player, item: ItemStack) {
+        player.inventory.setItemInMainHand(item)
+        // 右クリックの連打よけに引っかからない間を空ける。
+        tick(20)
+        click(player)
+    }
+
+    /** 利き手に持っているもので、何もない所を右クリックする。 */
+    fun click(player: Player) {
+        server.pluginManager.callEvent(PlayerInteractEvent(player, Action.RIGHT_CLICK_AIR, player.inventory.itemInMainHand, null, BlockFace.SELF, EquipmentSlot.HAND))
+    }
+
+    fun tick(times: Int = 1) = server.scheduler.performTicks(times.toLong())
+
+    /** サーバーを進めながら、[condition] が成り立つまで待つ。成り立たなければ失敗する。 */
+    fun until(what: String, condition: () -> Boolean) {
+        val limit = System.nanoTime() + 5_000_000_000
+        while (!condition()) {
+            check(System.nanoTime() < limit) { "$what: 5 秒待っても成り立ちません。届いた文: ${server.onlinePlayers.map(::messages)}" }
+            tick()
+            Thread.sleep(5)
+        }
+    }
+
+    /** [player] が持っている、最初の鍵。なければ null。 */
+    fun keyOf(player: Player): KeyData? = player.inventory.contents.firstNotNullOfOrNull { keys.read(it) }
+
+    /** [player] に、納車券で車を 1 台渡す。その車の鍵を返す。 */
+    fun deliver(player: Player): KeyData {
+        use(player, voucher())
+        until("納車") { keyOf(player) != null }
+        return keyOf(player)!!
+    }
+
+    /** 持ち物のうち、[key] の鍵のアイテム。 */
+    fun keyItem(player: Player, key: KeyData): ItemStack = player.inventory.contents.first { keys.read(it) == key }!!
+
+    /** 出ている、[key] の車。出ていなければ null。 */
+    fun vehicle(key: KeyData): Vehicle? = part<VehicleManager>("vehicles").vehicleOf(key.vehicleId)
+
+    /** [Man10Vehicle] の [field] に入っている部品。 */
+    private inline fun <reified T> part(field: String): T =
+        Man10Vehicle::class.java.getDeclaredField(field).apply { isAccessible = true }.get(plugin) as T
+
+    /** [player] に届いた文を、届いた順に取り出す。 */
+    fun messages(player: PlayerMock): List<String> =
+        generateSequence { player.nextComponentMessage() }.map { PlainTextComponentSerializer.plainText().serialize(it) }.toList()
+}
+
+/** 車の保存先を [storage] に差し替えたプラグイン。 */
+open class TestPlugin : Man10Vehicle() {
+
+    internal lateinit var storage: VehicleRepository
+
+    override fun storage(mysql: MysqlSettings): VehicleRepository = storage
+}

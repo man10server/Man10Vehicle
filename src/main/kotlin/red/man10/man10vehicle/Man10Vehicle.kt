@@ -29,7 +29,8 @@ import red.man10.man10vehicle.vehicle.VehicleManager
 import java.util.logging.Level
 
 /** プラグインの入口。設定を読み、各クラスを組み立てて、イベントとコマンドを登録する。 */
-class Man10Vehicle : JavaPlugin() {
+// open は、テストで継承するため（MockBukkit は、プラグインを継承したクラスを作って読み込む）。storage も、テストで差し替える。
+open class Man10Vehicle : JavaPlugin() {
 
     private val database = Database(logger)
 
@@ -92,7 +93,7 @@ class Man10Vehicle : JavaPlugin() {
     }
 
     /** 車の保存先。設定でデータベースを使わないことにしていれば、サーバーのメモリー。 */
-    private fun storage(mysql: MysqlSettings): VehicleRepository {
+    internal open fun storage(mysql: MysqlSettings): VehicleRepository {
         if (!mysql.enabled) {
             logger.warning("データベースを使わない設定です（config.yml の mysql.enabled: false）。")
             logger.warning("車の情報はサーバーのメモリーに置かれ、サーバーを止めるとすべて消えます。")
