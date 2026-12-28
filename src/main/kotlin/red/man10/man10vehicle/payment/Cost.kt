@@ -27,11 +27,16 @@ data class Cost(val money: Double, val tickets: Int) {
         fun parse(map: Map<*, *>, path: String): Cost {
             val unknown = map.keys.map { it.toString() } - setOf("money", "ticket")
             require(unknown.isEmpty()) { "$path: 費用は money と ticket で書きます（${unknown.joinToString()} は使えません）" }
-            val money = (map["money"] as? Number)?.toDouble() ?: 0.0
-            require(money >= 0.0) { "$path.money は 0 以上にしてください（現在の値: $money）" }
-            val tickets = (map["ticket"] as? Number)?.toDouble() ?: 0.0
-            require(tickets >= 0.0) { "$path.ticket は 0 以上にしてください（現在の値: $tickets）" }
-            return Cost(ceil(money), ceil(tickets).toInt())
+            return Cost(ceil(amount(map, "money", path)), ceil(amount(map, "ticket", path)).toInt())
+        }
+
+        /** [map] の [key] に書かれた数。書かれていなければ 0。数でないものを 0 と読むと、書き間違えただけで無料になってしまう。 */
+        private fun amount(map: Map<*, *>, key: String, path: String): Double {
+            if (key !in map) return 0.0
+            val amount = (map[key] as? Number)?.toDouble()
+            require(amount != null && amount.isFinite()) { "$path.$key には数を書いてください（現在の値: ${map[key]}）" }
+            require(amount >= 0.0) { "$path.$key は 0 以上にしてください（現在の値: $amount）" }
+            return amount
         }
     }
 }
