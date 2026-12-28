@@ -86,6 +86,8 @@
 	const STRAY = 0.01;
 	// バイクのハンドルとフォークが、前輪をいっぱいに切ったときに回る角度（度）。
 	const FORK_TURN = 30;
+	// バイクが、曲がるときに内側へ傾く角度の上限（度）。
+	const BIKE_LEAN = 35;
 	// 点灯したランプを、消えているランプよりどれだけ大きくするか。
 	const LAMP_GROW = 0.1;
 	// 色の違う面が、これより近くに重なっていると、離れて見たときにちらつく。
@@ -906,6 +908,10 @@
 			const chosen = settings?.export?.();
 			if (chosen) display[slot] = chosen;
 		}
+		// タイヤがすべて真ん中に付くバイクは、曲がるときに傾ける。走っている車体を、プラグインが底面の中心のまわりに回せるよう、
+		// 使われることのない「左手に持った、ほかの人から見た姿」を、底面の中心がモデルの原点に来る表示にしておく。
+		const leans = wheels.every(isCentral);
+		if (leans) display.thirdperson_lefthand = { translation: [0, 8, 0] };
 		save('base', { display });
 
 		for (const [file, material] of Object.entries(textures)) {
@@ -944,6 +950,7 @@
 			steering: fixed && {
 				right: (steering.centre[0] - 8) * unit, up: steering.centre[1] * unit, forward: (8 - steering.centre[2] - shift) * unit, tilt: steering.tilt, turn: steering.turn, glass: !!pane,
 			},
+			lean: leans && BIKE_LEAN,
 		});
 		// 共通のテクスチャにない色には、いちばん近い色を添える。
 		const near = color => [...palette].map(([other, name]) => ({ name, color: other, far: [16, 8, 0].reduce((sum, shift) => sum + ((color >> shift & 255) - (other >> shift & 255)) ** 2, 0) }))
@@ -958,7 +965,7 @@
 	const VEHICLE_FILE_NOTE = '# サーバーの plugins/Man10Vehicle/vehicles/ に、このファイルを置いてください。ファイルの名前が、車種の名前になります。\n';
 
 	/** この車種の設定。サーバーの vehicles フォルダに置く、車種のファイルの中身。 */
-	function configOf(settings, { size, seats, radius, places, glass, steering, colors, options }) {
+	function configOf(settings, { size, seats, radius, places, glass, steering, lean, colors, options }) {
 		const number = value => String(round(value, 2));
 		const snug = value => String(round(Math.ceil(value * 20 - 0.6) / 20, 2));
 		const lines = [
@@ -982,6 +989,7 @@
 			...places.map(place => `    - { right: ${number(place.right)}, forward: ${number(place.forward)}${place.steers ? ', steers: true' : ''} }`),
 			...(glass ? ['glass: true'] : []),
 			...(steering ? [`steering: { right: ${number(steering.right)}, up: ${number(steering.up)}, forward: ${number(steering.forward)}, tilt: ${round(steering.tilt, 1)}${steering.turn ? `, turn: ${steering.turn}` : ''}${steering.glass ? ', glass: true' : ''} }`] : []),
+			...(lean ? [`lean: ${lean}`] : []),
 			...(colors.length ? ['colors:'] : []),
 			...colors.map(({ name, color }) => `  - { name: ${quoted(name)}, default: '${hex(color)}' }`),
 			'options:',

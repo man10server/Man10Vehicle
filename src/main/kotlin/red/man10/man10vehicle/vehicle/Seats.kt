@@ -91,8 +91,8 @@ internal class Seats private constructor(private val model: VehicleModel, val al
             },
         )
 
-        /** 底面の中心が [ground]、前が [heading] を向いた車の、座席 [seat] の位置。 */
-        fun locationOf(seat: VehicleModel.Seat, ground: Location, heading: Float): Location =
-            VehicleEntities.place(ground, seat.right, seat.up, seat.forward, heading)
+        /** 底面の中心が [ground]、前が [heading] を向いて、右に [lean] 度だけ傾いた車の、座席 [seat] の位置。 */
+        fun locationOf(seat: VehicleModel.Seat, ground: Location, heading: Float, lean: Double = 0.0): Location =
+            VehicleEntities.place(ground, seat.right, seat.up, seat.forward, heading, lean)
     }
 }
