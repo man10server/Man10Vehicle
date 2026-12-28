@@ -5,6 +5,7 @@ import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
 import red.man10.man10vehicle.garage.KeySpec
 import red.man10.man10vehicle.garage.VoucherSpec
+import red.man10.man10vehicle.model.Appearance
 import red.man10.man10vehicle.model.PaintColor
 import red.man10.man10vehicle.model.PaintSpec
 import red.man10.man10vehicle.model.VehicleModel
@@ -93,6 +94,21 @@ data class Settings(
 
     /** [model] の車を 1 か所塗装する費用。車種で決めた額か、なければ全車種共通の額。 */
     fun paintCost(model: VehicleModel): Cost = model.paintCost ?: paint.cost
+
+    /**
+     * [model] の車を、[tuning] の強化と [appearance] の見た目にするのにかかる費用。実際に払った額ではなく、今の設定の費用で
+     * 計算する。買ったときのままの色とパーツは数えない。
+     */
+    fun customCost(model: VehicleModel, tuning: Tuning, appearance: Appearance): Cost {
+        val upgrades = Upgrade.entries.flatMap { upgrade ->
+            // 設定を変えて最高レベルが下がっていると、車のレベルのほうが高いことがある。
+            (0 until minOf(tuning.level(upgrade), upgrade(upgrade).maxLevel)).map { upgradeCost(model, upgrade, it) }
+        }
+        val paints = model.colors.indices.filter { model.colorOf(appearance, it) != model.colors[it].default }.map { paintCost(model) }
+        val parts = model.options.indices.map { model.choiceOf(appearance, it) }
+            .filterIndexed { option, choice -> choice !== model.options[option].choices.first() }.map { it.cost }
+        return (upgrades + paints + parts).fold(Cost.FREE, Cost::plus)
+    }
 
     /** [model] の車に [tuning] の強化をしたときの走行性能。 */
     fun performance(model: VehicleModel, tuning: Tuning): Performance {

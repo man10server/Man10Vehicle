@@ -18,6 +18,8 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
+import red.man10.man10vehicle.payment.Payment
+import red.man10.man10vehicle.payment.PaymentKind
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
@@ -83,11 +85,12 @@ class Dealer(
         }
         val cost = model.price
         val shortfall = payments.shortfall(player, cost)
-        if (shortfall != null || !payments.charge(player, cost)) {
+        val payment = if (shortfall == null) payments.charge(player, PaymentKind.PURCHASE, cost) else null
+        if (payment == null) {
             player.sendMessage(shortfall ?: Messages.error("支払いに失敗しました。"))
             return
         }
-        register(player, model, name) { record ->
+        register(player, model, name, payment) { record ->
             if (record == null) {
                 payments.refund(player, cost)
                 player.sendMessage(Messages.error("データベースに保存できず購入できませんでした。"))
@@ -188,19 +191,20 @@ class Dealer(
     }
 
     /**
-     * 車種 [model] の車を [name] という名前で [player] に登録し、鍵を渡す。
+     * 車種 [model] の車を [name] という名前で [player] に登録し、鍵を渡す。買った車なら、その支払いを [payment] に渡す。
      * 鍵を渡す直前に、車を [beforeKey] に渡す。終わったら [then] に車を渡す。データベースに保存できなかったときは null を渡す。
      */
     private fun register(
         player: Player,
         model: VehicleModel,
         name: String,
+        payment: Payment? = null,
         beforeKey: (VehicleRecord) -> Unit = {},
         then: (VehicleRecord?) -> Unit,
     ) {
         val id = UUID.randomUUID()
         val registrant = player.uniqueId
-        background.run({ repository.insert(id, name, model.id, registrant, LocalDateTime.now()) }) { result ->
+        background.run({ repository.insert(id, name, model.id, registrant, LocalDateTime.now(), payment) }) { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "車 $id を登録できませんでした", e)
                 return@run then(null)

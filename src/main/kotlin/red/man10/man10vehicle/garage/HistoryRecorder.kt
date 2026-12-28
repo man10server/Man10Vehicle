@@ -1,6 +1,10 @@
 package red.man10.man10vehicle.garage
 
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -13,12 +17,15 @@ import java.util.logging.Level
 
 /**
  * 車歴（走行距離や運転した人数）を記録する。走った分を車ごとにためておき、[SAVE_TICKS] ごとにまとめて保存する。
+ * 支払いはここでは扱わず、車の変更と一緒に [VehicleRepository] が記録する。
  * プレイヤーに見せるときの書き方も、ここで決める。
  */
 class HistoryRecorder(
     private val plugin: Plugin,
     private val repository: VehicleRepository,
     private val background: Background,
+    private val payments: Payments,
+    private val store: SettingsStore,
     vehicles: VehicleManager,
 ) {
     /** 1 台の車の、まだ保存していない走り。 */
@@ -35,13 +42,21 @@ class HistoryRecorder(
     fun describe(record: VehicleRecord): List<Pair<String, String>> {
         val history = record.history
         val distance = history.distance + (unsaved[record.id]?.distance ?: 0.0)
-        return listOf(
+        val settings = store.current
+        // 車種が設定からなくなっていれば、費用も分からない。
+        val custom = settings.model(record.model)?.let { settings.customCost(it, record.tuning, record.appearance) }
+        return listOfNotNull(
             "走行距離" to if (distance < 1000) "${distance.toInt()} m" else String.format(Locale.ROOT, "%,.1f km", distance / 1000),
             "運転した人" to "${history.drivers} 人",
+            // 履歴を残し始める前に払った分は分からないので、0 円とは書かない。
+            "かけた金額" to if (history.spent.isFree) "記録なし" else describe(history.spent),
+            custom?.let { "今のカスタム" to if (it.isFree) "なし" else "${describe(it)} 相当" },
             "登録者" to (plugin.server.getOfflinePlayer(record.registeredBy).name ?: "不明"),
             "登録日" to DATE.format(history.registeredAt),
         )
     }
+
+    private fun describe(cost: Cost): String = PlainTextComponentSerializer.plainText().serialize(payments.describe(cost))
 
     /** プラグインの無効化時に使う。無効化のあとはバックグラウンドで処理を動かせないので、保存し終えてから戻る。 */
     fun close() {

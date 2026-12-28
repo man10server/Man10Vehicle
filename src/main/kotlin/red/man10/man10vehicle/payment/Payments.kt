@@ -6,6 +6,7 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.message.Messages
 import java.text.DecimalFormat
+import java.time.LocalDateTime
 
 /** プレイヤーから費用を取る。お金は経済プラグインがあれば Vault を通して、カーチケットは持ち物から取る。 */
 class Payments(private val plugin: Plugin, private val tickets: Tickets) {
@@ -43,12 +44,15 @@ class Payments(private val plugin: Plugin, private val tickets: Tickets) {
     fun shortfall(player: Player, cost: Cost): Component? =
         refusal(player, cost)?.append(Messages.note(" 必要: "))?.append(Messages.price(describe(cost)))
 
-    /** [player] から [cost] を取る。全額を取れなかったときは false を返し、そのときは何も取っていない。 */
-    fun charge(player: Player, cost: Cost): Boolean {
-        if (refusal(player, cost) != null) return false
-        if (cost.money > 0.0 && money?.take(player, cost.money) != true) return false
+    /**
+     * [player] から [kind] の代金として [cost] を取り、その支払いを返す。
+     * 全額を取れなかったときは null を返し、そのときは何も取っていない。
+     */
+    fun charge(player: Player, kind: PaymentKind, cost: Cost): Payment? {
+        if (refusal(player, cost) != null) return null
+        if (cost.money > 0.0 && money?.take(player, cost.money) != true) return null
         if (cost.tickets > 0) tickets.take(player, cost.tickets)
-        return true
+        return Payment(kind, cost, player.uniqueId, LocalDateTime.now())
     }
 
     /** [cost] を [player] に返す。持ちきれないカーチケットは足元に落とす。 */

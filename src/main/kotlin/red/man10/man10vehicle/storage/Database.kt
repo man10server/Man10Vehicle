@@ -30,7 +30,7 @@ class Database(private val logger: Logger) {
         try {
             opened.connection.use { connection ->
                 connection.createStatement().use { statement ->
-                    for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKING_TABLE)) statement.executeUpdate(table)
+                    for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKING_TABLE, CREATE_PAYMENT_TABLE)) statement.executeUpdate(table)
                 }
             }
         } catch (e: SQLException) {
@@ -143,6 +143,22 @@ class Database(private val logger: Logger) {
                 KEY idx_parked_by (parked_by),
                 CONSTRAINT fk_parking_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle (id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='展示中の車'
+        """
+
+        /** 車への支払いの履歴。1 行が 1 回の支払い。kind は PaymentKind.key。無料のものと、納車券や管理者から受け取った車の代金は残らない。 */
+        const val CREATE_PAYMENT_TABLE = """
+            CREATE TABLE IF NOT EXISTS vehicle_payment (
+                id         BIGINT      NOT NULL AUTO_INCREMENT COMMENT '支払いの番号',
+                vehicle_id CHAR(36)    NOT NULL COMMENT '車の ID',
+                kind       VARCHAR(16) NOT NULL COMMENT '種類。purchase: 購入、upgrade: 強化、downgrade: ダウングレード、repair: 修理、paint: 塗装、part: パーツ',
+                money      DOUBLE      NOT NULL COMMENT '払ったお金',
+                tickets    INT         NOT NULL COMMENT '払ったカーチケットの枚数',
+                paid_by    CHAR(36)    NOT NULL COMMENT '払った人',
+                paid_at    DATETIME    NOT NULL COMMENT '払った日時',
+                PRIMARY KEY (id),
+                KEY idx_vehicle_id (vehicle_id),
+                CONSTRAINT fk_payment_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle (id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='車への支払いの履歴'
         """
     }
 }

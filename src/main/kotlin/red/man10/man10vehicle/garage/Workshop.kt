@@ -9,6 +9,8 @@ import red.man10.man10vehicle.model.Appearance
 import red.man10.man10vehicle.model.PaintColor
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.payment.Payment
+import red.man10.man10vehicle.payment.PaymentKind
 import red.man10.man10vehicle.payment.Payments
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
@@ -86,7 +88,7 @@ class Workshop(
                 if (record == null || model == null || cost == null) return@lookUp finish(false)
                 val level = record.tuning.level(upgrade)
                 // 同じ強化が同時に買われてレベルがすでに変わっていたら、raise は false を返す。
-                payAndSave(player, cost, "車 ${record.id} の強化", "強化", finish, { repository.raise(record.id, upgrade, level) }) {
+                payAndSave(player, PaymentKind.UPGRADE, cost, "車 ${record.id} の強化", "強化", finish, { repository.raise(record.id, upgrade, level, it) }) {
                     val tuning = record.tuning.with(upgrade, level + 1)
                     vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
                     if (settings.keyGlints(tuning)) keys.glint(player, key)
@@ -113,7 +115,8 @@ class Workshop(
                     return@lookUp finish(false)
                 }
                 // 同じ強化が同時に変えられてレベルがすでに変わっていたら、lower は false を返す。
-                payAndSave(player, cost, "車 ${record.id} の強化の取り消し", "ダウングレード", finish, { repository.lower(record.id, upgrade, level) }) {
+                val save = { payment: Payment -> repository.lower(record.id, upgrade, level, payment) }
+                payAndSave(player, PaymentKind.DOWNGRADE, cost, "車 ${record.id} の強化の取り消し", "ダウングレード", finish, save) {
                     val tuning = record.tuning.with(upgrade, level - 1)
                     vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
                     if (!settings.keyGlints(tuning)) keys.glint(player, key, on = false)
@@ -139,7 +142,7 @@ class Workshop(
                     player.sendMessage(refusal)
                     return@lookUp finish(false)
                 }
-                payAndSave(player, cost, "車 ${record.id} の修理", "修理", finish, { repository.setDamage(record.id, 0); true }) {
+                payAndSave(player, PaymentKind.REPAIR, cost, "車 ${record.id} の修理", "修理", finish, { repository.repair(record.id, it); true }) {
                     vehicles.repair(record.id)
                     player.sendMessage(
                         Messages.success(if (scrapped) "廃車になった「${record.name}」を修理しました。鍵でまた出せます。" else "「${record.name}」を修理しました。"),
@@ -160,7 +163,7 @@ class Workshop(
                 player.sendMessage(Messages.warn("${part.name}はもう${color.name}です。"))
                 return@restyle null
             }
-            Restyle(record.appearance.withColor(slot, color.rgb), settings.paintCost(model), "${part.name}を${color.name}に塗装しました。")
+            Restyle(PaymentKind.PAINT, record.appearance.withColor(slot, color.rgb), settings.paintCost(model), "${part.name}を${color.name}に塗装しました。")
         }
     }
 
@@ -176,12 +179,12 @@ class Workshop(
                 player.sendMessage(Messages.warn("${part.name}はもう「${choice.name}」です。"))
                 return@restyle null
             }
-            Restyle(record.appearance.withChoice(option, choice.id), choice.cost, "${part.name}を「${choice.name}」に変更しました。")
+            Restyle(PaymentKind.PART, record.appearance.withChoice(option, choice.id), choice.cost, "${part.name}を「${choice.name}」に変更しました。")
         }
     }
 
-    /** これから支払う見た目の変更。変更後の見た目、費用、完了時に伝える文。 */
-    private class Restyle(val appearance: Appearance, val cost: Cost, val news: String)
+    /** これから支払う見た目の変更。支払いの種類、変更後の見た目、費用、完了時に伝える文。 */
+    private class Restyle(val kind: PaymentKind, val appearance: Appearance, val cost: Cost, val news: String)
 
     /**
      * [key] の車の見た目を変える。何をどう変えるかは、今の車の状態を見て [change] が決める。
@@ -199,8 +202,8 @@ class Workshop(
                     player.sendMessage(shortfall)
                     return@lookUp finish(false)
                 }
-                val save = { repository.setAppearance(record.id, wanted.appearance); true }
-                payAndSave(player, wanted.cost, "車 ${record.id} の見た目", "変更", finish, save) {
+                val save = { payment: Payment -> repository.setAppearance(record.id, wanted.appearance, payment); true }
+                payAndSave(player, wanted.kind, wanted.cost, "車 ${record.id} の見た目", "変更", finish, save) {
                     val look = model.look(wanted.appearance)
                     val horn = model.hornOf(wanted.appearance)
                     vehicles.restyle(record.id, look, horn)
@@ -224,21 +227,23 @@ class Workshop(
     }
 
     /**
-     * [player] から [cost] を取り、[save] でデータベースに保存する。保存できたら [saved] を呼ぶ。
+     * [player] から [kind] の代金として [cost] を取り、[save] でデータベースに保存する。[save] には、一緒に記録する支払いを渡す。
+     * 保存できたら [saved] を呼ぶ。
      * 保存できなかったとき（[save] が false を返したときも含む）は、費用を返して [player] に伝える。
      * [subject] はログに、[what] はプレイヤーへの文に使う呼び名。どちらの場合も最後に [finish] を呼ぶ。
      */
     private fun payAndSave(
         player: Player,
+        kind: PaymentKind,
         cost: Cost,
         subject: String,
         what: String,
         finish: (Boolean) -> Unit,
-        save: () -> Boolean,
+        save: (Payment) -> Boolean,
         saved: () -> Unit,
     ) {
-        if (!payments.charge(player, cost)) return finish(false)
-        background.run(save) { result ->
+        val payment = payments.charge(player, kind, cost) ?: return finish(false)
+        background.run({ save(payment) }) { result ->
             if (result.getOrDefault(false)) {
                 saved()
                 finish(true)
