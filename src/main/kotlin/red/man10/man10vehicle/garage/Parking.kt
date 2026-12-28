@@ -37,6 +37,7 @@ import java.util.logging.Level
 /**
  * 車の展示。自分が建築できる土地に車を置いたままにして、だれでも見られるようにする。
  * 右クリックするとだれでも乗れて、運転席からランプとクラクションを操作できる。スニークしながらなら、車の情報が出る。
+ * その車の鍵を手に持って右クリックすると、展示をやめて、そのまま走り出せる。
  *
  * 置いた場所は保存先に残し、車の表示は、その場所のチャンクが読み込まれている間だけ出す。
  * 展示中の車は鍵で出せず、展示をやめるとまた出せるようになる。やめられるのは、鍵を持っている人と、
@@ -60,6 +61,9 @@ class Parking(
     private class Entry(var record: VehicleRecord, val spot: ParkingSpot) {
         var display: ParkedVehicle? = null
     }
+
+    /** 展示中の車が、その車の鍵を手に持って右クリックされるたびに、その人と鍵を伝える先。 */
+    var onKeyUsed: (Player, KeyData) -> Unit = { _, _ -> }
 
     private val settings: Settings get() = store.current
 
@@ -144,7 +148,7 @@ class Parking(
                     vehicles.putAway(key.vehicleId)
                     if (record != null) addOrUpdate(record)
                     player.sendMessage(Messages.success("「${record?.name}」を展示しました。"))
-                    player.sendMessage(Messages.detail("やめるときは鍵を使うか車をスニーク右クリック！"))
+                    player.sendMessage(Messages.detail("また走るときは鍵を持って車を右クリック！"))
                 }
             }
         }
@@ -191,7 +195,8 @@ class Parking(
         if (player.vehicle != null) return
         // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、車の情報を見せる。
         if (!player.isSneaking) {
-            entries[id]?.display?.let { board(player, it) }
+            val key = keys.read(player.inventory.itemInMainHand)
+            if (key != null && key.vehicleId == id) onKeyUsed(player, key) else entries[id]?.display?.let { board(player, it) }
             return
         }
         background.run({ repository.find(id) }) { result ->
@@ -245,7 +250,7 @@ class Parking(
         val entry = entries[id]
         val record = entry?.record
         if (entry == null || record == null) {
-            player.sendMessage(Messages.warn("この車はもう展示されていません。"))
+            player.sendMessage(Messages.warn(NOT_PARKED))
             return
         }
         if (!keys.holds(player, KeyData(id, record.keyVersion))) {
@@ -271,17 +276,24 @@ class Parking(
                 player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@run
             }
-            changes++
-            remove(record.id)
             if (!ended) {
-                player.sendMessage(Messages.warn("この車はもう展示されていません。"))
+                changes++
+                remove(record.id)
+                player.sendMessage(Messages.warn(NOT_PARKED))
                 return@run
             }
+            forget(player, record)
             player.sendMessage(Messages.success("「${record.name}」の展示をやめました。").append(Messages.note(" 鍵でまた出せます。")))
-            val parker = record.parkingSpot?.parkedBy?.takeIf { it != player.uniqueId }?.let(plugin.server::getPlayer) ?: return@run
-            parker.sendMessage(Messages.warn("${player.name} が展示中の「${record.name}」を撤去しました。"))
-            parker.sendMessage(Messages.detail("車は鍵でまた出せます。"))
         }
+    }
+
+    /** 保存先で展示をやめた車 [record] を、ワールドから消す。[player] がほかの人の展示をやめたなら、展示した人に知らせる。 */
+    fun forget(player: Player, record: VehicleRecord) {
+        changes++
+        remove(record.id)
+        val parker = record.parkingSpot?.parkedBy?.takeIf { it != player.uniqueId }?.let(plugin.server::getPlayer) ?: return
+        parker.sendMessage(Messages.warn("${player.name} が展示中の「${record.name}」を撤去しました。"))
+        parker.sendMessage(Messages.detail("車は鍵でまた出せます。"))
     }
 
     /** 展示の一覧を読み直す。ほかのサーバーで展示をやめた車や見た目を変えた車も、これで反映される。 */
@@ -351,7 +363,9 @@ class Parking(
     private fun isReady(at: Location): Boolean =
         at.world.isChunkLoaded(at.blockX shr 4, at.blockZ shr 4) && at.chunk.isEntitiesLoaded
 
-    /** この場所のワールドでの位置。ワールドが読み込まれていなければ null。 */
+    /** [spot] のワールドでの位置。ワールドが読み込まれていなければ null。 */
+    fun locationOf(spot: ParkingSpot): Location? = spot.at()
+
     private fun ParkingSpot.at(): Location? = plugin.server.getWorld(world)?.let { Location(it, x, y, z) }
 
     /** チャットのボタンが押されたときに、押したプレイヤーで [action] を行う。 */
@@ -360,19 +374,21 @@ class Parking(
         ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).lifetime(BUTTON_LIFETIME).build(),
     )
 
-    private companion object {
-        const val DRIVER_HELP = "スペース ブレーキランプ・F ライト・左クリック ホーン・スニーク 降りる"
-
-        // 展示の一覧を読み直す間隔と、表示を合わせる間隔（tick）。
-        const val REFRESH_TICKS = 20L * 60
-        const val SYNC_TICKS = 20L
+    companion object {
+        const val NOT_PARKED = "この車はもう展示されていません。"
 
         // 展示する車・撤去する車から、どれだけ離れていてよいか（ブロック）。
         const val REACH = 16.0
 
-        // 右クリックを押し続けると、クリックが何度も届く。
-        const val CLICK_COOLDOWN_TICKS = 10
+        private const val DRIVER_HELP = "スペース ブレーキランプ・F ライト・左クリック ホーン・スニーク 降りる"
 
-        val BUTTON_LIFETIME: Duration = Duration.ofMinutes(5)
+        // 展示の一覧を読み直す間隔と、表示を合わせる間隔（tick）。
+        private const val REFRESH_TICKS = 20L * 60
+        private const val SYNC_TICKS = 20L
+
+        // 右クリックを押し続けると、クリックが何度も届く。
+        private const val CLICK_COOLDOWN_TICKS = 10
+
+        private val BUTTON_LIFETIME: Duration = Duration.ofMinutes(5)
     }
 }

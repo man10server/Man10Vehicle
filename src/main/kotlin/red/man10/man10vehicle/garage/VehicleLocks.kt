@@ -42,15 +42,15 @@ class VehicleLocks(
 
     /**
      * 車 [id] をこのサーバーでロックし、その時点の車を [then] に渡す。ロックできなければ null を渡す。
-     * 受け取った側は、車を出すか、出さないなら [unlock] を呼ぶ。
+     * 受け取った側は、車を出すか、出さないなら [unlock] を呼ぶ。[unpark] なら、展示中の車は展示をやめてからロックする。
      */
-    fun lock(id: UUID, then: (Result<VehicleRecord?>) -> Unit) {
+    fun lock(id: UUID, unpark: Boolean = false, then: (Result<VehicleRecord?>) -> Unit) {
         // 前のロックを外す処理と順序が入れ替わると、車が出ているのにロックが外れてしまう。外し終えるのを待つ。
         if (id in unlocking) {
-            unlocking[id] = { lock(id, then) }
+            unlocking[id] = { lock(id, unpark, then) }
             return
         }
-        background.run({ repository.lock(id, serverId) }) { result ->
+        background.run({ repository.lock(id, serverId, unpark) }) { result ->
             if (result.getOrNull() != null) locked += id
             then(result)
         }

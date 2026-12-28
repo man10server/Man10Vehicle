@@ -170,7 +170,8 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
-    override fun lock(id: UUID, server: UUID): VehicleRecord? = db.withConnection { connection ->
+    override fun lock(id: UUID, server: UUID, unpark: Boolean): VehicleRecord? = db.inTransaction { connection ->
+        if (unpark) unpark(connection, id)
         val locked = connection.prepareStatement(LOCK).use { statement ->
             statement.setString(1, server.toString())
             statement.setString(2, id.toString())
@@ -225,12 +226,13 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         if (parked == 0) ParkResult.NOT_ACTIVE else ParkResult.PARKED
     }
 
-    override fun unpark(id: UUID): Boolean = db.withConnection { connection ->
+    override fun unpark(id: UUID): Boolean = db.withConnection { unpark(it, id) }
+
+    private fun unpark(connection: Connection, id: UUID): Boolean =
         connection.prepareStatement("DELETE FROM vehicle_parking WHERE vehicle_id = ?").use { statement ->
             statement.setString(1, id.toString())
             statement.executeUpdate() == 1
         }
-    }
 
     override fun listParked(server: UUID): List<VehicleRecord> = db.withConnection { connection ->
         connection.prepareStatement("$SELECT_RECORD WHERE server_id = ?").use { statement ->

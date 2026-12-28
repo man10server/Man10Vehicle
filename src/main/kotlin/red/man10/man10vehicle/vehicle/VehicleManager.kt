@@ -105,9 +105,11 @@ class VehicleManager(
 
     private val explosion = Explosion()
 
+    private val listener = VehicleListener(plugin, keys, this)
+
     init {
         plugin.server.pluginManager.registerEvents(explosion, plugin)
-        plugin.server.pluginManager.registerEvents(VehicleListener(plugin, keys, this), plugin)
+        plugin.server.pluginManager.registerEvents(listener, plugin)
         plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 1L, 1L)
     }
 
@@ -201,6 +203,12 @@ class VehicleManager(
         vehicle.obstacles = ::obstaclesNear
         register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer))
         return other != null
+    }
+
+    /** 出ている車 [id] の運転席に [player] を座らせ、操作のしかたを伝える。車が出ていないか、座らせられなければ false。 */
+    fun seatDriver(id: UUID, player: Player): Boolean {
+        val active = byId[id] ?: return false
+        return active.vehicle.seatDriver(player).also { seated -> if (seated) listener.greetDriver(player, active) }
     }
 
     /**

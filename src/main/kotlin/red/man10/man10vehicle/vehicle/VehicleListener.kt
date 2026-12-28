@@ -60,18 +60,7 @@ internal class VehicleListener(
         if (player.isSneaking) return
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
-            if (active.condition.isBroken) {
-                player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")))
-            } else {
-                player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN, TextDecoration.BOLD))
-                Speedometer.hold(active, HELP_TICKS)
-                val left = active.condition.durability - active.condition.damage
-                if (left <= VehicleManager.LOW_DURABILITY) {
-                    player.sendMessage(
-                        Messages.warn("車体の耐久力が残り $left です。0 になると廃車になります。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")),
-                    )
-                }
-            }
+            greetDriver(player, active)
         } else if (seat == null) {
             val driverSeat = vehicle.seats.first()
             val message = when {
@@ -81,6 +70,22 @@ internal class VehicleListener(
                 else -> "空いている座席がありません。"
             }
             player.sendMessage(Messages.error(message))
+        }
+    }
+
+    /** [active] の運転席に座った [player] に、操作のしかたと、車の傷み具合を伝える。 */
+    fun greetDriver(player: Player, active: ActiveVehicle) {
+        if (active.condition.isBroken) {
+            player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")))
+            return
+        }
+        player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN, TextDecoration.BOLD))
+        Speedometer.hold(active, HELP_TICKS)
+        val left = active.condition.durability - active.condition.damage
+        if (left <= VehicleManager.LOW_DURABILITY) {
+            player.sendMessage(
+                Messages.warn("車体の耐久力が残り $left です。0 になると廃車になります。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")),
+            )
         }
     }
 

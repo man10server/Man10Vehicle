@@ -60,6 +60,7 @@ class Garage(
     private val lastUse = HashMap<UUID, Int>()
 
     init {
+        parking.onKeyUsed = ::driveOff
         vehicles.onDamaged = { id, damage ->
             background.run({ repository.setDamage(id, damage) }) { result ->
                 result.exceptionOrNull()?.let { e ->
@@ -193,6 +194,37 @@ class Garage(
         }
     }
 
+    /**
+     * 展示中の [key] の車の展示をやめて、同じ場所から走れるようにし、[player] を運転席に座らせる。
+     * 展示中の車に乗っていた人は降ろす。
+     */
+    private fun driveOff(player: Player, key: KeyData) {
+        if (!loading.add(key.vehicleId)) return
+        lookup.lookUp(player, key) { found ->
+            val model = found?.let { usableModel(player, key, it) }
+            val spot = found?.parkingSpot
+            val ground = spot?.let(parking::locationOf)
+            // 車はもとからそこにあるので、空きがあるかは調べない。天井の低い車庫など、鍵では出せない場所にも停められる。
+            val refusal = if (model == null || ground == null) null else unusableAt(model, ground, spot.yaw)
+            if (model == null || ground == null || refusal != null) {
+                loading.remove(key.vehicleId)
+                if (model != null && ground == null) player.sendMessage(Messages.warn(Parking.NOT_PARKED))
+                refusal?.tell(player)
+                return@lookUp
+            }
+            lock(player, key, unpark = true) { record ->
+                parking.forget(player, found)
+                val replaced = place(player, key, record, model, ground, spot.yaw)
+                player.sendMessage(Messages.success("「${record.name}」の展示をやめました。"))
+                // 保存を待つ間に、離れた場所へ行ったり、ほかの車に乗ったりした人は、座らせない。
+                val near = player.isOnline && !player.isDead && player.vehicle == null &&
+                    player.world == ground.world && player.location.distance(ground) <= Parking.REACH
+                if (!near || !vehicles.seatDriver(record.id, player)) player.sendMessage(Messages.detail(BOARDING_HELP))
+                if (replaced) player.sendMessage(Messages.detail(REPLACED))
+            }
+        }
+    }
+
     /** 車 [record] の車種。車種が設定からなくなっているか、車が廃車になっていて出せなければ、[player] にそう伝えて null を返す。 */
     private fun usableModel(player: Player, key: KeyData, record: VehicleRecord): VehicleModel? {
         val model = lookup.modelOf(player, record) ?: return null
@@ -218,10 +250,13 @@ class Garage(
     /** [player] が [model] の車を、[ground] に [heading] の向きで出せない理由。出せるなら null。 */
     private fun refusalAt(player: Player, model: VehicleModel, ground: Location, heading: Float): Refusal? = when {
         !Vehicle.fits(model, ground, heading) -> Refusal("車を出すスペースがありません。", "広い場所で鍵を使ってください。")
-        !vehicles.isInArea(model, ground, heading) -> Refusal("ここでは車を出せません。", "車が入れない場所です。")
         !vehicles.isClear(model, ground, heading, player.uniqueId) -> Refusal("他の車で車が出せません。", "空いている場所で鍵を使ってください。")
-        else -> sinkingAt(ground)
+        else -> unusableAt(model, ground, heading)
     }
+
+    /** 空きがあるかどうかに関係なく、[model] の車を [ground] に [heading] の向きで出してはいけない理由。なければ null。 */
+    private fun unusableAt(model: VehicleModel, ground: Location, heading: Float): Refusal? =
+        if (vehicles.isInArea(model, ground, heading)) sinkingAt(ground) else Refusal("ここでは車を出せません。", "車が入れない場所です。")
 
     /** 深い水や溶岩の中に出した車は、すぐに沈んで廃車になる。[ground] がそういう場所なら、出せない理由を返す。 */
     private fun sinkingAt(ground: Location): Refusal? {
@@ -237,10 +272,10 @@ class Garage(
 
     /**
      * [key] の車をこのサーバーでロックして [then] に渡す。ロックできなければ、理由を [player] に伝える。
-     * どちらの場合も、読み込み中の印を外す。
+     * どちらの場合も、読み込み中の印を外す。[unpark] なら、展示中の車は展示をやめてからロックする。
      */
-    private fun lock(player: Player, key: KeyData, then: (VehicleRecord) -> Unit) {
-        locks.lock(key.vehicleId) { result ->
+    private fun lock(player: Player, key: KeyData, unpark: Boolean = false, then: (VehicleRecord) -> Unit) {
+        locks.lock(key.vehicleId, unpark) { result ->
             loading.remove(key.vehicleId)
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} をロックできませんでした", e)

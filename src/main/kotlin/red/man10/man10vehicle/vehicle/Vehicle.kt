@@ -136,6 +136,9 @@ class Vehicle private constructor(
 
     override fun board(player: Player, mayDrive: Boolean): Seat? = entities.board(player, mayDrive)
 
+    /** [player] を運転席に座らせる。ほかの人が座っているか、ほかのプラグインに止められたら false。 */
+    fun seatDriver(player: Player): Boolean = entities.seatDriver(player)
+
     override fun exitLocation(seat: Seat): Location? = entities.seats.exitLocation(seat, location, heading)
 
     override fun unseat(seat: Seat) = entities.seats.unseat(seat, location, heading)

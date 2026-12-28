@@ -432,6 +432,9 @@ internal class VehicleEntities private constructor(
         return seat.takeIf { seats.sit(player, it) }
     }
 
+    /** [player] を運転席に座らせる。ほかの人が座っているか、ほかのプラグインに止められたら false。 */
+    fun seatDriver(player: Player): Boolean = seats.driver == null && seats.sit(player, seats.all.first())
+
     /** 全員を降ろしてから、すべてのエンティティをワールドから消す。 */
     fun remove() {
         glow.clear()
