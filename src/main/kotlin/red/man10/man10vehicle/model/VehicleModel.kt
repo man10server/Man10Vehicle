@@ -62,6 +62,8 @@ class VehicleModel(
     val glass: Boolean,
     /** 前輪と一緒に回すために車体と別に表示するハンドル。なければ、ハンドルは車体のアイテムモデルが自分で描いて、回らない。 */
     val steering: Steering?,
+    /** バイクのように、曲がるときに内側へ傾く角度の上限（度）。傾かない車種では 0。 */
+    val lean: Double,
 ) {
 
     /** プレイヤーが座る位置。底面の中心から右・地面から上・前へのそれぞれの距離（ブロック）で表す。 */
@@ -267,6 +269,12 @@ class VehicleModel(
                 Steering(at("right"), at("up"), at("forward"), at("tilt", 0.0), turn, pane)
             }
 
+            val lean = if (section.isSet("lean")) number("lean") else 0.0
+            require(lean in 0.0..MAX_LEAN) { "$path.lean は 0 以上、$MAX_LEAN 以下にしてください（現在の値: $lean）" }
+            require(lean == 0.0 || wheels?.places?.all { it.right == 0.0 } == true) {
+                "$path.lean は、タイヤがすべて車の真ん中（wheels.places の right が 0）に付く車種にだけ書けます"
+            }
+
             val forSale = section.get("for_sale", true)
             require(forSale is Boolean) { "$path.for_sale には true か false を書いてください" }
 
@@ -302,6 +310,7 @@ class VehicleModel(
                 wheels = wheels,
                 glass = glass,
                 steering = steering,
+                lean = lean,
             )
         }
 
@@ -345,6 +354,9 @@ class VehicleModel(
         // ハンドルが回る角度（度）の、書かなかったときの値と上限。半回転を超えると、クライアントは近いほう（逆回り）でつないでしまう。
         private const val DEFAULT_STEERING_TURN = 90.0
         private const val MAX_STEERING_TURN = 170.0
+
+        // 曲がるときに傾く角度の、書ける上限（度）。
+        private const val MAX_LEAN = 60.0
 
         private val DEFAULT_ICON = Material.ITEM_FRAME
 

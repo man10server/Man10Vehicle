@@ -62,6 +62,9 @@ class Vehicle private constructor(
     // ハンドルの切れ具合。-1（左いっぱい）から 1（右いっぱい）で、0 がまっすぐ。
     private var steering = 0.0
 
+    // 車体が右に傾いている角度（度）。
+    private var lean = 0.0
+
     // この tick に行く手を塞いだのが、ほかの車だったかどうかと、それが走れる車なら、その車。
     private var struckVehicle = false
     private var struck: Vehicle? = null
@@ -175,8 +178,9 @@ class Vehicle private constructor(
             // 足元の地面は、後からなくなることがある（ブロックを壊された、空中に出された）。ときどき確かめて、
             // なくなっていれば落とし始める。落ち始めた車は、次の tick から、着地するまで毎 tick 進める。
             if (idleTicks++ % GROUND_CHECK_TICKS == 0) settle(entities.world)
+            lean()
             // 位置は同じでも呼んでおく。走っている間に置いていかれた空席が、ここで正しい位置に戻る。
-            entities.moveTo(x, y, z, heading)
+            entities.moveTo(x, y, z, heading, lean)
             entities.light(braking, lit)
             // ハンドルを離すと前輪はまっすぐに戻る。タイヤを、止まった位置で描いておく。
             entities.animate(speed, steering, now = true)
@@ -200,7 +204,8 @@ class Vehicle private constructor(
         // 結果は変わらないので、省く。段差を上り下りしたとき、何かに塞がれたとき、落ちている間は、今までどおり調べる。
         val fall = if (onLevelGround && fallSpeed == 0.0 && fellFrom.isNaN()) 0.0 else settle(world)
 
-        entities.moveTo(x, y, z, heading)
+        lean()
+        entities.moveTo(x, y, z, heading, lean)
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
         entities.light(braking, lit)
         entities.animate(speed, steering, now = false)
@@ -235,6 +240,18 @@ class Vehicle private constructor(
         if (steering == 0.0 || speed == 0.0) return
         val turn = steering * performance.turnRate * speed / performance.maxSpeed
         heading = Location.normalizeYaw(heading + turn.toFloat())
+    }
+
+    /**
+     * 傾く車種の車体を、曲がっている内側へ 1 tick 分だけ傾ける。ハンドルを切るほど、速いほど深く傾き、
+     * 最高速度の [FULL_LEAN_SPEED] 倍より速ければ、車種の上限まで傾く。止まっている間と後退中は、まっすぐに立てる。
+     */
+    private fun lean() {
+        if (model.lean == 0.0) return
+        val wanted = model.lean * steering * (speed / (performance.maxSpeed * FULL_LEAN_SPEED)).coerceIn(0.0, 1.0)
+        val rest = wanted - lean
+        // 少しずつ近づけるだけだと、いつまでも傾きが変わり続ける。ほぼ合ったら、そこで止める。
+        lean = if (abs(rest) < LEAN_SETTLED) wanted else lean + (rest * LEAN_EASING).coerceIn(-MAX_LEAN_STEP, MAX_LEAN_STEP)
     }
 
     /**
@@ -353,6 +370,14 @@ class Vehicle private constructor(
 
         // ハンドルを戻す速さ。切っていく速さに対する倍率。
         private const val STEERING_RETURN = 3.0
+
+        // 車種の上限まで傾く速度。最高速度に対する割合。
+        private const val FULL_LEAN_SPEED = 0.5
+
+        // 1 tick に、目標の傾きまでの残りをどれだけ縮めるかと、その上限（度）、目標に合ったとみなす差（度）。
+        private const val LEAN_EASING = 0.35
+        private const val MAX_LEAN_STEP = 4.0
+        private const val LEAN_SETTLED = 0.2
 
         // だれも操作しないまま止まっている車の、足元の地面を確かめる間隔（tick）。
         private const val GROUND_CHECK_TICKS = 10
