@@ -305,6 +305,9 @@
 		};
 	}
 
+	/** タイヤ [wheel] が、二輪の車のように、車の真ん中に 1 本だけ付くものか。左右の中心の線をまたいでいれば、そうみなす。 */
+	const isCentral = wheel => Math.abs(wheel.centre[0] - 8) < wheel.width / 2;
+
 	const wheelsOf = () => [...groupsNamed(FRONT_WHEEL), ...groupsNamed(REAR_WHEEL)].map(measureWheel).filter(Boolean);
 
 	const isWheelShapes = node => node instanceof Group && node.name.normalize('NFC').trim() === WHEEL_SHAPES;
@@ -702,7 +705,7 @@
 		const front = wheels.find(wheel => wheel.steers);
 		const tyre = [];
 		eachCube(front.group, cube => tyre.push(boxOf(cube, problems)));
-		/** 中心が [centre] にあるタイヤ 1 本分の [boxes] を、モデルの中心に置いたもの（lone）と、車の 4 か所に置いたもの（placed）。 */
+		/** 中心が [centre] にあるタイヤ 1 本分の [boxes] を、モデルの中心に置いたもの（lone）と、車のそれぞれの位置に置いたもの（placed）。 */
 		const laid = (boxes, centre) => {
 			const lone = [], placed = [];
 			// 見えない面は、1 本だけのタイヤと、車に付いたタイヤとで違う。面の一覧を、箱ごとに持たせる。
@@ -710,9 +713,11 @@
 			// 1 本だけのタイヤは、外側（+x）だけを作る。左に付くタイヤは、サーバーのプラグインが裏返して表示する。
 			for (const box of boxes) lone.push(own(move(box, centre.map(value => 8 - value))));
 			for (const wheel of wheels) {
+				const central = isCentral(wheel), at = central ? [8, wheel.centre[1], wheel.centre[2]] : wheel.centre;
 				for (const box of boxes) {
-					const there = own(move(box, wheel.centre.map((value, axis) => value - centre[axis] + (axis === 2 ? shift : 0))));
-					placed.push(there, mirrored(there));
+					const there = own(move(box, at.map((value, axis) => value - centre[axis] + (axis === 2 ? shift : 0))));
+					placed.push(there);
+					if (!central) placed.push(mirrored(there));
 				}
 			}
 			removeHidden(lone);
@@ -899,7 +904,7 @@
 			return { right: (at[0] - 8) * unit, up: at[1] * unit, forward: (8 - at[2] - shift) * unit };
 		});
 
-		const placesOf = wheel => [1, -1].map(side => ({ right: side * (wheel.centre[0] - 8) * unit, forward: (8 - wheel.centre[2] - shift) * unit, steers: wheel.steers }));
+		const placesOf = wheel => (isCentral(wheel) ? [0] : [1, -1]).map(side => ({ right: side * (wheel.centre[0] - 8) * unit, forward: (8 - wheel.centre[2] - shift) * unit, steers: wheel.steers }));
 		// 塗る面がある色の枠だけを、車種のファイルに書く。面の番号も、詰めた後の順番に合わせる。
 		const painted = Object.values(files).flatMap(file => file.elements ?? []).flatMap(element => Object.values(element.faces)).filter(face => face.tintindex !== undefined);
 		const usedSlots = Object.values(SLOT).filter(slot => painted.some(face => face.tintindex === slot));
