@@ -30,6 +30,7 @@ import red.man10.man10vehicle.vehicle.VehicleManager
 import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
+import java.util.UUID
 
 /**
  * プラグイン全体を、偽のサーバー（[FakeServer]）で有効にしたもの。車種は [TestModels] の `test` だけ。
@@ -68,6 +69,9 @@ class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
         config.set("allowed_worlds", listOf(world.name))
         // MockBukkit のワールドには、水や溶岩の深さがない。
         config.set("crash.sink_depth", 0)
+        // お金には経済プラグインが要るので、修理の費用はカーチケット 1 枚にしておく。
+        config.set("repair.cost.money", 0)
+        config.set("repair.cost.ticket", 1)
         changeConfig(config)
         config.save(File(plugin.dataFolder, "config.yml"))
         File(plugin.dataFolder, "vehicles").mkdirs()
@@ -165,7 +169,7 @@ open class TestPlugin : Man10Vehicle() {
 }
 
 /** サーバーに入っている人。MockBukkit のものは、押しているキーを尋ねると例外になるので、[input] で決められるようにする。 */
-class TestPlayer(name: String = "tester") : PlayerMock(server, name) {
+class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : PlayerMock(server, name, id) {
 
     var input = Keys()
 
@@ -174,6 +178,13 @@ class TestPlayer(name: String = "tester") : PlayerMock(server, name) {
     }
 
     override fun getCurrentInput(): Input = input
+
+    /** 抜けて、入り直す。入り直した後の Player を返す。持ち物は、抜けたときのものを引き継ぐ。 */
+    fun rejoin(): TestPlayer {
+        val items = inventory.contents
+        disconnect()
+        return TestPlayer(name, uniqueId).also { it.inventory.contents = items }
+    }
 
     data class Keys(private val forward: Boolean = false, private val backward: Boolean = false) : Input {
         override fun isForward(): Boolean = forward

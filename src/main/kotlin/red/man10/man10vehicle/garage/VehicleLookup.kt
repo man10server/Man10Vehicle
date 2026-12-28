@@ -3,6 +3,7 @@ package red.man10.man10vehicle.garage
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.isCurrent
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.storage.Background
@@ -30,13 +31,13 @@ class VehicleLookup(
 
     /**
      * [key] の車を読み込んで [then] に渡す。鍵で開けられる車がなければ、その理由を [player] に伝えて null を渡す。
-     * その間に [player] がログアウトしたか、プラグインが無効になったときも null を渡す。呼び出し側は車に処理中の印を付けているので、
+     * その間に [player] がログアウトしたか（入り直した場合も含む）、プラグインが無効になったときも null を渡す。呼び出し側は車に処理中の印を付けているので、
      * 印を外すために必ず結果を受け取る必要がある。
      */
     fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
         background.run(key.vehicleId, { repository.find(key.vehicleId) }) { result ->
             // 無効になる途中で、新しい支払いを始めたり、車を出したりしない。
-            if (!player.isOnline || !plugin.isEnabled) return@run then(null)
+            if (!player.isCurrent || !plugin.isEnabled) return@run then(null)
             val problem = when {
                 result.isFailure -> {
                     plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} を読み込めませんでした", result.exceptionOrNull())

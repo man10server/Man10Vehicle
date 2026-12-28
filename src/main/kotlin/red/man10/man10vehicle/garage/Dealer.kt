@@ -13,6 +13,7 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.current
 import red.man10.man10vehicle.giveOrDrop
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
@@ -90,17 +91,17 @@ class Dealer(
             player.sendMessage(shortfall ?: Messages.error("支払いに失敗しました。"))
             return
         }
-        register(player, model, name, payment) { record ->
+        register(player, model, name, payment) { buyer, record ->
             if (record == null) {
-                payments.refund(player, cost)
-                player.sendMessage(Messages.error("データベースに保存できず購入できませんでした。"))
-                player.sendMessage(Messages.detail("代金は返金しました。"))
+                payments.refund(buyer, cost)
+                buyer.sendMessage(Messages.error("データベースに保存できず購入できませんでした。"))
+                buyer.sendMessage(Messages.detail("代金は返金しました。"))
             } else {
-                delivery.celebrate(player, model)
-                player.sendMessage(
+                delivery.celebrate(buyer, model)
+                buyer.sendMessage(
                     Messages.success("「${record.name}」を購入しました。").append(Messages.note(" (ナンバー ${record.plate})")),
                 )
-                guide(player)
+                guide(buyer)
             }
         }
     }
@@ -159,31 +160,31 @@ class Dealer(
             player.giveOrDrop(vouchers.used(model, record, player.name))
             Unit
         }
-        register(player, model, model.displayName, beforeKey = leaveUsed) { record ->
+        register(player, model, model.displayName, beforeKey = leaveUsed) { user, record ->
             if (record == null) {
-                player.giveOrDrop(voucher)
-                player.sendMessage(Messages.error("納車できませんでした。納車券はお返しします。"))
+                user.giveOrDrop(voucher)
+                user.sendMessage(Messages.error("納車できませんでした。納車券はお返しします。"))
                 return@register
             }
-            delivery.celebrate(player, model)
-            player.sendMessage(
+            delivery.celebrate(user, model)
+            user.sendMessage(
                 Messages.success("「${record.name}」を受け取りました。").append(Messages.note(" (ナンバー ${record.plate})")),
             )
-            guide(player)
+            guide(user)
         }
     }
 
     /** 車種 [model] の車を無料で [receiver] に登録して鍵を渡し、結果を [sender] に伝える。 */
     fun give(sender: CommandSender, receiver: Player, model: VehicleModel) {
-        register(receiver, model, model.displayName) { record ->
+        register(receiver, model, model.displayName) { owner, record ->
             if (record == null) {
                 sender.sendMessage(Messages.error(Messages.DATABASE_DOWN))
                 return@register
             }
-            receiver.sendMessage(
+            owner.sendMessage(
                 Messages.success("「${record.name}」の鍵を受け取りました。").append(Messages.note(" (ナンバー ${record.plate})")),
             )
-            guide(receiver)
+            guide(owner)
             if (sender != receiver) {
                 sender.sendMessage(Messages.success("${receiver.name} に「${record.name}」(${record.plate}) を渡しました。"))
             }
@@ -192,7 +193,8 @@ class Dealer(
 
     /**
      * 車種 [model] の車を [name] という名前で [player] に登録し、鍵を渡す。買った車なら、その支払いを [payment] に渡す。
-     * 鍵を渡す直前に、車を [beforeKey] に渡す。終わったら [then] に車を渡す。データベースに保存できなかったときは null を渡す。
+     * 鍵を渡す直前に、車を [beforeKey] に渡す。終わったら [then] に、その人のいまの [Player] と車を渡す。
+     * データベースに保存できなかったときは、車の代わりに null を渡す。
      */
     private fun register(
         player: Player,
@@ -200,22 +202,23 @@ class Dealer(
         name: String,
         payment: Payment? = null,
         beforeKey: (VehicleRecord) -> Unit = {},
-        then: (VehicleRecord?) -> Unit,
+        then: (Player, VehicleRecord?) -> Unit,
     ) {
         val id = UUID.randomUUID()
         val registrant = player.uniqueId
         background.run({ repository.insert(id, name, model.id, registrant, LocalDateTime.now(), payment) }) { result ->
+            val receiver = player.current()
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "車 $id を登録できませんでした", e)
-                return@run then(null)
+                return@run then(receiver, null)
             }
             beforeKey(record)
             val key = keys.create(record, model.displayName, player.name, settings.keyGlints(record.tuning))
             // 登録中にログアウトした人には、最後にいた場所に鍵を落としておく。
-            val dropped = player.giveOrDrop(key)
-            then(record)
-            if (dropped && player.isOnline) {
-                player.sendMessage(Messages.warn("持ち物がいっぱいなので鍵を足元に落としました。"))
+            val dropped = receiver.giveOrDrop(key)
+            then(receiver, record)
+            if (dropped && receiver.isOnline) {
+                receiver.sendMessage(Messages.warn("持ち物がいっぱいなので鍵を足元に落としました。"))
             }
         }
     }

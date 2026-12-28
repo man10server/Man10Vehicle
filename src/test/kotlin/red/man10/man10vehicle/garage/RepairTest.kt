@@ -13,10 +13,7 @@ import java.util.concurrent.CountDownLatch
 @ExtendWith(FakeServer::class)
 class RepairTest {
 
-    private val harness = PluginHarness {
-        it.set("repair.cost.money", 0)
-        it.set("repair.cost.ticket", 1)
-    }
+    private val harness = PluginHarness()
     private val player = server.addPlayer()
     private val key = harness.deliver(player)
 
