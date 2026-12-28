@@ -34,6 +34,14 @@ class CostTest {
     }
 
     @Test
+    fun `数でないものは、無料とは読まずに、場所を示して断る`() {
+        for (value in listOf("1000", "10万", "", true, null, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertTrue(assertThrows<IllegalArgumentException> { Cost.parse(mapOf("money" to value), "vip.price") }.message!!.startsWith("vip.price.money には数を"))
+        }
+        assertTrue(assertThrows<IllegalArgumentException> { Cost.parse(mapOf("money" to 1, "ticket" to "3"), "vip.price") }.message!!.startsWith("vip.price.ticket には数を"))
+    }
+
+    @Test
     fun `倍にして端数が出たら切り上げる`() {
         // トフの廃車の修理。16 枚の 1 割は 1.6 枚で、2 枚になる。
         assertEquals(Cost(0.0, 2), Cost(0.0, 16) * 0.1)
