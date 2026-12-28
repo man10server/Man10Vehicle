@@ -45,7 +45,8 @@ internal class VehicleEntities private constructor(
     val seats: Seats,
     private val wheels: List<Wheel>,
     private val glass: ItemDisplay?,
-    private val steering: ItemDisplay?,
+    // ハンドルと、そのガラス。どちらも同じ位置で、同じように回す。
+    private val steeringParts: List<ItemDisplay>,
     // 車体とタイヤを描き直す間隔（tick）。
     private val stanceTicks: Int,
     // ランプがすべて消えているときの車体のアイテム。
@@ -88,7 +89,7 @@ internal class VehicleEntities private constructor(
      * タイヤは車体の底面の中心に乗っていて、車体と一緒には回転しない。そのため、タイヤの位置への移動と、
      * 車の向きへの回転も transformation で指定する。向きの三角関数と回転はどのタイヤでも同じなので、ここで 1 回だけ計算する。
      */
-    private class WheelPose(private val model: VehicleModel, stance: Stance) {
+    private class WheelPose(private val model: VehicleModel, private val stance: Stance) {
         private val radians = Math.toRadians(stance.heading.toDouble())
         private val sin = sin(radians)
         private val cos = cos(radians)
@@ -117,17 +118,35 @@ internal class VehicleEntities private constructor(
         // タイヤの中心は、半径の分だけ地面から上にある。
         private val height = (model.wheels?.radius ?: 0.0).toFloat()
 
-        fun of(wheel: VehicleModel.Wheel): Transformation = Transformation(
-            Vector3f((-wheel.right * cos - wheel.forward * sin).toFloat(), height, (-wheel.right * sin + wheel.forward * cos).toFloat()),
-            Quaternionf(
-                when {
-                    wheel.right < 0 -> if (wheel.steers) steeredLeft else straightLeft
-                    else -> if (wheel.steers) steered else straight
-                },
-            ),
-            Vector3f(model.scale),
-            Quaternionf(),
-        )
+        // ハンドルが、切れ角の分だけ回った回転。
+        private val turn = model.steering?.let { steeringTurn(it, stance.lock) }
+
+        fun of(wheel: VehicleModel.Wheel): Transformation {
+            if (wheel.forked && turn != null) return forked(wheel, model.steering!!, turn)
+            return Transformation(
+                Vector3f((-wheel.right * cos - wheel.forward * sin).toFloat(), height, (-wheel.right * sin + wheel.forward * cos).toFloat()),
+                Quaternionf(
+                    when {
+                        wheel.right < 0 -> if (wheel.steers) steeredLeft else straightLeft
+                        else -> if (wheel.steers) steered else straight
+                    },
+                ),
+                Vector3f(model.scale),
+                Quaternionf(),
+            )
+        }
+
+        /**
+         * バイクの前輪 [wheel]。ハンドル [steering] から伸びるフォークに付いているので、縦の軸ではなくハンドルの軸のまわりに、
+         * ハンドルと同じ角度 [turn] だけ回す。タイヤの中心が軸から外れていれば、中心もフォークと一緒に動く。
+         */
+        private fun forked(wheel: VehicleModel.Wheel, steering: VehicleModel.Steering, turn: Quaternionf): Transformation {
+            // 車の前がワールドの yaw 0 を向いているときの向きで計算してから、車の向きに回す。右は -x、前は +z になる。
+            val pivot = Vector3f(-steering.right.toFloat(), steering.up.toFloat(), steering.forward.toFloat())
+            val hub = Vector3f(-wheel.right.toFloat(), height, wheel.forward.toFloat()).sub(pivot).rotate(turn).add(pivot)
+            val facing = Quaternionf().rotationY(-radians.toFloat())
+            return Transformation(hub.rotate(facing), Quaternionf(facing).mul(turn).rotateX(stance.roll.toFloat()), Vector3f(model.scale), Quaternionf())
+        }
     }
 
     // 底面の中心の位置と、車の前が向いている方角（ワールドの yaw）。
@@ -217,14 +236,15 @@ internal class VehicleEntities private constructor(
         for (seat in seats.all) {
             if (everySeat || seat.rider != null) moveSeat(seat) else seatsBehind = true
         }
-        if (everySeat || seats.hasRiders) moveSteering() else if (steering != null) seatsBehind = true
+        if (everySeat || seats.hasRiders) moveSteering() else if (steeringParts.isNotEmpty()) seatsBehind = true
         if (everySeat) seatsBehind = false
     }
 
     /** ハンドルのエンティティを、車のいまの位置と、[steeringLead] だけ先の向きに合った場所へ動かす。 */
     private fun moveSteering() {
         val spec = model.steering ?: return
-        steering?.teleport(place(location, spec.right, spec.up, spec.forward, heading + steeringLead))
+        val to = place(location, spec.right, spec.up, spec.forward, heading + steeringLead)
+        for (part in steeringParts) part.teleport(to)
     }
 
     /** [seat] のエンティティを、車のいまの位置と向きに合った場所へ動かす。 */
@@ -271,7 +291,7 @@ internal class VehicleEntities private constructor(
         if (!due) return
         // ハンドルは、車体と同じ tick に、同じ時間をかけて動かす（turnBody）。車体が回っていない間に
         // 前輪の切れ角だけが変わったら、ここで動かす。
-        if (steering != null && sweep == null && lock != lockShown) turnSteering(aimed, stanceTicks)
+        if (steeringParts.isNotEmpty() && sweep == null && lock != lockShown) turnSteering(aimed, stanceTicks)
         val stance = Stance(heading, roll, lock)
         if (stance == shown) return
         val turned = stance.heading != shown.heading
@@ -313,7 +333,7 @@ internal class VehicleEntities private constructor(
      */
     private fun aimBody(due: Boolean, now: Boolean) {
         val turn = Location.normalizeYaw(heading - headingBefore)
-        val steered = steering != null && lock != lockBefore
+        val steered = steeringParts.isNotEmpty() && lock != lockBefore
         val change = turn - turnBefore
         val steady = turn != 0f && abs(change - changeBefore) < STEADY_TURN && !steered
         headingBefore = heading
@@ -402,12 +422,14 @@ internal class VehicleEntities private constructor(
 
     /** ハンドルを、[ticks] tick かけて、車体が [to] を向いたときの向きと、前輪のいまの切れ角に合う角度まで回す。 */
     private fun turnSteering(to: Float, ticks: Int) {
-        val display = steering ?: return
         val spec = model.steering ?: return
         lockShown = lock
-        display.interpolationDuration = ticks
-        display.interpolationDelay = 0
-        display.transformation = steeringTransformation(model, spec, to, lock)
+        val transformation = steeringTransformation(model, spec, to, lock)
+        for (part in steeringParts) {
+            part.interpolationDuration = ticks
+            part.interpolationDelay = 0
+            part.transformation = transformation
+        }
     }
 
     /** 見た目を [look] に変える。点いているランプは点いたままにする。 */
@@ -415,8 +437,8 @@ internal class VehicleEntities private constructor(
         this.look = look.body
         body.setItemStack(flagged(look.body, flags))
         wheels.forEach { it.display.setItemStack(look.wheel) }
-        glass?.setItemStack(look.glass)
-        steering?.setItemStack(look.steering)
+        glass?.setItemStack(drivenGlass(model, look))
+        steeringParts.zip(steeringItems(look)) { part, item -> part.setItemStack(item) }
     }
 
     /**
@@ -441,14 +463,14 @@ internal class VehicleEntities private constructor(
         seats.remove(location, heading)
         wheels.forEach { it.display.remove() }
         glass?.remove()
-        steering?.remove()
+        steeringParts.forEach { it.remove() }
         hitbox.remove()
         body.remove()
     }
 
     // タイヤ・窓・ハンドルを別表示にしているかどうかは、車を出している間は変わらない。
     private fun flagsOf(braking: Boolean, headlights: Boolean): List<Boolean> =
-        bodyFlags(braking, headlights, wheels.isNotEmpty(), glass != null, steering != null)
+        bodyFlags(braking, headlights, wheels.isNotEmpty(), glass != null, steeringParts.isNotEmpty())
 
     companion object {
         /**
@@ -523,25 +545,25 @@ internal class VehicleEntities private constructor(
             val world = base.world
             val stanceTicks = if (model.wheels == null) HEADING_TICKS else wheelTicks
             // 出した直後は、ランプは点いていない。伝えるのは、タイヤ・窓・ハンドルを別表示にしているかどうかだけ。
-            val steers = model.steering != null && look.steering != null
-            val flags = bodyFlags(braking = false, headlights = false, model.wheels != null, look.glass != null, steers)
+            val windows = drivenGlass(model, look)
+            val flags = bodyFlags(braking = false, headlights = false, model.wheels != null, windows != null, model.steering != null)
             val body = spawnBody(model, flagged(look.body, flags), base, heading)
             body.interpolationDuration = stanceTicks
             body.teleportDuration = GLIDE_TICKS
             val hitbox = spawnHitbox(model, body)
-            val glass = look.glass?.let { spawnGlass(model, body, it, heading) }
+            val glass = windows?.let { spawnGlass(model, body, it, heading) }
             glass?.interpolationDuration = stanceTicks
-            val steering = model.steering?.let { spec ->
-                look.steering?.let { item ->
-                    world.spawn(place(base, spec.right, spec.up, spec.forward, heading), ItemDisplay::class.java) { steering ->
-                        steering.setItemStack(item)
-                        steering.transformation = steeringTransformation(model, spec, heading, 0.0)
-                        steering.interpolationDuration = stanceTicks
-                        steering.teleportDuration = GLIDE_TICKS
-                        steering.isPersistent = false
+            val steeringParts = model.steering?.let { spec ->
+                steeringItems(look).map { item ->
+                    world.spawn(place(base, spec.right, spec.up, spec.forward, heading), ItemDisplay::class.java) { part ->
+                        part.setItemStack(item)
+                        part.transformation = steeringTransformation(model, spec, heading, 0.0)
+                        part.interpolationDuration = stanceTicks
+                        part.teleportDuration = GLIDE_TICKS
+                        part.isPersistent = false
                     }
                 }
-            }
+            }.orEmpty()
             val seats = Seats.spawn(model, base, heading)
             // タイヤもエンティティとしては回転させない。位置も向きも、すべて transformation で表す。
             val pose = WheelPose(model, Stance(heading, 0.0, 0.0))
@@ -558,7 +580,7 @@ internal class VehicleEntities private constructor(
                 body.addPassenger(display)
                 Wheel(place, display)
             }
-            return VehicleEntities(model, body, hitbox, seats, wheels, glass, steering, stanceTicks, look.body, heading)
+            return VehicleEntities(model, body, hitbox, seats, wheels, glass, steeringParts, stanceTicks, look.body, heading)
         }
 
         /** [model] の車体を、アイテム [item] で [ground] に出す。前は [heading] を向く。 */
@@ -588,6 +610,18 @@ internal class VehicleEntities private constructor(
             return glass
         }
 
+        /** 走る車の、窓のアイテム。見た目は [look]。車体に窓がなければ null。ハンドルのガラスは、ハンドルと一緒に別に表示するので外す。 */
+        private fun drivenGlass(model: VehicleModel, look: VehicleModel.Look): ItemStack? {
+            if (!model.glass) return null
+            val flags = MutableList(VehicleModel.STEERING_APART + 1) { false }
+            flags[VehicleModel.GLASS_ONLY] = true
+            flags[VehicleModel.STEERING_APART] = model.steering != null
+            return look.glass?.let { flagged(it, flags) }
+        }
+
+        /** 見た目が [look] の車の、ハンドルとそのガラスのアイテム。あるものだけを、この順に並べる。 */
+        private fun steeringItems(look: VehicleModel.Look): List<ItemStack> = listOfNotNull(look.steering, look.steeringGlass)
+
         /** 走らせずに置いておく車の、車体のアイテム。見た目は [look]。タイヤとハンドルは車体のモデルが描く。 */
         fun parkedBody(look: VehicleModel.Look, braking: Boolean, headlights: Boolean): ItemStack =
             flagged(look.body, bodyFlags(braking, headlights, wheelsApart = false, look.glass != null, steeringApart = false))
@@ -613,19 +647,21 @@ internal class VehicleEntities private constructor(
          * 前が [heading] を向いた [model] の車の、前輪の切れ角が [lock]（度、右が正）のときのハンドルを描くための
          * transformation。ハンドルのエンティティは、ハンドルの中心にいる。
          */
-        private fun steeringTransformation(model: VehicleModel, spec: VehicleModel.Steering, heading: Float, lock: Double): Transformation {
-            // ハンドルが回る軸。モデルの前後の向きの軸を、ハンドルを傾けた分だけ傾けたもの。
-            val tilt = Math.toRadians(spec.tilt)
-            val turned = Math.toRadians(lock * spec.turn / MAX_LOCK)
-            return Transformation(
+        private fun steeringTransformation(model: VehicleModel, spec: VehicleModel.Steering, heading: Float, lock: Double): Transformation =
+            Transformation(
                 Vector3f(),
                 // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
-                Quaternionf()
-                    .rotationY(-Math.toRadians(heading.toDouble()).toFloat())
-                    .rotateAxis(turned.toFloat(), 0f, sin(tilt).toFloat(), cos(tilt).toFloat()),
+                Quaternionf().rotationY(-Math.toRadians(heading.toDouble()).toFloat()).mul(steeringTurn(spec, lock)),
                 Vector3f(model.scale),
                 Quaternionf(),
             )
+
+        /** 前輪の切れ角が [lock]（度、右が正）のときの、ハンドル [spec] の回転。車の前がワールドの yaw 0 を向いているときの向きで表す。 */
+        private fun steeringTurn(spec: VehicleModel.Steering, lock: Double): Quaternionf {
+            // ハンドルが回る軸。モデルの前後の向きの軸を、ハンドルを傾けた分だけ傾けたもの。
+            val tilt = Math.toRadians(spec.tilt)
+            val turned = Math.toRadians(lock * spec.turn / MAX_LOCK)
+            return Quaternionf().rotationAxis(turned.toFloat(), 0f, sin(tilt).toFloat(), cos(tilt).toFloat())
         }
 
         /** [model] の車の当たり判定を出して、車体 [body] に乗せる。車と一緒に回転できないので、幅を車の長さに合わせる。 */
