@@ -17,13 +17,10 @@ internal object VehicleGeometry {
     // 四隅を地面からわずかに持ち上げる高さ（ブロック）。ちょうどブロックの境目だと、下のブロックに入ることがある。
     private const val CORNER_LIFT = 0.01
 
-    // モデルの前（北向きに作ってある）を車の向きに合わせるために、モデルを回す角度。
-    private const val MODEL_YAW = 0f
-
     /** [model] の車体を、前を [heading] に向けて地面に立たせて描くための transformation。 */
     fun bodyTransformation(model: VehicleModel, heading: Float): Transformation {
         // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
-        val turned = Quaternionf().rotationY(-Math.toRadians((heading + MODEL_YAW).toDouble()).toFloat())
+        val turned = Quaternionf().rotationY(-Math.toRadians(heading.toDouble()).toFloat())
         // アイテムはモデルの中心を基準に描かれる。車はモデルの底面で地面に立つので、半分の高さだけ持ち上げる。
         return Transformation(Vector3f(0f, model.scale / 2, 0f), turned, Vector3f(model.scale), Quaternionf())
     }
