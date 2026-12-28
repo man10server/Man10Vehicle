@@ -66,6 +66,7 @@ class PluginHarness(changeConfig: (YamlConfiguration) -> Unit = {}) {
             }
         } as VehicleRepository
         val config = TestModels.yaml(checkNotNull(javaClass.getResource("/config.yml")).readText())
+        config.set("mysql.enabled", false)
         config.set("allowed_worlds", listOf(world.name))
         // MockBukkit のワールドには、水や溶岩の深さがない。
         config.set("crash.sink_depth", 0)

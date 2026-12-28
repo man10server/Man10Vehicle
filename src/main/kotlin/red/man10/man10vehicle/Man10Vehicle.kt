@@ -71,6 +71,7 @@ open class Man10Vehicle : JavaPlugin() {
         val tickets = Tickets(this) { settings.current.ticket }
         val payments = Payments(this, tickets)
         val background = Background(this).also { background = it }
+        if (initial.mysql.enabled && !database.isConnected) reconnect(initial.mysql, background)
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val vouchers = Vouchers(this) { settings.current.voucher }
         val dealer = Dealer(this, repository, background, keys, vouchers, payments, settings)
@@ -100,9 +101,19 @@ open class Man10Vehicle : JavaPlugin() {
             return MemoryVehicleRepository()
         }
         if (!database.connect(mysql)) {
+            logger.warning("接続できるまで、裏で試し続けます。それまで車は使えません。")
             logger.warning("データベースなしで車を試すには、config.yml の mysql.enabled を false にして、サーバーを再起動してください。")
         }
         return MysqlVehicleRepository(database)
+    }
+
+    /** データベースにつながるまで、[RECONNECT_TICKS] ごとに裏で試し続ける。 */
+    private fun reconnect(mysql: MysqlSettings, background: Background) {
+        if (!isEnabled) return
+        val attempt = Runnable {
+            background.run({ database.connect(mysql) }) { result -> if (!result.getOrDefault(false)) reconnect(mysql, background) }
+        }
+        server.scheduler.runTaskLater(this, attempt, RECONNECT_TICKS)
     }
 
     override fun onDisable() {
@@ -113,5 +124,9 @@ open class Man10Vehicle : JavaPlugin() {
         background?.finish(giveUp = database::close)
         parking?.close()
         database.close()
+    }
+
+    private companion object {
+        const val RECONNECT_TICKS = 20L * 30
     }
 }
