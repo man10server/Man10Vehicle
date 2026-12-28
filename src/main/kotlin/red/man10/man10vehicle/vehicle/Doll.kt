@@ -19,6 +19,7 @@ import red.man10.man10vehicle.model.VehicleModel
  * - 首から下は、車体のモデルと同じ場所・同じ向きで描くモデルにしてあり、車体と同じように動かす。
  * - 頭は、本人と同じ座席のエンティティに乗せて、本人の視線に合わせて回す。本人の目は、いつも人形の頭の中にある。
  *   面は外側だけを描くので、本人の視界は塞がない。
+ * - 一人称では人形の腕が見えるので、本人の素手は隠す（[BareHand]）。
  */
 internal class Doll private constructor(val rider: Player, val body: ItemDisplay, private val head: ItemDisplay) {
 
@@ -26,8 +27,11 @@ internal class Doll private constructor(val rider: Player, val body: ItemDisplay
     private var shown = Quaternionf(head.transformation.leftRotation)
     private var ticks = 0
 
-    /** 頭を、本人の視線に合わせて回す。毎 tick 呼ぶ。車は前が [heading] を向いて、右に [lean] 度だけ傾いている。 */
+    private val hand = BareHand(rider)
+
+    /** 頭を、本人の視線に合わせて回し、本人の素手を隠しておく。毎 tick 呼ぶ。車は前が [heading] を向いて、右に [lean] 度だけ傾いている。 */
     fun look(heading: Float, lean: Double) {
+        hand.hide()
         if (++ticks % LOOK_TICKS != 0) return
         val facing = facing(rider, heading, lean)
         // 行き先が変わっていないのに伝え直すと、クライアントは直前の動きをもう一度再生してしまう。
@@ -38,6 +42,7 @@ internal class Doll private constructor(val rider: Player, val body: ItemDisplay
     }
 
     fun remove() {
+        hand.show()
         body.remove()
         head.remove()
     }
