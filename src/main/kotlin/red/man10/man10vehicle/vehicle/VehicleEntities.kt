@@ -88,7 +88,7 @@ internal class VehicleEntities private constructor(
      * タイヤは車体の底面の中心に乗っていて、車体と一緒には回転しない。そのため、タイヤの位置への移動と、
      * 車の向きへの回転も transformation で指定する。向きの三角関数と回転はどのタイヤでも同じなので、ここで 1 回だけ計算する。
      */
-    private class WheelPose(private val model: VehicleModel, stance: Stance) {
+    private class WheelPose(private val model: VehicleModel, private val stance: Stance) {
         private val radians = Math.toRadians(stance.heading.toDouble())
         private val sin = sin(radians)
         private val cos = cos(radians)
@@ -117,17 +117,35 @@ internal class VehicleEntities private constructor(
         // タイヤの中心は、半径の分だけ地面から上にある。
         private val height = (model.wheels?.radius ?: 0.0).toFloat()
 
-        fun of(wheel: VehicleModel.Wheel): Transformation = Transformation(
-            Vector3f((-wheel.right * cos - wheel.forward * sin).toFloat(), height, (-wheel.right * sin + wheel.forward * cos).toFloat()),
-            Quaternionf(
-                when {
-                    wheel.right < 0 -> if (wheel.steers) steeredLeft else straightLeft
-                    else -> if (wheel.steers) steered else straight
-                },
-            ),
-            Vector3f(model.scale),
-            Quaternionf(),
-        )
+        // ハンドルが、切れ角の分だけ回った回転。
+        private val turn = model.steering?.let { steeringTurn(it, stance.lock) }
+
+        fun of(wheel: VehicleModel.Wheel): Transformation {
+            if (wheel.forked && turn != null) return forked(wheel, model.steering!!, turn)
+            return Transformation(
+                Vector3f((-wheel.right * cos - wheel.forward * sin).toFloat(), height, (-wheel.right * sin + wheel.forward * cos).toFloat()),
+                Quaternionf(
+                    when {
+                        wheel.right < 0 -> if (wheel.steers) steeredLeft else straightLeft
+                        else -> if (wheel.steers) steered else straight
+                    },
+                ),
+                Vector3f(model.scale),
+                Quaternionf(),
+            )
+        }
+
+        /**
+         * バイクの前輪 [wheel]。ハンドル [steering] から伸びるフォークに付いているので、縦の軸ではなくハンドルの軸のまわりに、
+         * ハンドルと同じ角度 [turn] だけ回す。タイヤの中心が軸から外れていれば、中心もフォークと一緒に動く。
+         */
+        private fun forked(wheel: VehicleModel.Wheel, steering: VehicleModel.Steering, turn: Quaternionf): Transformation {
+            // 車の前がワールドの yaw 0 を向いているときの向きで計算してから、車の向きに回す。右は -x、前は +z になる。
+            val pivot = Vector3f(-steering.right.toFloat(), steering.up.toFloat(), steering.forward.toFloat())
+            val hub = Vector3f(-wheel.right.toFloat(), height, wheel.forward.toFloat()).sub(pivot).rotate(turn).add(pivot)
+            val facing = Quaternionf().rotationY(-radians.toFloat())
+            return Transformation(hub.rotate(facing), Quaternionf(facing).mul(turn).rotateX(stance.roll.toFloat()), Vector3f(model.scale), Quaternionf())
+        }
     }
 
     // 底面の中心の位置と、車の前が向いている方角（ワールドの yaw）。
@@ -613,19 +631,21 @@ internal class VehicleEntities private constructor(
          * 前が [heading] を向いた [model] の車の、前輪の切れ角が [lock]（度、右が正）のときのハンドルを描くための
          * transformation。ハンドルのエンティティは、ハンドルの中心にいる。
          */
-        private fun steeringTransformation(model: VehicleModel, spec: VehicleModel.Steering, heading: Float, lock: Double): Transformation {
-            // ハンドルが回る軸。モデルの前後の向きの軸を、ハンドルを傾けた分だけ傾けたもの。
-            val tilt = Math.toRadians(spec.tilt)
-            val turned = Math.toRadians(lock * spec.turn / MAX_LOCK)
-            return Transformation(
+        private fun steeringTransformation(model: VehicleModel, spec: VehicleModel.Steering, heading: Float, lock: Double): Transformation =
+            Transformation(
                 Vector3f(),
                 // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
-                Quaternionf()
-                    .rotationY(-Math.toRadians(heading.toDouble()).toFloat())
-                    .rotateAxis(turned.toFloat(), 0f, sin(tilt).toFloat(), cos(tilt).toFloat()),
+                Quaternionf().rotationY(-Math.toRadians(heading.toDouble()).toFloat()).mul(steeringTurn(spec, lock)),
                 Vector3f(model.scale),
                 Quaternionf(),
             )
+
+        /** 前輪の切れ角が [lock]（度、右が正）のときの、ハンドル [spec] の回転。車の前がワールドの yaw 0 を向いているときの向きで表す。 */
+        private fun steeringTurn(spec: VehicleModel.Steering, lock: Double): Quaternionf {
+            // ハンドルが回る軸。モデルの前後の向きの軸を、ハンドルを傾けた分だけ傾けたもの。
+            val tilt = Math.toRadians(spec.tilt)
+            val turned = Math.toRadians(lock * spec.turn / MAX_LOCK)
+            return Quaternionf().rotationAxis(turned.toFloat(), 0f, sin(tilt).toFloat(), cos(tilt).toFloat())
         }
 
         /** [model] の車の当たり判定を出して、車体 [body] に乗せる。車と一緒に回転できないので、幅を車の長さに合わせる。 */

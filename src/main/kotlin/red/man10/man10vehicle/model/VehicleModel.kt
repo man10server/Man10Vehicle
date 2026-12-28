@@ -104,13 +104,16 @@ class VehicleModel(
     class Wheels(val radius: Double, val places: List<Wheel>)
 
     /** タイヤの位置（底面の中心からのブロック数）と、ハンドルに合わせて向きを変えるか。 */
-    class Wheel(val right: Double, val forward: Double, val steers: Boolean)
+    class Wheel(val right: Double, val forward: Double, val steers: Boolean) {
+        /** バイクの前輪のように、車の真ん中にあって、ハンドルから伸びるフォークに付いているタイヤか。 */
+        val forked: Boolean get() = steers && right == 0.0
+    }
 
     /**
      * 車体と別に表示するハンドル。ハンドルだけのモデルは、ハンドルの中心を基準に描く。
      * [right]・[up]・[forward] はその中心の位置（底面の中心からのブロック数）。
      * [tilt] は、モデルでハンドルを x 軸のまわりに傾けた角度（度）。ハンドルは、前後の向きの軸をそれだけ傾けた軸で回る。
-     * [turn] は、前輪をいっぱいに切ったときにハンドルが回る角度（度）。
+     * [turn] は、前輪をいっぱいに切ったときにハンドルが回る角度（度）。[Wheel.forked] のタイヤも、同じ軸で同じだけ回る。
      */
     class Steering(val right: Double, val up: Double, val forward: Double, val tilt: Double, val turn: Double)
 
