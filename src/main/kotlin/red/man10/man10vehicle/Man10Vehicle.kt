@@ -9,6 +9,7 @@ import red.man10.man10vehicle.garage.AppearanceMenus
 import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.HistoryRecorder
+import red.man10.man10vehicle.garage.Menu
 import red.man10.man10vehicle.garage.MenuClicks
 import red.man10.man10vehicle.garage.Parking
 import red.man10.man10vehicle.garage.TuningMenus
@@ -123,6 +124,8 @@ open class Man10Vehicle : JavaPlugin() {
         // ここまでに頼まれた保存や支払いを、最後まで片付ける。終わらないものは、接続を閉じて失敗させる（代金は返る）。
         background?.finish(giveUp = database::close)
         parking?.close()
+        vehicles?.restoreRiders()
+        Menu.closeAll(server)
         database.close()
     }
 

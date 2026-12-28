@@ -8,13 +8,14 @@ import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
 import red.man10.man10vehicle.FakeServer.Companion.server
 import red.man10.man10vehicle.PluginHarness
+import red.man10.man10vehicle.TestPlayer
 
 /** 車を受け取るまで。 */
 @ExtendWith(FakeServer::class)
 class DealerTest {
 
     private val harness = PluginHarness()
-    private val player = server.addPlayer()
+    private val player = TestPlayer()
 
     @Test
     fun `納車券を 1 枚使うと、使用済みの券と、その人の名前で登録された車の鍵が届く`() {
