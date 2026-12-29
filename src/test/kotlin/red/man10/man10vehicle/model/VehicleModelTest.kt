@@ -1,0 +1,58 @@
+package red.man10.man10vehicle.model
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.extension.ExtendWith
+import red.man10.man10vehicle.FakeServer
+import red.man10.man10vehicle.TestModels
+import red.man10.man10vehicle.TestModels.yaml
+import red.man10.man10vehicle.payment.Cost
+
+@ExtendWith(FakeServer::class)
+class VehicleModelTest {
+
+    private fun errorOf(yaml: String, id: String = "test"): String =
+        assertThrows<IllegalArgumentException> { VehicleModel.parse(id, yaml(yaml), id) }.message!!
+
+    @Test
+    fun `書かなくてよい項目は、決めておいた値になる`() {
+        val model = TestModels.model()
+        assertTrue(model.forSale)
+        assertEquals(1.0, model.priceMultiplier)
+        assertNull(model.wheels)
+        assertNull(model.steering)
+        assertNull(model.paintCost)
+        assertEquals(0.0, model.lean)
+    }
+
+    @Test
+    fun `書き間違いは、項目の場所を示して断る`() {
+        assertTrue(errorOf(TestModels.YAML, id = "GT-R").startsWith("GT-R"))
+        assertTrue(errorOf(TestModels.YAML.replace("durability: 10", "durability: 0")).startsWith("test.durability"))
+        assertTrue(errorOf(TestModels.YAML.replace("scale: 1.0", "scale: big")).startsWith("test.scale"))
+        assertTrue(errorOf(TestModels.YAML.replace("custom_model_data: 5", "custom_model_data: 0")).startsWith("test.custom_model_data"))
+        assertTrue(errorOf(TestModels.YAML.replace("right: 0.4, ", "")).startsWith("test.seats[0].right"))
+        assertTrue(errorOf(TestModels.YAML.replace("price: { ticket: 16 }", "")).startsWith("test.price"))
+        assertTrue(errorOf(TestModels.YAML + "\ncolors: [{ name: 色, default: red }]").startsWith("test.colors[0].default"))
+    }
+
+    @Test
+    fun `傾くのは、タイヤが真ん中に並ぶ車種だけ`() {
+        val bike = "lean: 40\nwheels: { radius: 0.3, places: [{ right: 0, forward: 1, steers: true }, { right: 0, forward: -1 }] }"
+        assertEquals(40.0, TestModels.model(bike).lean)
+        assertTrue(errorOf(TestModels.YAML + "\n" + bike.replaceFirst("right: 0,", "right: 0.5,")).startsWith("test.lean"))
+        assertTrue(errorOf(TestModels.YAML + "\nlean: 40").startsWith("test.lean"))
+    }
+
+    @Test
+    fun `選んでいないパーツと、なくなった選択肢は、最初の選択肢になる`() {
+        val model = TestModels.model("options: [{ name: 羽, choices: [{ id: none, name: なし }, { id: big, name: 大, cost: { money: 5 } }] }]")
+        assertEquals("none", model.choiceOf(Appearance.STOCK, 0).id)
+        assertEquals("big", model.choiceOf(Appearance.STOCK.withChoice(0, "big"), 0).id)
+        assertEquals("none", model.choiceOf(Appearance.STOCK.withChoice(0, "gone"), 0).id)
+        assertEquals(Cost(5.0, 0), model.options[0].choices[1].cost)
+    }
+}

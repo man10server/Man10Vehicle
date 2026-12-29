@@ -4,7 +4,9 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import red.man10.man10vehicle.config.MysqlSettings
 import java.sql.Connection
+import java.sql.Driver
 import java.sql.SQLException
+import java.util.Properties
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -17,30 +19,48 @@ class Database(private val logger: Logger) {
     @Volatile
     private var pool: HikariDataSource? = null
 
-    /** 接続プールを開き、テーブルを作る。データベースに接続できなければ、理由をログに出して false を返す。 */
+    // 直前に接続できなかった理由。つながるまで試し続ける間、同じ理由をログに出し続けないために覚えておく。
+    private var lastFailure: String? = null
+
+    val isConnected: Boolean get() = pool != null
+
+    /**
+     * 接続プールを開き、テーブルを作る。データベースに接続できなければ、理由をログに出して false を返す。
+     * 続けて呼んで、同じ理由でまた接続できなかったときは、ログには出さない。
+     */
     @Synchronized
     fun connect(target: MysqlSettings): Boolean {
         close()
-        val opened = try {
-            HikariDataSource(hikariConfig(target))
-        } catch (e: Exception) {
-            logger.log(Level.SEVERE, "データベースに接続できませんでした: ${target.jdbcUrl}", e)
-            return false
-        }
         try {
-            opened.connection.use { connection ->
-                connection.createStatement().use { statement ->
-                    for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKING_TABLE, CREATE_PAYMENT_TABLE)) statement.executeUpdate(table)
-                }
-            }
-        } catch (e: SQLException) {
-            logger.log(Level.SEVERE, "テーブルを作成できませんでした", e)
-            opened.close()
+            // 接続プールは、つながらないと自分でもログを出すので、つながると分かってから作る。
+            prepare(target)
+            pool = HikariDataSource(hikariConfig(target))
+        } catch (e: Exception) {
+            val reason = generateSequence<Throwable>(e) { it.cause }.last().toString()
+            if (reason != lastFailure) logger.log(Level.SEVERE, "データベースに接続できませんでした: ${target.jdbcUrl}", e)
+            lastFailure = reason
             return false
         }
-        pool = opened
+        lastFailure = null
         logger.info("データベースに接続しました: ${target.host}:${target.port}/${target.database}")
         return true
+    }
+
+    /** [target] に 1 度だけつないで、テーブルを作る。 */
+    private fun prepare(target: MysqlSettings) {
+        val driver = Class.forName(DRIVER).getDeclaredConstructor().newInstance() as Driver
+        val properties = Properties().apply {
+            setProperty("user", target.user)
+            setProperty("password", target.password)
+            setProperty("connectTimeout", "$CONNECTION_TIMEOUT_MILLIS")
+            // 起動を待たせるので、つながっても返事のないデータベースは、早めにあきらめる。
+            setProperty("socketTimeout", "$CONNECTION_TIMEOUT_MILLIS")
+        }
+        driver.connect(target.jdbcUrl, properties).use { connection ->
+            connection.createStatement().use { statement ->
+                for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKING_TABLE, CREATE_PAYMENT_TABLE)) statement.executeUpdate(table)
+            }
+        }
     }
 
     @Synchronized
@@ -71,16 +91,24 @@ class Database(private val logger: Logger) {
         jdbcUrl = target.jdbcUrl
         username = target.user
         password = target.password
-        driverClassName = "com.mysql.cj.jdbc.Driver"
+        driverClassName = DRIVER
         maximumPoolSize = POOL_SIZE
         // 落ちているデータベースを待っているプレイヤーには、30 秒も待たせずに数秒で知らせる。
         connectionTimeout = CONNECTION_TIMEOUT_MILLIS
+        addDataSourceProperty("connectTimeout", "$CONNECTION_TIMEOUT_MILLIS")
+        addDataSourceProperty("socketTimeout", "$SOCKET_TIMEOUT_MILLIS")
         poolName = "Man10Vehicle"
     }
 
     private companion object {
         const val POOL_SIZE = 4
         const val CONNECTION_TIMEOUT_MILLIS = 5_000L
+
+        // 1 つの問い合わせの返事を待つ時間。通信が黙って切れたときに、いつまでも待たないためのもの。
+        // どの問い合わせもふだんは一瞬で終わる。データベースが重いときの問い合わせまで切らないように、長めにする。
+        const val SOCKET_TIMEOUT_MILLIS = 30_000L
+
+        const val DRIVER = "com.mysql.cj.jdbc.Driver"
 
         // 列の説明は COMMENT に書く。データベースを直接見る人も、SHOW FULL COLUMNS FROM vehicle; で読める。
         // 「_by」で終わる列と driver_id はプレイヤーの UUID、server_id で終わる列はサーバーの ID（VehicleLocks.serverId）。

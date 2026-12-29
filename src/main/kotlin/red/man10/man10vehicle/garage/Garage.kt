@@ -19,6 +19,7 @@ import red.man10.man10vehicle.giveOrDrop
 import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.isCurrent
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Payments
@@ -55,19 +56,20 @@ class Garage(
     var onScrappedKey: (Player, KeyData) -> Unit = { _, _ -> }
 
     // 読み込み中の車。2 回目のクリックで 2 台目を出さないようにする。
-    private val loading = HashSet<UUID>()
+    private val loading = BusyMarks()
 
     // プレイヤーごとの、最後に鍵を使ったときのサーバーの tick。
     private val lastUse = HashMap<UUID, Int>()
 
     init {
         parking.onKeyUsed = ::driveOff
-        vehicles.onDamaged = { id, damage ->
-            background.run({ repository.setDamage(id, damage) }) { result ->
-                result.exceptionOrNull()?.let { e ->
-                    plugin.logger.log(Level.SEVERE, "車 $id のダメージを保存できませんでした", e)
-                }
-            }
+        vehicles.onDamaged = { id -> saveDamage(id) { repository.addDamage(id) } }
+        vehicles.onWrecked = { id, durability -> saveDamage(id) { repository.wreck(id, durability) } }
+    }
+
+    private fun saveDamage(id: UUID, save: () -> Unit) {
+        background.run(id, save) { result ->
+            result.exceptionOrNull()?.let { e -> plugin.logger.log(Level.SEVERE, "車 $id のダメージを保存できませんでした", e) }
         }
     }
 
@@ -169,30 +171,25 @@ class Garage(
 
     /** [key] の車を [clicked] の位置に出す。地面をクリックしていなければ、[player] の立っている場所に出す。 */
     private fun bringOut(player: Player, key: KeyData, clicked: Location?) {
-        if (!loading.add(key.vehicleId)) return
-        lookup.lookUp(player, key) { found ->
-            if (found?.parkingSpot != null) {
-                loading.remove(key.vehicleId)
-                parking.showParkedNotice(player, key, found)
-                return@lookUp
-            }
+        val mark = loading.begin(key.vehicleId) ?: return
+        lookup.lookUp(player, key, mark.during { found ->
+            if (found?.parkingSpot != null) return@during parking.showParkedNotice(player, key, found)
             val model = found?.let { usableModel(player, key, it) }
             val ground = clicked ?: player.location
             val heading = player.location.yaw
             val refusal = model?.let { refusalAt(player, it, ground, heading) }
             if (model == null || refusal != null) {
-                loading.remove(key.vehicleId)
                 refusal?.tell(player)
-                return@lookUp
+                return@during
             }
-            lock(player, key) { record ->
-                if (!player.isOnline) return@lock locks.unlock(record.id)
+            lock(player, key, mark) { record ->
+                if (!player.isCurrent) return@lock locks.unlock(record.id)
                 val replaced = place(player, key, record, model, ground, heading)
                 player.sendMessage(Messages.success("「${record.name}」を出しました。"))
                 player.sendMessage(Messages.detail(BOARDING_HELP))
                 if (replaced) player.sendMessage(Messages.detail(REPLACED))
             }
-        }
+        })
     }
 
     /**
@@ -200,31 +197,30 @@ class Garage(
      * 展示中の車に乗っていた人は降ろす。
      */
     private fun driveOff(player: Player, key: KeyData) {
-        if (!loading.add(key.vehicleId)) return
-        lookup.lookUp(player, key) { found ->
+        val mark = loading.begin(key.vehicleId) ?: return
+        lookup.lookUp(player, key, mark.during { found ->
             val model = found?.let { usableModel(player, key, it) }
             val spot = found?.parkingSpot
             val ground = spot?.let(parking::locationOf)
             // 車はもとからそこにあるので、空きがあるかは調べない。天井の低い車庫など、鍵では出せない場所にも停められる。
             val refusal = if (model == null || ground == null) null else unusableAt(model, ground, spot.yaw)
             if (model == null || ground == null || refusal != null) {
-                loading.remove(key.vehicleId)
                 if (model != null && ground == null) player.sendMessage(Messages.warn(Parking.NOT_PARKED))
                 refusal?.tell(player)
-                return@lookUp
+                return@during
             }
-            lock(player, key, unpark = true) { record ->
+            lock(player, key, mark, unpark = true) { record ->
                 parking.forget(player, found)
                 val replaced = place(player, key, record, model, ground, spot.yaw)
                 vehicles.vehicleOf(record.id)?.signal(LampSignal.DRIVE)
                 player.sendMessage(Messages.success("「${record.name}」の展示をやめました。"))
                 // 保存を待つ間に、離れた場所へ行ったり、ほかの車に乗ったりした人は、座らせない。
-                val near = player.isOnline && !player.isDead && player.vehicle == null &&
+                val near = player.isCurrent && !player.isDead && player.vehicle == null &&
                     player.world == ground.world && player.location.distance(ground) <= Parking.REACH
                 if (!near || !vehicles.seatDriver(record.id, player)) player.sendMessage(Messages.detail(BOARDING_HELP))
                 if (replaced) player.sendMessage(Messages.detail(REPLACED))
             }
-        }
+        })
     }
 
     /** 車 [record] の車種。車種が設定からなくなっているか、車が廃車になっていて出せなければ、[player] にそう伝えて null を返す。 */
@@ -274,23 +270,37 @@ class Garage(
 
     /**
      * [key] の車をこのサーバーでロックして [then] に渡す。ロックできなければ、理由を [player] に伝える。
-     * どちらの場合も、読み込み中の印を外す。[unpark] なら、展示中の車は展示をやめてからロックする。
+     * それが済むまで、読み込み中の印 [mark] を付けておく。[unpark] なら、展示中の車は展示をやめてからロックする。
      */
-    private fun lock(player: Player, key: KeyData, unpark: Boolean = false, then: (VehicleRecord) -> Unit) {
-        locks.lock(key.vehicleId, unpark) { result ->
-            loading.remove(key.vehicleId)
+    private fun lock(player: Player, key: KeyData, mark: BusyMarks.Mark, unpark: Boolean = false, then: (VehicleRecord) -> Unit) {
+        locks.lock(key.vehicleId, unpark, mark.during { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} をロックできませんでした", e)
                 player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
-                return@lock
+                return@during
             }
             if (record == null) {
                 player.sendMessage(Messages.error("この車はほかのサーバーに出ています。"))
                 player.sendMessage(Messages.detail("しばらく待ってから使ってください。"))
-                return@lock
+                return@during
             }
-            then(record)
-        }
+            // ロックを待つ間に、プラグインが無効になった。
+            if (!plugin.isEnabled) return@during locks.unlock(record.id)
+            // 車を読み込んでからロックするまでの間に、鍵が再発行された。
+            if (record.keyVersion != key.version) {
+                locks.unlock(record.id)
+                if (unpark) parking.refresh()
+                player.sendMessage(Messages.error("この鍵は無効になっています。"))
+                return@during
+            }
+            try {
+                then(record)
+            } catch (e: Exception) {
+                // 車を出せないままロックだけが残ると、ほかのサーバーで出せなくなる。
+                if (vehicles.vehicleOf(record.id) == null) locks.unlock(record.id)
+                throw e
+            }
+        })
     }
 
     /**

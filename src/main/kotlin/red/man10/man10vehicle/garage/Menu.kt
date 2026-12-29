@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.Material
+import org.bukkit.Server
 import org.bukkit.Sound
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -57,6 +58,11 @@ internal class Menu(val key: KeyData, plugin: Plugin, rows: Int, title: Componen
         const val COLUMNS = 9
 
         val PANEL = item(Material.BLACK_STAINED_GLASS_PANE, Component.empty())
+
+        /** 開いている画面をすべて閉じる。プラグインが無効になった後まで残ると、絵として置いたアイテムを取り出せてしまう。 */
+        fun closeAll(server: Server) {
+            server.onlinePlayers.filter { it.openInventory.topInventory.holder is Menu }.forEach { it.closeInventory() }
+        }
 
         fun slot(row: Int, column: Int): Int = row * COLUMNS + column
 

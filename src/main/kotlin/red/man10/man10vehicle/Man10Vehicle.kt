@@ -9,6 +9,7 @@ import red.man10.man10vehicle.garage.AppearanceMenus
 import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.HistoryRecorder
+import red.man10.man10vehicle.garage.Menu
 import red.man10.man10vehicle.garage.MenuClicks
 import red.man10.man10vehicle.garage.Parking
 import red.man10.man10vehicle.garage.TuningMenus
@@ -29,14 +30,15 @@ import red.man10.man10vehicle.vehicle.VehicleManager
 import java.util.logging.Level
 
 /** プラグインの入口。設定を読み、各クラスを組み立てて、イベントとコマンドを登録する。 */
-class Man10Vehicle : JavaPlugin() {
+// open は、テストで継承するため（MockBukkit は、プラグインを継承したクラスを作って読み込む）。storage も、テストで差し替える。
+open class Man10Vehicle : JavaPlugin() {
 
     private val database = Database(logger)
 
     // 有効化のときに作る。作るとタスクを開始するが、プラグインは有効になる前にタスクを開始できない。
+    private var background: Background? = null
     private var vehicles: VehicleManager? = null
     private var history: HistoryRecorder? = null
-    private var locks: VehicleLocks? = null
     private var parking: Parking? = null
 
     // 車が走れる場所。WorldGuard がなければ null で、どこでも走れる。
@@ -69,11 +71,12 @@ class Man10Vehicle : JavaPlugin() {
         val vehicles = VehicleManager(this, keys, settings, areas).also { vehicles = it }
         val tickets = Tickets(this) { settings.current.ticket }
         val payments = Payments(this, tickets)
-        val background = Background(this)
+        val background = Background(this).also { background = it }
+        if (initial.mysql.enabled && !database.isConnected) reconnect(initial.mysql, background)
         val lookup = VehicleLookup(this, repository, background, keys, settings)
         val vouchers = Vouchers(this) { settings.current.voucher }
         val dealer = Dealer(this, repository, background, keys, vouchers, payments, settings)
-        val locks = VehicleLocks(this, repository, background, vehicles).also { locks = it }
+        val locks = VehicleLocks(this, repository, background, vehicles)
         val history = HistoryRecorder(this, repository, background, payments, settings, vehicles).also { history = it }
         val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, history, settings).also { parking = it }
         val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, payments, settings)
@@ -92,25 +95,41 @@ class Man10Vehicle : JavaPlugin() {
     }
 
     /** 車の保存先。設定でデータベースを使わないことにしていれば、サーバーのメモリー。 */
-    private fun storage(mysql: MysqlSettings): VehicleRepository {
+    internal open fun storage(mysql: MysqlSettings): VehicleRepository {
         if (!mysql.enabled) {
             logger.warning("データベースを使わない設定です（config.yml の mysql.enabled: false）。")
             logger.warning("車の情報はサーバーのメモリーに置かれ、サーバーを止めるとすべて消えます。")
             return MemoryVehicleRepository()
         }
         if (!database.connect(mysql)) {
+            logger.warning("接続できるまで、裏で試し続けます。それまで車は使えません。")
             logger.warning("データベースなしで車を試すには、config.yml の mysql.enabled を false にして、サーバーを再起動してください。")
         }
         return MysqlVehicleRepository(database)
     }
 
+    /** データベースにつながるまで、[RECONNECT_TICKS] ごとに裏で試し続ける。 */
+    private fun reconnect(mysql: MysqlSettings, background: Background) {
+        if (!isEnabled) return
+        val attempt = Runnable {
+            background.run({ database.connect(mysql) }) { result -> if (!result.getOrDefault(false)) reconnect(mysql, background) }
+        }
+        server.scheduler.runTaskLater(this, attempt, RECONNECT_TICKS)
+    }
+
     override fun onDisable() {
+        // 車をしまうと、最後に走った分が伝わってきて、ロックも外される。
         vehicles?.removeAll()
+        history?.save()
+        // ここまでに頼まれた保存や支払いを、最後まで片付ける。終わらないものは、接続を閉じて失敗させる（代金は返る）。
+        background?.finish(giveUp = database::close)
         parking?.close()
-        // 車をしまうときに、最後に走った分が伝わってくる。
-        history?.close()
-        // ロックを外すのは、すべて保存し終えてから。
-        locks?.close()
+        vehicles?.restoreRiders()
+        Menu.closeAll(server)
         database.close()
+    }
+
+    private companion object {
+        const val RECONNECT_TICKS = 20L * 30
     }
 }

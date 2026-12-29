@@ -268,6 +268,7 @@ class VehicleCommand(
         }
         sender.sendMessage(Messages.success("config.yml と車種のファイルを読み直しました。"))
         sender.sendMessage(Messages.detail("出ている車は出し直すと反映されます。"))
+        for (reason in after.broken.values) sender.sendMessage(Messages.warn("ファイルに誤りがあり、この車種は使えません: $reason"))
         // データベースへの接続は、プラグインの有効化時に 1 度だけ開く。
         if (after.mysql != store.atStartup.mysql) {
             sender.sendMessage(Messages.warn("mysql の設定は再起動すると反映されます。"))

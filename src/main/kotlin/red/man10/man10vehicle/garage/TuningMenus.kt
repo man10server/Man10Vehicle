@@ -13,6 +13,7 @@ import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.Menu.Companion.described
@@ -69,6 +70,11 @@ class TuningMenus(
         if (event.hand != EquipmentSlot.HAND || !event.player.isSneaking) return
         val key = keys.read(event.item) ?: return
         event.isCancelled = true
+        // /vehicle tune と同じ画面なので、同じ権限が要る。
+        if (!event.player.hasPermission(Permissions.USER)) {
+            event.player.sendMessage(Messages.error("ガレージを開く権限がありません。"))
+            return
+        }
         open(event.player, key)
     }
 

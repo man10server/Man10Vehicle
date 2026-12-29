@@ -29,6 +29,8 @@ internal class Delivery(private val plugin: Plugin) {
         if (!player.isOnline) return
         player.sendMessage(Messages.line(Component.text("納車おめでとうございます！", NamedTextColor.GOLD, TextDecoration.BOLD)))
         player.playSound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, FANFARE_VOLUME, 1f)
+        // 無効になる途中のプラグインは、花火を予約できない。
+        if (!plugin.isEnabled) return
         repeat(FIREWORKS) { shot ->
             plugin.server.scheduler.runTaskLater(plugin, Runnable { if (player.isOnline) firework(player) }, FIREWORK_TICKS * (shot + 1))
         }

@@ -2,6 +2,7 @@ package red.man10.man10vehicle.garage
 
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.current
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.message.Messages
@@ -82,17 +83,17 @@ class Workshop(
      */
     fun upgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit) {
         purchase(key, done) { finish ->
-            lookup.lookUp(player, key) { record ->
+            load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
                 val cost = model?.let { priceOf(player, record, it, upgrade) }
-                if (record == null || model == null || cost == null) return@lookUp finish(false)
+                if (record == null || model == null || cost == null) return@load finish(false)
                 val level = record.tuning.level(upgrade)
                 // 同じ強化が同時に買われてレベルがすでに変わっていたら、raise は false を返す。
-                payAndSave(player, PaymentKind.UPGRADE, cost, "車 ${record.id} の強化", "強化", finish, { repository.raise(record.id, upgrade, level, it) }) {
+                payAndSave(player, record.id, PaymentKind.UPGRADE, cost, "強化", "強化", finish, { repository.raise(record.id, upgrade, level, it) }) { buyer ->
                     val tuning = record.tuning.with(upgrade, level + 1)
                     vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
-                    if (settings.keyGlints(tuning)) keys.glint(player, key)
-                    player.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level + 1} に強化しました。"))
+                    if (settings.keyGlints(tuning)) keys.glint(buyer, key)
+                    buyer.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level + 1} に強化しました。"))
                 }
             }
         }
@@ -104,23 +105,29 @@ class Workshop(
      */
     fun downgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit) {
         purchase(key, done) { finish ->
-            lookup.lookUp(player, key) { record ->
+            load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
-                if (record == null || model == null) return@lookUp finish(false)
+                if (record == null || model == null) return@load finish(false)
                 val level = record.tuning.level(upgrade)
-                val cost = settings.downgradeCost(model, upgrade, level.coerceAtLeast(1))
-                val refusal = if (level <= 0) Messages.warn("${upgrade.displayName}はまだ強化していません。") else payments.shortfall(player, cost)
-                if (refusal != null) {
-                    player.sendMessage(refusal)
-                    return@lookUp finish(false)
+                val reachable = 1..settings.upgrade(upgrade).maxLevel
+                val cost = if (level in reachable) settings.downgradeCost(model, upgrade, level) else null
+                val refusal = when {
+                    level < 1 -> Messages.warn("${upgrade.displayName}はまだ強化していません。")
+                    // 画面を開いた後で、設定の最高レベルが車のレベルより下げられると、下げる費用が決まらない。
+                    cost == null -> Messages.error("${upgrade.displayName}は今は下げられません。")
+                    else -> payments.shortfall(player, cost)
+                }
+                if (cost == null || refusal != null) {
+                    refusal?.let(player::sendMessage)
+                    return@load finish(false)
                 }
                 // 同じ強化が同時に変えられてレベルがすでに変わっていたら、lower は false を返す。
                 val save = { payment: Payment -> repository.lower(record.id, upgrade, level, payment) }
-                payAndSave(player, PaymentKind.DOWNGRADE, cost, "車 ${record.id} の強化の取り消し", "ダウングレード", finish, save) {
+                payAndSave(player, record.id, PaymentKind.DOWNGRADE, cost, "強化の取り消し", "ダウングレード", finish, save) { buyer ->
                     val tuning = record.tuning.with(upgrade, level - 1)
                     vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
-                    if (!settings.keyGlints(tuning)) keys.glint(player, key, on = false)
-                    player.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level - 1} に下げました。"))
+                    if (!settings.keyGlints(tuning)) keys.glint(buyer, key, on = false)
+                    buyer.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level - 1} に下げました。"))
                 }
             }
         }
@@ -132,19 +139,21 @@ class Workshop(
      */
     fun repair(player: Player, key: KeyData, done: (Boolean) -> Unit) {
         purchase(key, done) { finish ->
-            lookup.lookUp(player, key) { record ->
+            load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
-                if (record == null || model == null) return@lookUp finish(false)
+                if (record == null || model == null) return@load finish(false)
                 val scrapped = record.damage >= model.durability
                 val cost = settings.repairCost(model, record.damage)
                 val refusal = if (record.damage == 0) Messages.warn("修理の必要はありません。") else payments.shortfall(player, cost)
                 if (refusal != null) {
                     player.sendMessage(refusal)
-                    return@lookUp finish(false)
+                    return@load finish(false)
                 }
-                payAndSave(player, PaymentKind.REPAIR, cost, "車 ${record.id} の修理", "修理", finish, { repository.repair(record.id, it); true }) {
-                    vehicles.repair(record.id)
-                    player.sendMessage(
+                // 保存を待つ間に、車がまたダメージを受けることがある。直すのは、ここまでに受けた分だけ。
+                val repaired = vehicles.damageOf(record.id)
+                payAndSave(player, record.id, PaymentKind.REPAIR, cost, "修理", "修理", finish, { repository.repair(record.id, it); true }) { buyer ->
+                    vehicles.repair(record.id, repaired)
+                    buyer.sendMessage(
                         Messages.success(if (scrapped) "廃車になった「${record.name}」を修理しました。鍵でまた出せます。" else "「${record.name}」を修理しました。"),
                     )
                 }
@@ -193,22 +202,22 @@ class Workshop(
      */
     private fun restyle(player: Player, key: KeyData, done: (Boolean) -> Unit, change: (VehicleRecord, VehicleModel) -> Restyle?) {
         purchase(key, done) { finish ->
-            lookup.lookUp(player, key) { record ->
+            load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
                 val wanted = model?.let { change(record, it) }
-                if (record == null || model == null || wanted == null) return@lookUp finish(false)
+                if (record == null || model == null || wanted == null) return@load finish(false)
                 val shortfall = payments.shortfall(player, wanted.cost)
                 if (shortfall != null) {
                     player.sendMessage(shortfall)
-                    return@lookUp finish(false)
+                    return@load finish(false)
                 }
                 val save = { payment: Payment -> repository.setAppearance(record.id, wanted.appearance, payment); true }
-                payAndSave(player, wanted.kind, wanted.cost, "車 ${record.id} の見た目", "変更", finish, save) {
+                payAndSave(player, record.id, wanted.kind, wanted.cost, "見た目", "変更", finish, save) { buyer ->
                     val look = model.look(wanted.appearance)
                     val horn = model.hornOf(wanted.appearance)
                     vehicles.restyle(record.id, look, horn)
                     parking.restyle(record.id, look, horn)
-                    player.sendMessage(Messages.success(wanted.news))
+                    buyer.sendMessage(Messages.success(wanted.news))
                 }
             }
         }
@@ -220,38 +229,59 @@ class Workshop(
      */
     private fun purchase(key: KeyData, done: (Boolean) -> Unit, work: (finish: (Boolean) -> Unit) -> Unit) {
         if (!buying.add(key.vehicleId)) return done(false)
-        work { bought ->
-            buying.remove(key.vehicleId)
-            done(bought)
+        work { bought -> if (buying.remove(key.vehicleId)) done(bought) }
+    }
+
+    /** [key] の車を読み込んで [then] に渡す。[then] で例外が出たら、購入できなかったことにして [finish] を呼ぶ。 */
+    private fun load(player: Player, key: KeyData, finish: (Boolean) -> Unit, then: (VehicleRecord?) -> Unit) {
+        lookup.lookUp(player, key) { record ->
+            try {
+                then(record)
+            } catch (e: Exception) {
+                finish(false)
+                throw e
+            }
         }
     }
 
     /**
-     * [player] から [kind] の代金として [cost] を取り、[save] でデータベースに保存する。[save] には、一緒に記録する支払いを渡す。
-     * 保存できたら [saved] を呼ぶ。
+     * [player] から車 [id] への [kind] の代金として [cost] を取り、[save] でデータベースに保存する。[save] には、一緒に記録する支払いを渡す。
+     * 保存できたら、払った人のいまの [Player] を渡して [saved] を呼ぶ。
      * 保存できなかったとき（[save] が false を返したときも含む）は、費用を返して [player] に伝える。
      * [subject] はログに、[what] はプレイヤーへの文に使う呼び名。どちらの場合も最後に [finish] を呼ぶ。
      */
     private fun payAndSave(
         player: Player,
+        id: UUID,
         kind: PaymentKind,
         cost: Cost,
         subject: String,
         what: String,
         finish: (Boolean) -> Unit,
         save: (Payment) -> Boolean,
-        saved: () -> Unit,
+        saved: (Player) -> Unit,
     ) {
-        val payment = payments.charge(player, kind, cost) ?: return finish(false)
-        background.run({ save(payment) }) { result ->
-            if (result.getOrDefault(false)) {
-                saved()
-                finish(true)
-            } else {
-                result.exceptionOrNull()?.let { plugin.logger.log(Level.SEVERE, "${subject}を保存できませんでした", it) }
-                payments.refund(player, cost)
-                player.sendMessage(Messages.error("${what}できなかったため費用を返金しました。"))
-                finish(false)
+        val payment = payments.charge(player, kind, cost)
+        if (payment == null) {
+            player.sendMessage(Messages.error("支払いに失敗しました。"))
+            return finish(false)
+        }
+        background.run(id, { save(payment) }) { result ->
+            val buyer = player.current()
+            val bought = result.getOrDefault(false)
+            try {
+                if (bought) {
+                    saved(buyer)
+                } else {
+                    result.exceptionOrNull()?.let { plugin.logger.log(Level.SEVERE, "車 $id の${subject}を保存できませんでした", it) }
+                    if (payments.refund(buyer, cost)) {
+                        buyer.sendMessage(Messages.error("${what}できなかったため費用を返金しました。"))
+                    } else {
+                        buyer.sendMessage(Messages.error("${what}できず費用も返金できませんでした。運営に連絡してください。"))
+                    }
+                }
+            } finally {
+                finish(bought)
             }
         }
     }

@@ -140,12 +140,17 @@ internal class VehicleListener(
         if (by != 1.0) value.addTransientModifier(AttributeModifier(key, by - 1.0, AttributeModifier.Operation.MULTIPLY_SCALAR_1))
     }
 
+    /** 乗っている間だけ変えていた [player] の大きさとカメラの距離を、元に戻す。 */
+    fun restore(player: Player) {
+        multiply(player, Attribute.SCALE, riderScaleKey, 1.0)
+        multiply(player, Attribute.CAMERA_DISTANCE, cameraKey, 1.0)
+    }
+
     @EventHandler(ignoreCancelled = true)
     fun onDismount(event: EntityDismountEvent) {
         val player = event.entity as? Player ?: return
         // 何から、どう降りたかに関係なく、大きさを元に戻す。しまわれる途中の車は、乗っていた人が降りる時点ではもう管理から外れている。
-        multiply(player, Attribute.SCALE, riderScaleKey, 1.0)
-        multiply(player, Attribute.CAMERA_DISTANCE, cameraKey, 1.0)
+        restore(player)
         // プラグインの無効化で車をしまうときも全員を降ろすが、そのときはもうタスクを予約できない。
         if (!plugin.isEnabled) return
         val vehicle = vehicles.rideableOf(event.dismounted) ?: return

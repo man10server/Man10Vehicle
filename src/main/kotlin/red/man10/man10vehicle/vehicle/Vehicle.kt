@@ -394,9 +394,6 @@ class Vehicle private constructor(
         // 水源や溶岩源のブロックの、液面の高さ（ブロックの高さに対する割合）。液面は、ブロックの上の面より少し低い。
         private const val SOURCE_HEIGHT = 8.0 / 9.0
 
-        // 地面ちょうどの高さを、その上のブロックとして数えるためのずらし幅。
-        private const val FLOOR_MARGIN = 1e-4
-
         private fun liquidOf(fluid: Fluid): Liquid? = when (fluid) {
             Fluid.WATER, Fluid.FLOWING_WATER -> Liquid.WATER
             Fluid.LAVA, Fluid.FLOWING_LAVA -> Liquid.LAVA
@@ -412,7 +409,7 @@ class Vehicle private constructor(
             val blockX = Location.locToBlock(x)
             val blockZ = Location.locToBlock(z)
             if (!world.isChunkLoaded(blockX shr 4, blockZ shr 4)) return null
-            var blockY = Location.locToBlock(y + FLOOR_MARGIN)
+            var blockY = VehicleGeometry.blockY(y)
             val liquid = liquidOf(world.getFluidData(blockX, blockY, blockZ).fluidType) ?: return null
             while (blockY < world.maxHeight) {
                 val fluid = world.getFluidData(blockX, blockY, blockZ)

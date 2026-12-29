@@ -3,6 +3,7 @@ package red.man10.man10vehicle.config
 import org.bukkit.configuration.InvalidConfigurationException
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.plugin.java.JavaPlugin
+import red.man10.man10vehicle.model.VehicleModel
 import java.io.File
 import java.io.IOException
 import java.io.InputStreamReader
@@ -21,11 +22,25 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
     var current: Settings = initial
         private set
 
+    init {
+        logBroken(initial)
+    }
+
     /**
      * 設定のファイルを読み直し、その内容を使い始める。ファイルを読めないときや内容が使えないときは、
      * 設定を前のままにして、理由の分かる [IllegalArgumentException] を投げる。
+     * 今使っている車種のファイルに誤りがあるときも同じ。書き間違えただけで、その車種の車が使えなくなるのを防ぐ。
      */
-    fun reload(): Settings = read(plugin).also { current = it }
+    fun reload(): Settings {
+        val next = read(plugin)
+        next.broken.keys.find { it in current.models }?.let { throw IllegalArgumentException(next.broken[it]) }
+        logBroken(next)
+        return next.also { current = it }
+    }
+
+    private fun logBroken(settings: Settings) {
+        for (reason in settings.broken.values) plugin.logger.severe("車種のファイルに誤りがあるため、この車種は使えません: $reason")
+    }
 
     /**
      * 車を使えるワールドを [worlds] にする。config.yml に書き込んでから、そのファイルを使い始める。
@@ -57,12 +72,17 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
 
         /**
          * [plugin] の設定のファイルを読む。ファイルがなければ、同梱のものを置いてから読む。
-         * ファイルを読めないときや内容が使えないときは、理由の分かる [IllegalArgumentException] を投げる。
+         * config.yml を読めないときや内容が使えないときは、理由の分かる [IllegalArgumentException] を投げる。
+         * 車種のファイルの誤りでは投げない。その車種だけを飛ばして、[Settings.broken] に入れる。
          */
         fun read(plugin: JavaPlugin): Settings {
             plugin.saveDefaultConfig()
             // JavaPlugin.reloadConfig は、解析できないファイルの代わりに同梱のデフォルトを返してしまうので使わない。
-            val config = load(File(plugin.dataFolder, "config.yml"), "config.yml")
+            val config = try {
+                load(File(plugin.dataFolder, "config.yml"))
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("config.yml: ${e.message}", e)
+            }
             plugin.getResource("config.yml")?.let { bundled ->
                 config.setDefaults(YamlConfiguration.loadConfiguration(InputStreamReader(bundled, Charsets.UTF_8)))
             }
@@ -74,25 +94,33 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
             if (!folder.exists()) {
                 for (id in BUNDLED) plugin.saveResource("$VEHICLES/$id.yml", false)
             }
-            val files = folder.listFiles { file -> file.isFile && file.extension == "yml" }.orEmpty().sortedBy { it.name }
-            val vehicles = files.associateTo(LinkedHashMap()) { file -> file.nameWithoutExtension to load(file, "$VEHICLES/${file.name}") }
-            return try {
-                Settings.parse(config, vehicles)
-            } catch (e: IllegalArgumentException) {
-                // 車種の誤りは、どのファイルのことか分かるようにする。
-                val id = vehicles.keys.find { e.message?.startsWith(it) == true }
-                throw if (id == null) e else IllegalArgumentException("$VEHICLES/$id.yml: ${e.message}", e)
+            // Mac から外付けの記憶装置などを通して置くと、中身が車種ではない「._tofu.yml」のようなファイルも一緒にできる。
+            val (hidden, files) = folder.listFiles { file -> file.isFile && file.extension == "yml" }.orEmpty().sortedBy { it.name }
+                .partition { it.name.startsWith(".") }
+            if (hidden.isNotEmpty()) {
+                plugin.logger.warning("$VEHICLES フォルダの、「.」で始まるファイルは車種として読みません: ${hidden.joinToString { it.name }}")
             }
+            val models = LinkedHashMap<String, VehicleModel>()
+            val broken = LinkedHashMap<String, String>()
+            for (file in files) {
+                val id = file.nameWithoutExtension
+                try {
+                    models[id] = VehicleModel.parse(id, load(file), id)
+                } catch (e: IllegalArgumentException) {
+                    broken[id] = "$VEHICLES/${file.name}: ${e.message}"
+                }
+            }
+            return Settings.parse(config, models, broken)
         }
 
-        private fun load(file: File, name: String): YamlConfiguration {
+        private fun load(file: File): YamlConfiguration {
             val loaded = YamlConfiguration()
             try {
                 loaded.load(file)
             } catch (e: IOException) {
-                throw IllegalArgumentException("$name: ${e.message}", e)
+                throw IllegalArgumentException(e.message, e)
             } catch (e: InvalidConfigurationException) {
-                throw IllegalArgumentException("$name: ${e.message}", e)
+                throw IllegalArgumentException(e.message, e)
             }
             return loaded
         }

@@ -115,19 +115,27 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         moved
     }
 
-    override fun setDamage(id: UUID, damage: Int): Unit = db.withConnection { setDamage(it, id, damage) }
-
-    override fun repair(id: UUID, payment: Payment): Unit = db.inTransaction { connection ->
-        setDamage(connection, id, 0)
-        logPayment(connection, id, payment)
+    override fun addDamage(id: UUID): Unit = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET damage = damage + 1 WHERE id = ?").use { statement ->
+            statement.setString(1, id.toString())
+            statement.executeUpdate()
+        }
     }
 
-    private fun setDamage(connection: Connection, id: UUID, damage: Int) {
-        connection.prepareStatement("UPDATE vehicle SET damage = ? WHERE id = ?").use { statement ->
-            statement.setInt(1, damage)
+    override fun wreck(id: UUID, durability: Int): Unit = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET damage = GREATEST(damage, ?) WHERE id = ?").use { statement ->
+            statement.setInt(1, durability)
             statement.setString(2, id.toString())
             statement.executeUpdate()
         }
+    }
+
+    override fun repair(id: UUID, payment: Payment): Unit = db.inTransaction { connection ->
+        connection.prepareStatement("UPDATE vehicle SET damage = 0 WHERE id = ?").use { statement ->
+            statement.setString(1, id.toString())
+            statement.executeUpdate()
+        }
+        logPayment(connection, id, payment)
     }
 
     override fun setAppearance(id: UUID, appearance: Appearance, payment: Payment): Unit = db.inTransaction { connection ->
@@ -181,12 +189,21 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         if (locked == 0) null else find(connection, id)
     }
 
-    override fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID> = db.withConnection { connection ->
-        connection.prepareStatement("UPDATE vehicle SET lock_expires_at = $LOCK_EXPIRES_AT WHERE id = ? AND lock_server_id = ?").use { statement ->
-            ids.filterTo(HashSet()) { id ->
+    override fun extendLocks(ids: Set<UUID>, server: UUID): Map<UUID, Int> = db.withConnection { connection ->
+        val kept = connection.prepareStatement("UPDATE vehicle SET lock_expires_at = $LOCK_EXPIRES_AT WHERE id = ? AND lock_server_id = ?").use { statement ->
+            ids.filter { id ->
                 statement.setString(1, id.toString())
                 statement.setString(2, server.toString())
                 statement.executeUpdate() == 1
+            }
+        }
+        connection.prepareStatement("SELECT key_version FROM vehicle WHERE id = ?").use { statement ->
+            kept.associateWith { id ->
+                statement.setString(1, id.toString())
+                statement.executeQuery().use { rows ->
+                    rows.next()
+                    rows.getInt(1)
+                }
             }
         }
     }

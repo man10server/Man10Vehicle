@@ -15,9 +15,7 @@ class VaultMoney private constructor(private val economy: Economy) : Money {
 
     override fun take(player: Player, amount: Double): Boolean = economy.withdrawPlayer(player, amount).transactionSuccess()
 
-    override fun give(player: Player, amount: Double) {
-        economy.depositPlayer(player, amount)
-    }
+    override fun give(player: Player, amount: Double): Boolean = economy.depositPlayer(player, amount).transactionSuccess()
 
     override fun format(amount: Double): Component = Component.text(economy.format(amount))
 

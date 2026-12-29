@@ -28,7 +28,7 @@ import red.man10.man10vehicle.storage.VehicleRepository
 import red.man10.man10vehicle.vehicle.LampSignal
 import red.man10.man10vehicle.vehicle.Outline
 import red.man10.man10vehicle.vehicle.ParkedVehicle
-import red.man10.man10vehicle.vehicle.VehicleEntities
+import red.man10.man10vehicle.vehicle.VehicleGeometry
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.time.Duration
 import java.time.LocalDateTime
@@ -74,7 +74,7 @@ class Parking(
     private val byHitbox = HashMap<UUID, UUID>()
 
     // 展示の保存を待っているプレイヤー。続けて実行して、台数の上限を超えないようにする。
-    private val saving = HashSet<UUID>()
+    private val saving = BusyMarks()
 
     // プレイヤーごとの、最後に展示の車を右クリックしたか、車を展示しようとしたときのサーバーの tick。
     private val lastClick = HashMap<UUID, Int>()
@@ -122,27 +122,26 @@ class Parking(
             player.sendMessage(Messages.error(refusal))
             return
         }
-        if (!unrestricted && !BuildCheck.allows(player, VehicleEntities.corners(vehicle.model, at, vehicle.heading))) {
+        if (!unrestricted && !BuildCheck.allows(player, VehicleGeometry.corners(vehicle.model, at, vehicle.heading))) {
             player.sendMessage(Messages.error("ここには車を展示できません。"))
             player.sendMessage(Messages.detail("車全体が自分の建築できる土地に入るように停めてください。"))
             return
         }
-        if (!saving.add(player.uniqueId)) return
+        val mark = saving.begin(player.uniqueId) ?: return
         val limit = settings.parking.limit.takeUnless { unrestricted }
         val spot = ParkingSpot(
             locks.serverId, at.world.name, at.x, at.y, at.z, vehicle.heading, player.uniqueId,
             // データベースには秒までしか入らない。
             LocalDateTime.now().withNano(0),
         )
-        background.run({
+        background.run(key.vehicleId, {
             val outcome = repository.park(key.vehicleId, spot, limit)
             outcome to if (outcome == ParkResult.PARKED) repository.find(key.vehicleId) else null
-        }) { result ->
-            saving.remove(player.uniqueId)
+        }, mark.during { result ->
             val (outcome, record) = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} の展示を保存できませんでした", e)
                 player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
-                return@run
+                return@during
             }
             when (outcome) {
                 ParkResult.LIMIT -> player.sendMessage(Messages.error("展示できるのは 1 人 $limit 台までです。"))
@@ -156,7 +155,7 @@ class Parking(
                     player.sendMessage(Messages.detail("また走るときは鍵を持って車を右クリック！"))
                 }
             }
-        }
+        })
     }
 
     /** [key] の車 [record] は展示中なので出せない、と [player] に伝える。展示をやめるボタンを付ける。 */
@@ -269,7 +268,7 @@ class Parking(
                 player.sendMessage(Messages.error("車の近くで実行してください。"))
                 return
             }
-            if (!BuildCheck.allows(player, VehicleEntities.corners(model, at, entry.spot.yaw))) {
+            if (!BuildCheck.allows(player, VehicleGeometry.corners(model, at, entry.spot.yaw))) {
                 player.sendMessage(Messages.error("撤去できるのは鍵を持っている人かここに建築できる人だけです。"))
                 return
             }
@@ -279,7 +278,7 @@ class Parking(
 
     /** [player] の操作で、[record] の車の展示をやめる。 */
     private fun unpark(player: Player, record: VehicleRecord) {
-        background.run({ repository.unpark(record.id) }) { result ->
+        background.run(record.id, { repository.unpark(record.id) }) { result ->
             val ended = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "車 ${record.id} の展示をやめられませんでした", e)
                 player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
@@ -306,7 +305,7 @@ class Parking(
     }
 
     /** 展示の一覧を読み直す。ほかのサーバーで展示をやめた車や見た目を変えた車も、これで反映される。 */
-    private fun refresh() {
+    fun refresh() {
         val before = changes
         background.run({ repository.listParked(locks.serverId) }) { result ->
             val records = result.getOrElse { e ->

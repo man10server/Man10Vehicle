@@ -3,6 +3,7 @@ package red.man10.man10vehicle.garage
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.config.SettingsStore
+import red.man10.man10vehicle.isCurrent
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.storage.Background
@@ -30,12 +31,13 @@ class VehicleLookup(
 
     /**
      * [key] の車を読み込んで [then] に渡す。鍵で開けられる車がなければ、その理由を [player] に伝えて null を渡す。
-     * その間に [player] がログアウトしていたときも null を渡す。呼び出し側は車に処理中の印を付けているので、
+     * その間に [player] がログアウトしたか（入り直した場合も含む）、プラグインが無効になったときも null を渡す。呼び出し側は車に処理中の印を付けているので、
      * 印を外すために必ず結果を受け取る必要がある。
      */
     fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
-        background.run({ repository.find(key.vehicleId) }) { result ->
-            if (!player.isOnline) return@run then(null)
+        background.run(key.vehicleId, { repository.find(key.vehicleId) }) { result ->
+            // 無効になる途中で、新しい支払いを始めたり、車を出したりしない。
+            if (!player.isCurrent || !plugin.isEnabled) return@run then(null)
             val problem = when {
                 result.isFailure -> {
                     plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} を読み込めませんでした", result.exceptionOrNull())
@@ -50,11 +52,11 @@ class VehicleLookup(
         }
     }
 
-    /** [record] の車種。config.yml からその車種がなくなっていれば、[player] にそう伝えて null を返す。 */
+    /** [record] の車種。その車種のファイルがなくなっているか、誤りがあって使えなければ、[player] にそう伝えて null を返す。 */
     fun modelOf(player: Player, record: VehicleRecord): VehicleModel? {
         val model = settings.current.model(record.model)
         if (model == null) {
-            plugin.logger.warning("車 ${record.id} の車種 ${record.model} が config.yml にありません")
+            plugin.logger.warning("車 ${record.id} の車種 ${record.model} は使えません。vehicles フォルダにファイルがないか、ファイルに誤りがあります")
             player.sendMessage(Messages.error("この車の車種は現在このサーバーで使えません。"))
         }
         return model

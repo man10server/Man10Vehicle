@@ -108,7 +108,11 @@ interface VehicleRepository {
      */
     fun lower(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean
 
-    fun setDamage(id: UUID, damage: Int)
+    /** 車 [id] が、ダメージをもう 1 回受けた。 */
+    fun addDamage(id: UUID)
+
+    /** 車 [id] が廃車になった。受けたダメージが、車種の耐久力 [durability] に届いていなければ、そこまで増やす。 */
+    fun wreck(id: UUID, durability: Int)
 
     /** 車 [id] のダメージをなくす。 */
     fun repair(id: UUID, payment: Payment)
@@ -125,8 +129,8 @@ interface VehicleRepository {
      */
     fun lock(id: UUID, server: UUID, unpark: Boolean = false): VehicleRecord?
 
-    /** [server] がロックしている車 [ids] の期限を延ばし、いまも [server] がロックしているものを返す。 */
-    fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID>
+    /** [server] がロックしている車 [ids] の期限を延ばし、いまも [server] がロックしているものと、その有効な鍵の番号を返す。 */
+    fun extendLocks(ids: Set<UUID>, server: UUID): Map<UUID, Int>
 
     /** [server] による車 [id] のロックを外す。ほかのサーバーがロックしていれば何もしない。 */
     fun unlock(id: UUID, server: UUID)

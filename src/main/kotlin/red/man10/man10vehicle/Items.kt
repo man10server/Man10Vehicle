@@ -9,12 +9,22 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.ItemMeta
 
 /**
+ * この人の、いまの [Player]。抜けて入り直した人の前の [Player] は、[Player.isOnline] が true でも、
+ * 持ち物は保存されず、文も届かない。サーバーにいなければ、この [Player] をそのまま返す。
+ */
+internal fun Player.current(): Player = server.getPlayer(uniqueId) ?: this
+
+/** サーバーに入ったままかどうか。抜けて入り直した人の前の [Player] なら false。 */
+internal val Player.isCurrent: Boolean get() = server.getPlayer(uniqueId) === this
+
+/**
  * [item] をプレイヤーの持ち物に入れる。入りきらない分は足元に落とす。
  * すでにサーバーを抜けている場合は、最後にいた場所にすべて落とす。落としたものがあれば true を返す。
  */
 internal fun Player.giveOrDrop(item: ItemStack): Boolean {
-    val left = if (isOnline) inventory.addItem(item).values else listOf(item)
-    left.forEach { world.dropItem(location, it) }
+    val receiver = current()
+    val left = if (receiver.isCurrent) receiver.inventory.addItem(item).values else listOf(item)
+    left.forEach { receiver.world.dropItem(receiver.location, it) }
     return left.isNotEmpty()
 }
 

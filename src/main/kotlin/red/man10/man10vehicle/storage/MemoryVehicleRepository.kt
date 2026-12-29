@@ -65,9 +65,15 @@ class MemoryVehicleRepository : VehicleRepository {
     }
 
     @Synchronized
-    override fun setDamage(id: UUID, damage: Int) {
+    override fun addDamage(id: UUID) {
         val entry = entries[id] ?: return
-        entry.record = entry.record.with(damage = damage)
+        entry.record = entry.record.with(damage = entry.record.damage + 1)
+    }
+
+    @Synchronized
+    override fun wreck(id: UUID, durability: Int) {
+        val entry = entries[id] ?: return
+        entry.record = entry.record.with(damage = maxOf(entry.record.damage, durability))
     }
 
     @Synchronized
@@ -97,7 +103,9 @@ class MemoryVehicleRepository : VehicleRepository {
         return find(id)?.takeIf { it.parkingSpot == null }
     }
 
-    override fun extendLocks(ids: Set<UUID>, server: UUID): Set<UUID> = ids
+    @Synchronized
+    override fun extendLocks(ids: Set<UUID>, server: UUID): Map<UUID, Int> =
+        ids.mapNotNull { id -> entries[id]?.let { id to it.record.keyVersion } }.toMap()
 
     override fun unlock(id: UUID, server: UUID) = Unit
 
