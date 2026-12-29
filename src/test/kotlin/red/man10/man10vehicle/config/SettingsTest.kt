@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
 import red.man10.man10vehicle.TestModels
 import red.man10.man10vehicle.TestModels.yaml
+import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
@@ -24,7 +25,7 @@ class SettingsTest {
 
     /** 同梱の config.yml を既定の値として、[config] を読む。サーバーで読むときと同じ組み合わせ。 */
     private fun parse(config: String, vehicles: Map<String, String> = emptyMap()): Settings =
-        Settings.parse(yaml(config).apply { setDefaults(yaml(bundled)) }, vehicles.mapValues { yaml(it.value) })
+        Settings.parse(yaml(config).apply { setDefaults(yaml(bundled)) }, vehicles.mapValues { (id, text) -> VehicleModel.parse(id, yaml(text), id) })
 
     private fun errorOf(config: String): String = assertThrows<IllegalArgumentException> { parse(config) }.message!!
 

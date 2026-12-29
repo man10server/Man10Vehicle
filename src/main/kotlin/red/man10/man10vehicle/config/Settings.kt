@@ -50,6 +50,8 @@ data class Settings(
     val steeringTicks: Int,
     /** 販売する車種。config.yml での名前をキーにして、config.yml に書かれた順に並べる。 */
     val models: Map<String, VehicleModel>,
+    /** ファイルに誤りがあって使えない車種の、名前と、ファイルの名前つきの理由。 */
+    val broken: Map<String, String>,
     private val upgrades: Map<Upgrade, UpgradeSpec>,
     /** 強化のレベルを下げる費用。そのレベルに上げたときの費用に対する割合で表す。 */
     val downgradeRate: Double,
@@ -137,11 +139,10 @@ data class Settings(
 
     companion object {
         /**
-         * config.yml の中身 [config] と、車種ごとのファイルの中身 [vehicles]（車種の名前から引く）を設定にする。
-         * 使えない内容なら、理由の分かる [IllegalArgumentException] を投げる。
+         * config.yml の中身 [config] と、車種のファイルから読んだ [models]・[broken] を設定にする。
+         * [config] が使えない内容なら、理由の分かる [IllegalArgumentException] を投げる。
          */
-        fun parse(config: ConfigurationSection, vehicles: Map<String, ConfigurationSection>): Settings {
-            val models = vehicles.mapValuesTo(LinkedHashMap()) { (id, section) -> VehicleModel.parse(id, section, id) }
+        fun parse(config: ConfigurationSection, models: Map<String, VehicleModel>, broken: Map<String, String> = emptyMap()): Settings {
             val mysql = MysqlSettings(
                 // 以前からある config.yml にはこの項目がない。その場合は、これまでどおりデータベースを使う。
                 enabled = config.getBoolean("mysql.enabled", true),
@@ -257,6 +258,7 @@ data class Settings(
                 config.getBoolean("turn_view", true),
                 steeringTicks,
                 models,
+                broken,
                 upgrades,
                 downgradeRate,
                 crashSpeed,

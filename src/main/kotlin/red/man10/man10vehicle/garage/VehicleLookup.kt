@@ -52,11 +52,11 @@ class VehicleLookup(
         }
     }
 
-    /** [record] の車種。config.yml からその車種がなくなっていれば、[player] にそう伝えて null を返す。 */
+    /** [record] の車種。その車種のファイルがなくなっているか、誤りがあって使えなければ、[player] にそう伝えて null を返す。 */
     fun modelOf(player: Player, record: VehicleRecord): VehicleModel? {
         val model = settings.current.model(record.model)
         if (model == null) {
-            plugin.logger.warning("車 ${record.id} の車種 ${record.model} が config.yml にありません")
+            plugin.logger.warning("車 ${record.id} の車種 ${record.model} は使えません。vehicles フォルダにファイルがないか、ファイルに誤りがあります")
             player.sendMessage(Messages.error("この車の車種は現在このサーバーで使えません。"))
         }
         return model
