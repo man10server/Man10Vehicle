@@ -6,6 +6,7 @@ import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.Display
 import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
+import org.bukkit.plugin.Plugin
 import org.bukkit.util.Transformation
 import red.man10.man10vehicle.model.VehicleModel
 
@@ -27,6 +28,9 @@ class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
  * 車の位置は持たない。必要なときに、底面の中心 `ground` と、前が向いている方角 `heading` を受け取る。
  */
 internal class Seats private constructor(private val model: VehicleModel, val all: List<Seat>) {
+
+    // ウィリーできる車種の運転手から、右クリックを受け取る。
+    private val pad = if (model.wheelie == 0.0) null else ClickPad(all.first().carrier)
 
     val hasRiders: Boolean get() = all.any { it.rider != null }
 
@@ -91,6 +95,11 @@ internal class Seats private constructor(private val model: VehicleModel, val al
         return added
     }
 
+    /** ウィリーできる車種の運転手の右クリックが、いつでも届くようにしておく。毎 tick 呼ぶ。 */
+    fun listen(plugin: Plugin) {
+        pad?.follow(driver, plugin)
+    }
+
     /** [seat] から降りた人が立つ場所。座席のある側の、車のすぐ横の地面。そこが塞がっていれば null。 */
     fun exitLocation(seat: Seat, ground: Location, heading: Float): Location? {
         val beside = model.width / 2 + EXIT_CLEARANCE
@@ -114,6 +123,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
     /** 全員を降ろしてから、座席をワールドから消す。 */
     fun remove(ground: Location, heading: Float) {
         all.forEach { unseat(it, ground, heading) }
+        pad?.remove()
         all.forEach {
             it.doll?.remove()
             it.carrier.remove()

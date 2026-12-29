@@ -64,6 +64,8 @@ class VehicleModel(
     val steering: Steering?,
     /** バイクのように、曲がるときに内側へ傾く角度の上限（度）。傾かない車種では 0。 */
     val lean: Double,
+    /** 前輪を上げて走る（ウィリーする）ときに、車体を起こす角度（度）。ウィリーできない車種では 0。 */
+    val wheelie: Double,
 ) {
 
     /**
@@ -94,7 +96,7 @@ class VehicleModel(
     class Horn(val sound: String, val volume: Float)
 
     /** 走っている間に車体が傾く車種か。傾く車種は、リソースパックの側で、底面の中心を原点にして描けるようにしてある。 */
-    val tilts: Boolean get() = lean != 0.0
+    val tilts: Boolean get() = lean != 0.0 || wheelie != 0.0
 
     /** 見た目が [appearance] の車のクラクション。クラクションがなければ null。 */
     fun hornOf(appearance: Appearance): Horn? = options.indices.firstNotNullOfOrNull { choiceOf(appearance, it).horn }
@@ -300,10 +302,14 @@ class VehicleModel(
                 Steering(at("right"), at("up"), at("forward"), at("tilt", 0.0), turn, pane)
             }
 
-            val lean = if (section.isSet("lean")) number("lean") else 0.0
-            require(lean in 0.0..MAX_LEAN) { "$path.lean は 0 以上、$MAX_LEAN 以下にしてください（現在の値: $lean）" }
-            require(lean == 0.0 || wheels?.places?.all { it.right == 0.0 } == true) {
-                "$path.lean は、タイヤがすべて車の真ん中（wheels.places の right が 0）に付く車種にだけ書けます"
+            /** バイクだけが使う傾きの角度 [key]。書いていなければ 0。 */
+            fun tilt(key: String): Double {
+                val angle = if (section.isSet(key)) number(key) else 0.0
+                require(angle in 0.0..MAX_TILT) { "$path.$key は 0 以上、$MAX_TILT 以下にしてください（現在の値: $angle）" }
+                require(angle == 0.0 || wheels?.places?.all { it.right == 0.0 } == true) {
+                    "$path.$key は、タイヤがすべて車の真ん中（wheels.places の right が 0）に付く車種にだけ書けます"
+                }
+                return angle
             }
 
             val forSale = section.get("for_sale", true)
@@ -341,7 +347,8 @@ class VehicleModel(
                 wheels = wheels,
                 glass = glass,
                 steering = steering,
-                lean = lean,
+                lean = tilt("lean"),
+                wheelie = tilt("wheelie"),
             )
         }
 
@@ -391,8 +398,8 @@ class VehicleModel(
         private const val DEFAULT_STEERING_TURN = 90.0
         private const val MAX_STEERING_TURN = 170.0
 
-        // 曲がるときに傾く角度の、書ける上限（度）。
-        private const val MAX_LEAN = 60.0
+        // 曲がるときに傾く角度と、ウィリーで車体を起こす角度の、書ける上限（度）。
+        private const val MAX_TILT = 60.0
 
         private val DEFAULT_ICON = Material.ITEM_FRAME
 

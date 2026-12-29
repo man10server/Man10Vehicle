@@ -5,6 +5,7 @@ import org.bukkit.Location
 import org.bukkit.World
 import org.bukkit.entity.Interaction
 import org.bukkit.entity.Player
+import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.model.VehicleModel
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -63,6 +64,10 @@ class Vehicle private constructor(
     private var steering = 0.0
 
     private var tilt = Tilt.UPRIGHT
+
+    /** ウィリーしている（前輪を上げて走っている）かどうか。変わるのは見た目だけで、走りも当たり判定も変わらない。 */
+    var wheelie = false
+        private set
 
     // この tick に行く手を塞いだのが、ほかの車だったかどうかと、それが走れる車なら、その車。
     private var struckVehicle = false
@@ -156,6 +161,20 @@ class Vehicle private constructor(
     /** 姿勢を決めた座席に座っている人の代わりに、[skins] のスキンを写した人形を見せる。毎 tick 呼ぶ。 */
     internal fun dress(skins: Skins) = entities.dress(skins)
 
+    /** ウィリーできる車種の運転手の右クリックが、いつでも届くようにしておく。毎 tick 呼ぶ。 */
+    internal fun listen(plugin: Plugin) = entities.seats.listen(plugin)
+
+    /** ウィリーを始めるか、やめる。いまの走り方では始められないとき（[canWheelie]）は、何もせず false を返す。 */
+    fun toggleWheelie(): Boolean {
+        if (!wheelie && !canWheelie()) return false
+        wheelie = !wheelie
+        return true
+    }
+
+    /** ウィリーを続けられるかどうか。運転手がいて、ブレーキをかけずに、ある程度の速さで前に走っている間だけ。 */
+    private fun canWheelie(): Boolean =
+        model.wheelie != 0.0 && !braking && speed >= performance.maxSpeed * MIN_WHEELIE_SPEED && entities.seats.driver != null
+
     /** 合図として、ヘッドライトを [times] 回光らせる。 */
     fun signal(times: Int) = signal.start(times)
 
@@ -180,7 +199,7 @@ class Vehicle private constructor(
             // 足元の地面は、後からなくなることがある（ブロックを壊された、空中に出された）。ときどき確かめて、
             // なくなっていれば落とし始める。落ち始めた車は、次の tick から、着地するまで毎 tick 進める。
             if (idleTicks++ % GROUND_CHECK_TICKS == 0) settle(entities.world)
-            tilt = Tilt(leaned(), 0.0)
+            tilt()
             // 位置は同じでも呼んでおく。走っている間に置いていかれた空席が、ここで正しい位置に戻る。
             entities.moveTo(x, y, z, heading, tilt)
             entities.light(braking, lit)
@@ -206,7 +225,7 @@ class Vehicle private constructor(
         // 結果は変わらないので、省く。段差を上り下りしたとき、何かに塞がれたとき、落ちている間は、今までどおり調べる。
         val fall = if (onLevelGround && fallSpeed == 0.0 && fellFrom.isNaN()) 0.0 else settle(world)
 
-        tilt = Tilt(leaned(), 0.0)
+        tilt()
         entities.moveTo(x, y, z, heading, tilt)
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
         entities.light(braking, lit)
@@ -242,6 +261,14 @@ class Vehicle private constructor(
         if (steering == 0.0 || speed == 0.0) return
         val turn = steering * performance.turnRate * speed / performance.maxSpeed
         heading = Location.normalizeYaw(heading + turn.toFloat())
+    }
+
+    /** 車体の傾きを 1 tick 分だけ進める。ウィリーを続けられなくなっていたら、やめて前輪を下ろす。 */
+    private fun tilt() {
+        if (!model.tilts) return
+        if (!canWheelie()) wheelie = false
+        val lift = if (wheelie) eased(tilt.lift, model.wheelie, RISE_EASING, MAX_RISE_STEP) else eased(tilt.lift, 0.0, DROP_EASING, MAX_DROP_STEP)
+        tilt = Tilt(leaned(), lift)
     }
 
     /**
@@ -383,6 +410,15 @@ class Vehicle private constructor(
         // 1 tick に、目標の傾きまでの残りをどれだけ縮めるかと、その上限（度）。
         private const val LEAN_EASING = 0.35
         private const val MAX_LEAN_STEP = 4.0
+
+        // ウィリーで車体を起こすときと、下ろすときの、同じ割合と上限。
+        private const val RISE_EASING = 0.2
+        private const val MAX_RISE_STEP = 3.0
+        private const val DROP_EASING = 0.25
+        private const val MAX_DROP_STEP = 4.0
+
+        // ウィリーできる一番遅い速度。最高速度に対する割合。
+        private const val MIN_WHEELIE_SPEED = 0.15
 
         // 目標の傾きに合ったとみなす差（度）。
         private const val TILT_SETTLED = 0.2

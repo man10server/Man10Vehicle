@@ -25,10 +25,12 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.message.Messages
+import java.util.UUID
 
 /**
  * プレイヤーの操作を、出ている車につなぐ。
  * 右クリックで乗る、鍵を持ってスニーク + 右クリックで展示する、左クリックでクラクション、持ち替えキーでヘッドライト。
+ * ウィリーできる車種を運転している間は、右クリックで、ウィリーを始めるかやめる。
  * 展示している車も、乗った後の操作はここで受け取る（右クリックを受け取るのは、展示の側）。
  * 乗っている間は、プレイヤーの体を車種で決めた大きさにする。代わりに人形を見せる座席では、人形の頭の中に隠れる大きさまで縮める。
  * 降りたときは、車の横に立たせる。
@@ -42,6 +44,9 @@ internal class VehicleListener(
     private val riderScaleKey = NamespacedKey(plugin, "rider_scale")
     private val cameraKey = NamespacedKey(plugin, "rider_camera")
 
+    // 車か、ウィリーできる車の運転席から、最後に右クリックした tick。
+    private val lastClick = HashMap<UUID, Int>()
+
     /**
      * 車を右クリックした人を、座席に座らせる。
      *
@@ -51,11 +56,18 @@ internal class VehicleListener(
      */
     @EventHandler(priority = EventPriority.LOWEST)
     fun onInteract(event: PlayerInteractEntityEvent) {
+        val player = event.player
+        vehicles.wheelieOf(player)?.let { driven ->
+            event.isCancelled = true
+            if (event.hand == EquipmentSlot.HAND) switchWheelie(player, driven)
+            return
+        }
         val active = vehicles.activeOf(event.rightClicked) ?: return
         event.isCancelled = true
         if (event.hand != EquipmentSlot.HAND) return
+        // 乗った後もボタンを押し続けていると、右クリックがまた届く。それでウィリーを始めないように、ここから数えておく。
+        isRepeated(player)
         val vehicle = active.vehicle
-        val player = event.player
         if (player.vehicle != null) return
         val mayDrive = keys.holds(player, active.key)
         // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、鍵を手に持っている人の操作として伝える。
@@ -84,7 +96,8 @@ internal class VehicleListener(
             player.sendMessage(Messages.error("この車は壊れていて走れません。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")))
             return
         }
-        player.sendActionBar(Component.text(DRIVING_HELP, NamedTextColor.GREEN, TextDecoration.BOLD))
+        val help = if (active.vehicle.model.wheelie == 0.0) DRIVING_HELP else "$DRIVING_HELP・$WHEELIE_HELP"
+        player.sendActionBar(Component.text(help, NamedTextColor.GREEN, TextDecoration.BOLD))
         Speedometer.hold(active, HELP_TICKS)
         val left = active.condition.durability - active.condition.damage
         if (left <= VehicleManager.LOW_DURABILITY) {
@@ -100,7 +113,33 @@ internal class VehicleListener(
      */
     @EventHandler(priority = EventPriority.LOWEST)
     fun onInteractAt(event: PlayerInteractAtEntityEvent) {
-        if (vehicles.activeOf(event.rightClicked) != null) event.isCancelled = true
+        if (vehicles.activeOf(event.rightClicked) != null || vehicles.wheelieOf(event.player) != null) event.isCancelled = true
+    }
+
+    /**
+     * ウィリーできる車の運転手の右クリックは、ふつうは [ClickPad] に当たって [onInteract] に届く。
+     * 乗った直後の、まだ当たり判定が出ていない間は、こちらに届くことがある。持っている物は使わせない。
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onRightClick(event: PlayerInteractEvent) {
+        if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
+        val driven = vehicles.wheelieOf(event.player) ?: return
+        event.isCancelled = true
+        if (event.hand == EquipmentSlot.HAND) switchWheelie(event.player, driven)
+    }
+
+    /** [active] の運転手 [player] が右クリックしたので、ウィリーを始めるか、やめる。押し続けている間は、最初の 1 回だけ数える。 */
+    private fun switchWheelie(player: Player, active: ActiveVehicle) {
+        if (isRepeated(player) || active.vehicle.toggleWheelie()) return
+        player.sendActionBar(Component.text("スピードを出して右クリックするとウィリーします。", NamedTextColor.YELLOW))
+        Speedometer.hold(active, HINT_TICKS)
+    }
+
+    /** [player] の右クリックが、押し続けたために続けて届いたものかどうか。右クリックを受け取るたびに呼ぶ。 */
+    private fun isRepeated(player: Player): Boolean {
+        val now = plugin.server.currentTick
+        val last = lastClick.put(player.uniqueId, now)
+        return last != null && now - last < REPEAT_TICKS
     }
 
     /**
@@ -207,6 +246,7 @@ internal class VehicleListener(
     // 座席に座ったままサーバーを抜けると、次に入ったとき座席のあった位置（地面の中）に出てしまう。抜ける前に降ろしておく。
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
+        lastClick.remove(event.player.uniqueId)
         val carrier = event.player.vehicle ?: return
         val vehicle = vehicles.rideableOf(carrier) ?: return
         vehicle.seatOn(carrier)?.let(vehicle::unseat)
@@ -224,8 +264,14 @@ internal class VehicleListener(
 
         const val DRIVING_HELP = "W/S/A/D 運転・スペース ブレーキ・F ライト・左クリック ホーン・スニーク 降りる"
 
-        // 操作の案内を読ませておく時間（tick）。
+        const val WHEELIE_HELP = "右クリック ウィリー"
+
+        // 操作の案内と、ウィリーのしかたを読ませておく時間（tick）。
         const val HELP_TICKS = 60
+        const val HINT_TICKS = 30
+
+        // 右クリックを押し続けると、クリックは 4 tick ごとに届く。この間隔（tick）より短ければ、押し続けているとみなす。
+        const val REPEAT_TICKS = 7
 
         // クラクションを鳴らせるのは、1 秒に 2 回まで。
         const val HORN_COOLDOWN_TICKS = 10

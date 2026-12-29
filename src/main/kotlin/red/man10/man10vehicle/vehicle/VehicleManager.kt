@@ -184,6 +184,10 @@ class VehicleManager(
     /** [entity] が当たり判定か座席になっている車。どの車のものでもなければ null。 */
     internal fun activeOf(entity: Entity): ActiveVehicle? = byEntity[entity.uniqueId]
 
+    /** [player] が運転している、ウィリーできる車。この人の右クリックは、ウィリーの切り替えになる。運転していなければ null。 */
+    internal fun wheelieOf(player: Player): ActiveVehicle? =
+        player.vehicle?.let(::activeOf)?.takeIf { it.vehicle.model.wheelie != 0.0 && it.vehicle.seats.first().rider == player }
+
     /** [entity] が座席になっている車。展示している車も含む。どの車の座席でもなければ null。 */
     internal fun rideableOf(entity: Entity): Rideable? =
         activeOf(entity)?.vehicle?.takeIf { it.seatOn(entity) != null }
@@ -326,6 +330,7 @@ class VehicleManager(
                 if (vehicle.turnedAway) turnAway(active)
                 vehicle.glow(settings.lampGlow)
                 vehicle.dress(skins)
+                vehicle.listen(plugin)
             }
         }
         for ((id, fixture) in fixtures) {
