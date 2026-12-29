@@ -83,7 +83,7 @@ class PluginHarness(val repository: VehicleRepository = MemoryVehicleRepository(
         config.save(File(plugin.dataFolder, "config.yml"))
         File(plugin.dataFolder, "vehicles").mkdirs()
         File(plugin.dataFolder, "vehicles/test.yml").writeText(TestModels.YAML)
-        settings = Settings.parse(config, mapOf("test" to TestModels.yaml(TestModels.YAML)))
+        settings = Settings.parse(config, mapOf("test" to TestModels.model()))
         server.pluginManager.enablePlugin(plugin)
     }
 

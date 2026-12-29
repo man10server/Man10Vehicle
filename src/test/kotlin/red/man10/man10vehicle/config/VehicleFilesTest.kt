@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.config
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -33,9 +34,36 @@ class VehicleFilesTest {
     }
 
     @Test
-    fun `車種の誤りは、どのファイルのことか分かる`() {
+    fun `誤りのある車種だけを飛ばし、どのファイルのことか分かる理由を残す`() {
         put("broken.yml", "name: 車".toByteArray())
-        val error = assertThrows(IllegalArgumentException::class.java) { SettingsStore.read(plugin) }
-        assertTrue(error.message!!.startsWith("vehicles/broken.yml: "))
+        put("no_yaml.yml", "name: [".toByteArray())
+        val settings = SettingsStore.read(plugin)
+        assertEquals(setOf("test"), settings.models.keys)
+        assertEquals(setOf("broken", "no_yaml"), settings.broken.keys)
+        for ((id, reason) in settings.broken) assertTrue(reason.startsWith("vehicles/$id.yml: ")) { reason }
+    }
+
+    @Test
+    fun `使えている車種のファイルを書き間違えて読み直しても、前の設定のまま動く`() {
+        val store = SettingsStore(plugin, SettingsStore.read(plugin))
+        val before = store.current
+        put("test.yml", "name: 車".toByteArray())
+        val error = assertThrows(IllegalArgumentException::class.java) { store.reload() }
+        assertTrue(error.message!!.startsWith("vehicles/test.yml: "))
+        assertSame(before, store.current)
+    }
+
+    @Test
+    fun `飛ばした車種が残っていても読み直せて、直せば使えるようになる`() {
+        put("broken.yml", "name: 車".toByteArray())
+        val store = SettingsStore(plugin, SettingsStore.read(plugin))
+        put("added.yml", TestModels.YAML.toByteArray())
+        store.reload()
+        assertEquals(setOf("added", "test"), store.current.models.keys)
+
+        put("broken.yml", TestModels.YAML.toByteArray())
+        store.reload()
+        assertEquals(setOf("added", "broken", "test"), store.current.models.keys)
+        assertTrue(store.current.broken.isEmpty())
     }
 }
