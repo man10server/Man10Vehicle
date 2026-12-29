@@ -28,46 +28,69 @@ internal object VehicleGeometry {
         return Transformation(Vector3f(0f, model.scale / 2, 0f), turned, Vector3f(model.scale), Quaternionf())
     }
 
-    /** 走っている [model] の車体を、前を [heading] に向け、右に [lean] 度だけ傾けて描くための transformation。 */
-    fun drivenTransformation(model: VehicleModel, heading: Float, lean: Double): Transformation =
-        if (model.lean == 0.0) bodyTransformation(model, heading) else leaningTransformation(model, heading, lean)
+    /** 走っている [model] の車体を、前を [heading] に向け、[tilt] のとおりに傾けて描くための transformation。 */
+    fun drivenTransformation(model: VehicleModel, heading: Float, tilt: Tilt): Transformation =
+        if (model.tilts) tiltedTransformation(model, heading, tilt) else bodyTransformation(model, heading)
 
     /**
-     * 傾く車種 [model] の走っている車体を、前を [heading] に向け、右に [lean] 度だけ傾けて描くための transformation。
+     * 傾く車種 [model] の走っている車体を、前を [heading] に向け、[tilt] のとおりに傾けて描くための transformation。
      * この車体は、底面の中心を原点にして表示しているので（[VehicleEntities]）、持ち上げなくてよい。
      */
-    fun leaningTransformation(model: VehicleModel, heading: Float, lean: Double): Transformation =
-        Transformation(Vector3f(), facing(heading, lean), Vector3f(model.scale), Quaternionf())
+    fun tiltedTransformation(model: VehicleModel, heading: Float, tilt: Tilt): Transformation =
+        Transformation(Vector3f(), facing(heading, tilt), Vector3f(model.scale), Quaternionf())
 
     /**
-     * 底面の中心が [ground]、前が [heading] を向いて、右に [lean] 度だけ傾いているときの、
-     * 中心から右に [right]、上に [up]、前に [forward] ブロックの位置。
+     * 地面での中心が [ground]、前が [heading] を向いた [model] の車を [tilt] のとおりに傾けたときの、底面の中心の位置。
+     * 前輪を上げると、車は後輪の車軸のまわりに回るので、底面の中心は、上がって後ろに下がる。上げていなければ [ground] のまま。
      */
-    fun place(ground: Location, right: Double, up: Double, forward: Double, heading: Float, lean: Double = 0.0): Location {
-        val radians = Math.toRadians(heading.toDouble())
-        val tilt = Math.toRadians(lean)
-        val aside = right * cos(tilt) + up * sin(tilt)
-        return Location(
-            ground.world,
-            ground.x - aside * cos(radians) - forward * sin(radians),
-            ground.y + up * cos(tilt) - right * sin(tilt),
-            ground.z - aside * sin(radians) + forward * cos(radians),
+    fun base(model: VehicleModel, ground: Location, heading: Float, tilt: Tilt): Location {
+        val axle = model.wheels?.takeIf { tilt.lift != 0.0 } ?: return ground
+        val rear = axle.places.minOf { it.forward }
+        val lift = Math.toRadians(tilt.lift)
+        return place(
+            ground,
+            right = 0.0,
+            up = axle.radius * (1 - cos(lift)) - rear * sin(lift),
+            forward = rear * (1 - cos(lift)) + axle.radius * sin(lift),
+            heading,
+            Tilt(tilt.lean, 0.0),
         )
     }
 
-    /** 前が [heading] を向いて、右に [lean] 度だけ傾いた車の回転。 */
-    fun facing(heading: Float, lean: Double): Quaternionf =
+    /**
+     * 底面の中心が [base]、前が [heading] を向いて、[tilt] のとおりに傾いているときの、
+     * 中心から右に [right]、上に [up]、前に [forward] ブロックの位置。
+     */
+    fun place(base: Location, right: Double, up: Double, forward: Double, heading: Float, tilt: Tilt = Tilt.UPRIGHT): Location {
+        val radians = Math.toRadians(heading.toDouble())
+        val lean = Math.toRadians(tilt.lean)
+        val lift = Math.toRadians(tilt.lift)
+        val raised = up * cos(lift) + forward * sin(lift)
+        val ahead = forward * cos(lift) - up * sin(lift)
+        val aside = right * cos(lean) + raised * sin(lean)
+        return Location(
+            base.world,
+            base.x - aside * cos(radians) - ahead * sin(radians),
+            base.y + raised * cos(lean) - right * sin(lean),
+            base.z - aside * sin(radians) + ahead * cos(radians),
+        )
+    }
+
+    /** 前が [heading] を向いて、[tilt] のとおりに傾いた車の回転。 */
+    fun facing(heading: Float, tilt: Tilt): Quaternionf =
         // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
-        Quaternionf().rotationY(-Math.toRadians(heading.toDouble()).toFloat()).rotateZ(Math.toRadians(lean).toFloat())
+        Quaternionf().rotationY(-Math.toRadians(heading.toDouble()).toFloat())
+            .rotateZ(Math.toRadians(tilt.lean).toFloat())
+            .rotateX(-Math.toRadians(tilt.lift).toFloat())
 
     /**
-     * 前が [heading] を向いて、右に [lean] 度だけ傾いた [model] の車の、前輪の切れ角が [lock]（度、右が正）のときのハンドルを
+     * 前が [heading] を向いて、[tilt] のとおりに傾いた [model] の車の、前輪の切れ角が [lock]（度、右が正）のときのハンドルを
      * 描くための transformation。ハンドルのエンティティは、ハンドルの中心にいる。
      */
-    fun steeringTransformation(model: VehicleModel, spec: VehicleModel.Steering, heading: Float, lock: Double, lean: Double): Transformation =
+    fun steeringTransformation(model: VehicleModel, spec: VehicleModel.Steering, heading: Float, lock: Double, tilt: Tilt): Transformation =
         Transformation(
             Vector3f(),
-            facing(heading, lean).mul(steeringTurn(spec, lock)),
+            facing(heading, tilt).mul(steeringTurn(spec, lock)),
             Vector3f(model.scale),
             Quaternionf(),
         )
@@ -90,8 +113,16 @@ internal object VehicleGeometry {
         }
 }
 
-/** 車の姿勢。向き、タイヤが転がった角度、前輪が切れている角度、右に傾いている角度。 */
-internal data class Stance(val heading: Float, val roll: Double, val lock: Double, val lean: Double)
+/** 車体の傾き。[lean] は右に傾いている角度、[lift] は前輪を上げて後ろに傾いている角度（どちらも度）。 */
+internal data class Tilt(val lean: Double, val lift: Double) {
+    companion object {
+        /** まっすぐ立っている。 */
+        val UPRIGHT = Tilt(0.0, 0.0)
+    }
+}
+
+/** 車の姿勢。向き、タイヤが転がった角度、前輪が切れている角度、車体の傾き。 */
+internal data class Stance(val heading: Float, val roll: Double, val lock: Double, val tilt: Tilt)
 
 /**
  * 姿勢 [stance] の車体の下に、[model] の車のタイヤを描くための transformation を作る。
@@ -99,7 +130,7 @@ internal data class Stance(val heading: Float, val roll: Double, val lock: Doubl
  * 車の向きと傾きへの回転も transformation で指定する。回転はどのタイヤでも同じなので、ここで 1 回だけ計算する。
  */
 internal class WheelPose(private val model: VehicleModel, private val stance: Stance) {
-    private val facing = VehicleGeometry.facing(stance.heading, stance.lean)
+    private val facing = VehicleGeometry.facing(stance.heading, stance.tilt)
 
     private val straight = turned(0.0, flipped = false)
     private val steered = turned(stance.lock, flipped = false)

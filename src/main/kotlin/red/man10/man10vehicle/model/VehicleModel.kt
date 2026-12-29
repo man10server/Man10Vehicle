@@ -93,6 +93,9 @@ class VehicleModel(
      */
     class Horn(val sound: String, val volume: Float)
 
+    /** 走っている間に車体が傾く車種か。傾く車種は、リソースパックの側で、底面の中心を原点にして描けるようにしてある。 */
+    val tilts: Boolean get() = lean != 0.0
+
     /** 見た目が [appearance] の車のクラクション。クラクションがなければ null。 */
     fun hornOf(appearance: Appearance): Horn? = options.indices.firstNotNullOfOrNull { choiceOf(appearance, it).horn }
 

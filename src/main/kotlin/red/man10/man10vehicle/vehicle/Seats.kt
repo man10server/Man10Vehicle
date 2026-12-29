@@ -62,10 +62,10 @@ internal class Seats private constructor(private val model: VehicleModel, val al
 
     /**
      * 姿勢を決めた座席に人が座っていれば、人形を見せて、頭をその人の視線に合わせる。降りていれば、人形を消す。毎 tick 呼ぶ。
-     * 車体 [body] は、前が [heading] を向いて、右に [lean] 度だけ傾いている。[pose] は、それを描く transformation を返す。
+     * 車体 [body] は、前が [heading] を向いて、[tilt] のとおりに傾いている。[pose] は、それを描く transformation を返す。
      * 新しく人形を出したら true を返す。
      */
-    fun dress(skins: Skins, body: ItemDisplay, heading: Float, lean: Double, pose: () -> Transformation): Boolean {
+    fun dress(skins: Skins, body: ItemDisplay, heading: Float, tilt: Tilt, pose: () -> Transformation): Boolean {
         var added = false
         for ((index, seat) in all.withIndex()) {
             if (seat.spec.neck == null) continue
@@ -77,7 +77,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
             seat.riderBefore = rider
             seat.doll?.let { doll ->
                 if (doll.rider == rider) {
-                    doll.look(heading, lean)
+                    doll.look(heading, tilt)
                     continue
                 }
                 doll.remove()
@@ -85,7 +85,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
             }
             if (rider == null || !settled) continue
             val skin = skins.of(rider) ?: continue
-            seat.doll = Doll.spawn(model, index, rider, skin, body, seat.carrier, pose(), heading, lean)
+            seat.doll = Doll.spawn(model, index, rider, skin, body, seat.carrier, pose(), heading, tilt)
             added = true
         }
         return added
@@ -137,12 +137,12 @@ internal class Seats private constructor(private val model: VehicleModel, val al
         )
 
         /**
-         * 底面の中心が [ground]、前が [heading] を向いて、右に [lean] 度だけ傾いた [model] の車の、座席 [seat] のエンティティの位置。
+         * 底面の中心が [base]、前が [heading] を向いて、[tilt] のとおりに傾いた [model] の車の、座席 [seat] のエンティティの位置。
          * 人形を見せる座席では、座った人の目が、人形の目の高さに来る位置。
          */
-        fun locationOf(model: VehicleModel, seat: VehicleModel.Seat, ground: Location, heading: Float, lean: Double = 0.0): Location {
-            val neck = seat.neck ?: return VehicleGeometry.place(ground, seat.right, seat.up, seat.forward, heading, lean)
-            return VehicleGeometry.place(ground, neck.right, neck.up, neck.forward, heading, lean).add(0.0, Doll.neckDrop(model), 0.0)
+        fun locationOf(model: VehicleModel, seat: VehicleModel.Seat, base: Location, heading: Float, tilt: Tilt = Tilt.UPRIGHT): Location {
+            val neck = seat.neck ?: return VehicleGeometry.place(base, seat.right, seat.up, seat.forward, heading, tilt)
+            return VehicleGeometry.place(base, neck.right, neck.up, neck.forward, heading, tilt).add(0.0, Doll.neckDrop(model), 0.0)
         }
     }
 }
