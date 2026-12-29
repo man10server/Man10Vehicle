@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer.Companion.server
+import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.garage.Menu
 import red.man10.man10vehicle.storage.MemoryVehicleRepository
 import red.man10.man10vehicle.storage.VehicleRepository
@@ -86,6 +87,7 @@ open class DisableTest {
     @Test
     fun `開いていた強化画面は閉じる`() {
         val key = harness.deliver(player)
+        player.addAttachment(harness.plugin, Permissions.USER, true)
         player.isSneaking = true
         harness.use(player, harness.keyItem(player, key))
         harness.until("画面") { player.openInventory.topInventory.holder is Menu }
