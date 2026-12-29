@@ -127,6 +127,8 @@ class Garage(
     @EventHandler
     fun onUse(event: PlayerInteractEvent) {
         if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
+        // ウィリーできる車の運転手の右クリックは、ウィリーの切り替えになる。車をしまうのは、降りてから。
+        if (vehicles.wheelieOf(event.player) != null) return
         val key = keys.read(event.item) ?: return
         // 鍵のアイテムは、右クリックで働くことがある（シャベルなら道を作る）。鍵として使うときは、止めておく。
         event.isCancelled = true

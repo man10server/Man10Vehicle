@@ -29,11 +29,11 @@ internal class Doll private constructor(val rider: Player, val body: ItemDisplay
 
     private val hand = BareHand(rider)
 
-    /** 頭を、本人の視線に合わせて回し、本人の素手を隠しておく。毎 tick 呼ぶ。車は前が [heading] を向いて、右に [lean] 度だけ傾いている。 */
-    fun look(heading: Float, lean: Double) {
+    /** 頭を、本人の視線に合わせて回し、本人の素手を隠しておく。毎 tick 呼ぶ。車は前が [heading] を向いて、[tilt] のとおりに傾いている。 */
+    fun look(heading: Float, tilt: Tilt) {
         hand.hide()
         if (++ticks % LOOK_TICKS != 0) return
-        val facing = facing(rider, heading, lean)
+        val facing = facing(rider, heading, tilt)
         // 行き先が変わっていないのに伝え直すと、クライアントは直前の動きをもう一度再生してしまう。
         if (facing == shown) return
         shown = facing
@@ -87,7 +87,7 @@ internal class Doll private constructor(val rider: Player, val body: ItemDisplay
             carrier: Entity,
             pose: Transformation,
             heading: Float,
-            lean: Double,
+            tilt: Tilt,
         ): Doll {
             val body = vehicle.world.spawn(vehicle.location, ItemDisplay::class.java) { body ->
                 body.setItemStack(model.doll((index + 1).toString(), skin.slim, skin.body))
@@ -103,7 +103,7 @@ internal class Doll private constructor(val rider: Player, val body: ItemDisplay
                 head.setItemStack(model.doll(VehicleModel.DOLL_HEAD, skin.slim, skin.head))
                 head.transformation = Transformation(
                     Vector3f(0f, -neckDrop(model).toFloat(), 0f),
-                    facing(rider, heading, lean),
+                    facing(rider, heading, tilt),
                     // 頭のモデルは、スキンの 1 ピクセルを、モデルの 1 単位にしてある。
                     Vector3f((PIXEL * 16 * model.riderScale).toFloat()),
                     Quaternionf(),
@@ -118,12 +118,15 @@ internal class Doll private constructor(val rider: Player, val body: ItemDisplay
             return Doll(rider, body, head)
         }
 
-        /** 前が [heading] を向いて、右に [lean] 度だけ傾いた車に乗っている [rider] の、視線に合わせた頭の回転。 */
-        private fun facing(rider: Player, heading: Float, lean: Double): Quaternionf {
+        /**
+         * 前が [heading] を向いて、[tilt] のとおりに傾いた車に乗っている [rider] の、視線に合わせた頭の回転。
+         * 前輪を上げて車体が後ろに傾いても、本人の視線は変わらないので、頭は後ろに傾けない。
+         */
+        private fun facing(rider: Player, heading: Float, tilt: Tilt): Quaternionf {
             val view = rider.location
             val turn = Location.normalizeYaw(view.yaw - heading).coerceIn(-MAX_TURN, MAX_TURN)
             // 表示エンティティは、与えた yaw と逆向きに回して描かれる。
-            return VehicleGeometry.facing(heading, lean * HEAD_LEAN)
+            return VehicleGeometry.facing(heading, Tilt(tilt.lean * HEAD_LEAN, 0.0))
                 .rotateY(-Math.toRadians(turn.toDouble()).toFloat())
                 .rotateX(Math.toRadians(view.pitch.coerceIn(-MAX_NOD, MAX_NOD).toDouble()).toFloat())
         }

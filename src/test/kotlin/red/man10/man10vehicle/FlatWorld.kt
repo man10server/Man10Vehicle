@@ -1,15 +1,22 @@
 package red.man10.man10vehicle
 
+import io.papermc.paper.entity.TeleportFlag
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
+import org.bukkit.entity.Interaction
 import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
 import org.bukkit.event.entity.CreatureSpawnEvent
+import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.util.BoundingBox
+import org.bukkit.util.Transformation
 import org.bukkit.util.VoxelShape
+import org.joml.Quaternionf
+import org.joml.Vector3f
 import org.mockbukkit.mockbukkit.block.BlockMock
 import org.mockbukkit.mockbukkit.entity.EntityMock
+import org.mockbukkit.mockbukkit.entity.InteractionMock
 import org.mockbukkit.mockbukkit.entity.ItemDisplayMock
 import org.mockbukkit.mockbukkit.world.Coordinate
 import org.mockbukkit.mockbukkit.world.WorldMock
@@ -49,18 +56,48 @@ class FlatWorld(name: String) : WorldMock() {
         callSpawnEvent: Boolean,
     ): T {
         beforeSpawn()
-        if (type != ItemDisplay::class.java) return super.spawn(location, type, prepare, reason, randomizeData, callSpawnEvent)
-        val display = UnseenDisplay()
-        display.setLocation(checkNotNull(location))
-        val spawned = checkNotNull(type.cast(display))
+        val entity = when (type) {
+            ItemDisplay::class.java -> UnseenDisplay()
+            Interaction::class.java -> HideableInteraction()
+            else -> return super.spawn(location, type, prepare, reason, randomizeData, callSpawnEvent)
+        }
+        entity.setLocation(checkNotNull(location))
+        val spawned = checkNotNull(type.cast(entity))
         prepare?.accept(spawned)
-        FakeServer.server.registerEntity(display)
+        FakeServer.server.registerEntity(entity)
         return spawned
     }
 
-    /** だれからも見えていない表示エンティティ。MockBukkit のものは、見ている人を尋ねると例外になる。 */
+    /**
+     * だれからも見えていない表示エンティティ。MockBukkit のものは、見ている人を尋ねると例外になる。
+     * また、伝えた回転が逆向きになって返り、ほかのエンティティを乗せたままでは動かせない。
+     */
     private class UnseenDisplay : ItemDisplayMock(FakeServer.server, UUID.randomUUID()) {
+        private var shape = Transformation(Vector3f(), Quaternionf(), Vector3f(1f), Quaternionf())
+
         override fun getTrackedBy(): Set<Player> = emptySet()
+
+        override fun getTransformation(): Transformation = shape
+
+        override fun setTransformation(transformation: Transformation) {
+            shape = transformation
+        }
+
+        override fun teleport(location: Location, cause: PlayerTeleportEvent.TeleportCause, vararg flags: TeleportFlag): Boolean {
+            setLocation(location)
+            return true
+        }
+    }
+
+    /** 決めた人にだけ見せられる当たり判定。MockBukkit のものは、だれにも見せないようにすると例外になる。 */
+    private class HideableInteraction : InteractionMock(FakeServer.server, UUID.randomUUID()) {
+        private var visible = true
+
+        override fun isVisibleByDefault(): Boolean = visible
+
+        override fun setVisibleByDefault(visible: Boolean) {
+            this.visible = visible
+        }
     }
 
     private class CubeBlock(material: Material, location: Location) : BlockMock(material, location) {

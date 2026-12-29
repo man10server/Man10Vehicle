@@ -23,6 +23,9 @@ object TestModels {
         price: { ticket: 16 }
     """.trimIndent()
 
+    /** バイクのように、真ん中に前後に並ぶタイヤ。[YAML] の後ろに足して使う。 */
+    const val BIKE_WHEELS = "wheels: { radius: 0.3, places: [{ right: 0, forward: 1, steers: true }, { right: 0, forward: -1 }] }"
+
     fun yaml(text: String): YamlConfiguration = YamlConfiguration().apply { loadFromString(text) }
 
     /** [YAML] の後ろに [extra] を足した車種。 */

@@ -6,6 +6,7 @@ import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.Display
 import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
+import org.bukkit.plugin.Plugin
 import org.bukkit.util.Transformation
 import red.man10.man10vehicle.model.VehicleModel
 
@@ -27,6 +28,9 @@ class Seat(val spec: VehicleModel.Seat, val carrier: Display) {
  * 車の位置は持たない。必要なときに、底面の中心 `ground` と、前が向いている方角 `heading` を受け取る。
  */
 internal class Seats private constructor(private val model: VehicleModel, val all: List<Seat>) {
+
+    // ウィリーできる車種の運転手から、右クリックを受け取る。
+    private val pad = if (model.wheelie == 0.0) null else ClickPad(all.first().carrier)
 
     val hasRiders: Boolean get() = all.any { it.rider != null }
 
@@ -62,10 +66,10 @@ internal class Seats private constructor(private val model: VehicleModel, val al
 
     /**
      * 姿勢を決めた座席に人が座っていれば、人形を見せて、頭をその人の視線に合わせる。降りていれば、人形を消す。毎 tick 呼ぶ。
-     * 車体 [body] は、前が [heading] を向いて、右に [lean] 度だけ傾いている。[pose] は、それを描く transformation を返す。
+     * 車体 [body] は、前が [heading] を向いて、[tilt] のとおりに傾いている。[pose] は、それを描く transformation を返す。
      * 新しく人形を出したら true を返す。
      */
-    fun dress(skins: Skins, body: ItemDisplay, heading: Float, lean: Double, pose: () -> Transformation): Boolean {
+    fun dress(skins: Skins, body: ItemDisplay, heading: Float, tilt: Tilt, pose: () -> Transformation): Boolean {
         var added = false
         for ((index, seat) in all.withIndex()) {
             if (seat.spec.neck == null) continue
@@ -77,7 +81,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
             seat.riderBefore = rider
             seat.doll?.let { doll ->
                 if (doll.rider == rider) {
-                    doll.look(heading, lean)
+                    doll.look(heading, tilt)
                     continue
                 }
                 doll.remove()
@@ -85,10 +89,15 @@ internal class Seats private constructor(private val model: VehicleModel, val al
             }
             if (rider == null || !settled) continue
             val skin = skins.of(rider) ?: continue
-            seat.doll = Doll.spawn(model, index, rider, skin, body, seat.carrier, pose(), heading, lean)
+            seat.doll = Doll.spawn(model, index, rider, skin, body, seat.carrier, pose(), heading, tilt)
             added = true
         }
         return added
+    }
+
+    /** ウィリーできる車種の運転手の右クリックが、いつでも届くようにしておく。毎 tick 呼ぶ。 */
+    fun listen(plugin: Plugin) {
+        pad?.follow(driver, plugin)
     }
 
     /** [seat] から降りた人が立つ場所。座席のある側の、車のすぐ横の地面。そこが塞がっていれば null。 */
@@ -114,6 +123,7 @@ internal class Seats private constructor(private val model: VehicleModel, val al
     /** 全員を降ろしてから、座席をワールドから消す。 */
     fun remove(ground: Location, heading: Float) {
         all.forEach { unseat(it, ground, heading) }
+        pad?.remove()
         all.forEach {
             it.doll?.remove()
             it.carrier.remove()
@@ -137,12 +147,12 @@ internal class Seats private constructor(private val model: VehicleModel, val al
         )
 
         /**
-         * 底面の中心が [ground]、前が [heading] を向いて、右に [lean] 度だけ傾いた [model] の車の、座席 [seat] のエンティティの位置。
+         * 底面の中心が [base]、前が [heading] を向いて、[tilt] のとおりに傾いた [model] の車の、座席 [seat] のエンティティの位置。
          * 人形を見せる座席では、座った人の目が、人形の目の高さに来る位置。
          */
-        fun locationOf(model: VehicleModel, seat: VehicleModel.Seat, ground: Location, heading: Float, lean: Double = 0.0): Location {
-            val neck = seat.neck ?: return VehicleGeometry.place(ground, seat.right, seat.up, seat.forward, heading, lean)
-            return VehicleGeometry.place(ground, neck.right, neck.up, neck.forward, heading, lean).add(0.0, Doll.neckDrop(model), 0.0)
+        fun locationOf(model: VehicleModel, seat: VehicleModel.Seat, base: Location, heading: Float, tilt: Tilt = Tilt.UPRIGHT): Location {
+            val neck = seat.neck ?: return VehicleGeometry.place(base, seat.right, seat.up, seat.forward, heading, tilt)
+            return VehicleGeometry.place(base, neck.right, neck.up, neck.forward, heading, tilt).add(0.0, Doll.neckDrop(model), 0.0)
         }
     }
 }

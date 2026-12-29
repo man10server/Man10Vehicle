@@ -9,6 +9,7 @@ import org.bukkit.attribute.AttributeInstance
 import org.bukkit.attribute.AttributeModifier
 import org.bukkit.block.BlockFace
 import org.bukkit.configuration.file.YamlConfiguration
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.HandlerList
 import org.bukkit.event.block.Action
@@ -18,6 +19,7 @@ import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.InventoryView
 import org.bukkit.inventory.ItemStack
 import org.bukkit.persistence.PersistentDataType
+import org.bukkit.plugin.Plugin
 import org.bukkit.plugin.PluginDescriptionFile
 import org.mockbukkit.mockbukkit.attribute.AttributeInstanceMock
 import org.mockbukkit.mockbukkit.entity.PlayerMock
@@ -41,10 +43,14 @@ import java.lang.reflect.Proxy
 import java.util.UUID
 
 /**
- * プラグイン全体を、偽のサーバー（[FakeServer]）で有効にしたもの。車種は [TestModels] の `test` だけ。
+ * プラグイン全体を、偽のサーバー（[FakeServer]）で有効にしたもの。車種は [TestModels] の `test` だけで、[extra] を足せる。
  * 車は [repository] に保存する。[changeConfig] で config.yml の内容を変えられる。
  */
-class PluginHarness(val repository: VehicleRepository = MemoryVehicleRepository(), changeConfig: (YamlConfiguration) -> Unit = {}) {
+class PluginHarness(
+    val repository: VehicleRepository = MemoryVehicleRepository(),
+    extra: String = "",
+    changeConfig: (YamlConfiguration) -> Unit = {},
+) {
 
     /** プラグインが保存先を使う直前に、サーバースレッドの外で呼ぶ。操作の名前を渡す。待たせたり、例外を投げて失敗させたりできる。 */
     @Volatile
@@ -82,8 +88,8 @@ class PluginHarness(val repository: VehicleRepository = MemoryVehicleRepository(
         changeConfig(config)
         config.save(File(plugin.dataFolder, "config.yml"))
         File(plugin.dataFolder, "vehicles").mkdirs()
-        File(plugin.dataFolder, "vehicles/test.yml").writeText(TestModels.YAML)
-        settings = Settings.parse(config, mapOf("test" to TestModels.model()))
+        File(plugin.dataFolder, "vehicles/test.yml").writeText("${TestModels.YAML}\n$extra")
+        settings = Settings.parse(config, mapOf("test" to TestModels.model(extra)))
         server.pluginManager.enablePlugin(plugin)
     }
 
@@ -177,7 +183,7 @@ open class TestPlugin : Man10Vehicle() {
 
 /**
  * サーバーに入っている人。MockBukkit のものに足りない所を補う。
- * 押しているキー（[input] で決める）、体の大きさとカメラの距離、画面を開いていないときの画面。
+ * 押しているキー（[input] で決める）、体の大きさとカメラの距離、画面を開いていないときの画面、この人にだけ見せているエンティティ。
  */
 class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : PlayerMock(server, name, id) {
 
@@ -204,6 +210,14 @@ class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : Player
 
     override fun getCurrentInput(): Input = input
 
+    private val shown = HashSet<UUID>()
+
+    override fun showEntity(plugin: Plugin, entity: Entity) {
+        shown += entity.uniqueId
+    }
+
+    override fun canSee(entity: Entity): Boolean = entity.isVisibleByDefault || entity.uniqueId in shown
+
     /** 抜けて、入り直す。入り直した後の Player を返す。持ち物は、抜けたときのものを引き継ぐ。 */
     fun rejoin(): TestPlayer {
         val items = inventory.contents
@@ -216,12 +230,16 @@ class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : Player
         override fun removeModifier(key: Key) = modifiers.filter { it.key == key }.forEach(::removeModifier)
     }
 
-    data class Keys(private val forward: Boolean = false, private val backward: Boolean = false) : Input {
+    data class Keys(
+        private val forward: Boolean = false,
+        private val backward: Boolean = false,
+        private val jump: Boolean = false,
+    ) : Input {
         override fun isForward(): Boolean = forward
         override fun isBackward(): Boolean = backward
         override fun isLeft(): Boolean = false
         override fun isRight(): Boolean = false
-        override fun isJump(): Boolean = false
+        override fun isJump(): Boolean = jump
         override fun isSneak(): Boolean = false
         override fun isSprint(): Boolean = false
     }

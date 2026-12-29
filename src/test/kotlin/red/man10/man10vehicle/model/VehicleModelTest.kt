@@ -26,6 +26,7 @@ class VehicleModelTest {
         assertNull(model.steering)
         assertNull(model.paintCost)
         assertEquals(0.0, model.lean)
+        assertEquals(0.0, model.wheelie)
     }
 
     @Test
@@ -41,10 +42,19 @@ class VehicleModelTest {
 
     @Test
     fun `傾くのは、タイヤが真ん中に並ぶ車種だけ`() {
-        val bike = "lean: 40\nwheels: { radius: 0.3, places: [{ right: 0, forward: 1, steers: true }, { right: 0, forward: -1 }] }"
+        val bike = "lean: 40\n${TestModels.BIKE_WHEELS}"
         assertEquals(40.0, TestModels.model(bike).lean)
         assertTrue(errorOf(TestModels.YAML + "\n" + bike.replaceFirst("right: 0,", "right: 0.5,")).startsWith("test.lean"))
         assertTrue(errorOf(TestModels.YAML + "\nlean: 40").startsWith("test.lean"))
+    }
+
+    @Test
+    fun `ウィリーできるのは、角度を書いた、タイヤが真ん中に並ぶ車種だけ`() {
+        assertEquals(35.0, TestModels.model("wheelie: 35\n${TestModels.BIKE_WHEELS}").wheelie)
+        assertEquals(0.0, TestModels.model(TestModels.BIKE_WHEELS).wheelie)
+        assertTrue(errorOf(TestModels.YAML + "\nwheelie: 35").startsWith("test.wheelie"))
+        assertTrue(errorOf(TestModels.YAML + "\nwheelie: 61\n${TestModels.BIKE_WHEELS}").startsWith("test.wheelie"))
+        assertTrue(errorOf(TestModels.YAML + "\nwheelie: high\n${TestModels.BIKE_WHEELS}").startsWith("test.wheelie"))
     }
 
     @Test
