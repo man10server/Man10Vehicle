@@ -14,6 +14,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityDismountEvent
 import org.bukkit.event.entity.EntityMountEvent
 import org.bukkit.event.player.PlayerInteractAtEntityEvent
@@ -183,6 +184,17 @@ internal class VehicleListener(
     fun restore(player: Player) {
         multiply(player, Attribute.SCALE, riderScaleKey, 1.0)
         multiply(player, Attribute.CAMERA_DISTANCE, cameraKey, 1.0)
+    }
+
+    /**
+     * 乗っている人の頭が、天井の中に入っても、窒息させない。
+     * 天井の下を通れるかどうかは、車種で決めた車の高さだけで決まる。バイクに乗った人の目は、それより高い所にある。
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onSuffocate(event: EntityDamageEvent) {
+        if (event.cause != EntityDamageEvent.DamageCause.SUFFOCATION) return
+        val carrier = (event.entity as? Player)?.vehicle ?: return
+        if (vehicles.rideableOf(carrier) != null) event.isCancelled = true
     }
 
     @EventHandler(ignoreCancelled = true)
