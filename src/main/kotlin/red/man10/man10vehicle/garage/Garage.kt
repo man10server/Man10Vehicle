@@ -100,7 +100,7 @@ class Garage(
     }
 
     /**
-     * [registrant] に登録されたナンバー [number] の車の鍵を新しく発行して [admin] に渡し、それまでの鍵をすべて使えなくする。
+     * [registrant] に登録されたナンバー [number] の車の鍵を新しく発行して [admin] に渡し、それまでの鍵を、合鍵も含めてすべて使えなくする。
      * 車が出ていればしまう。古い鍵のどれかで出したものだから。
      */
     fun reissueKey(admin: Player, registrant: OfflinePlayer, number: Int) {
@@ -119,7 +119,7 @@ class Garage(
             admin.giveOrDrop(key)
             admin.sendMessage(
                 Messages.success("「${record.name}」(${record.plate}) の鍵を再発行しました。")
-                    .append(Messages.note(" (${record.keyVersion} 本目。古い鍵は使えません)")),
+                    .append(Messages.note(" (${record.keyVersion} 本目。古い鍵と合鍵は使えません)")),
             )
         }
     }

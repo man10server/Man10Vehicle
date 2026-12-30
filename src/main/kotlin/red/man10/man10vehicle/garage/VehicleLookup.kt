@@ -20,11 +20,13 @@ class VehicleLookup(
     private val settings: SettingsStore,
 ) {
 
-    /** [player] が利き手に持っている鍵。持っていなければ、鍵を持つように伝えて null を返す。 */
+    /** [player] が利き手に持っている鍵。持っていないか、持っているのが合鍵なら、鍵を持つように伝えて null を返す。 */
     fun heldKey(player: Player): KeyData? {
-        val key = keys.read(player.inventory.itemInMainHand)
+        val item = player.inventory.itemInMainHand
+        val key = keys.read(item)
         if (key == null) {
-            player.sendMessage(Messages.error("車の鍵を手に持って実行してください。"))
+            val isSpare = keys.readSpare(item) != null
+            player.sendMessage(Messages.error(if (isSpare) "合鍵ではできません。マスターキーを手に持って実行してください。" else "車の鍵を手に持って実行してください。"))
         }
         return key
     }

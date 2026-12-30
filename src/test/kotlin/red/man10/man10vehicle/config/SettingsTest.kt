@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
 import red.man10.man10vehicle.TestModels
 import red.man10.man10vehicle.TestModels.yaml
+import red.man10.man10vehicle.garage.KeySpec
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.upgrade.Tuning
@@ -61,7 +62,8 @@ class SettingsTest {
             emptyMap(),
         )
         assertTrue(settings.mysql.enabled)
-        assertEquals(Material.GOLDEN_HOE, settings.key.material)
+        assertEquals(KeySpec(Material.GOLDEN_HOE, 38, spareModelData = 38), settings.key)
+        assertEquals(5, settings.spareLimit)
         assertEquals(1.0, settings.sinkDepth)
         assertEquals(CircuitSpec(emptyList(), 4.0), settings.circuit)
         assertEquals(Cost(0.0, 2), settings.scrapCost(TestModels.model()))
@@ -72,11 +74,19 @@ class SettingsTest {
         assertTrue(errorOf("idle_seconds: 0").startsWith("idle_seconds"))
         assertTrue(errorOf("key: { material: STONE }").startsWith("key.material"))
         assertTrue(errorOf("key: { material: NO_SUCH_ITEM }").contains("NO_SUCH_ITEM"))
+        assertTrue(errorOf("key: { spare_custom_model_data: -1 }").startsWith("key.spare_custom_model_data"))
+        assertTrue(errorOf("key: { spare_limit: -1 }").startsWith("key.spare_limit"))
         assertTrue(errorOf("paint: { cost: { gold: 1 } }").startsWith("paint.cost"))
         assertTrue(errorOf("upgrades: { speed: { effects: [1.0, 1.1], costs: [] } }").startsWith("upgrades.speed.costs"))
         assertTrue(errorOf("upgrades: { toughness: { effects: [0.0, 1.5] } }").startsWith("upgrades.toughness.effects"))
         assertTrue(errorOf("circuit_speed: 0.5").startsWith("circuit_speed"))
         assertTrue(errorOf("circuit_speed: 40").startsWith("circuit_speed"))
+    }
+
+    @Test
+    fun `合鍵の番号を書いていなければ、鍵と同じ番号になる`() {
+        assertEquals(12, parse("key: { custom_model_data: 12 }").key.spareModelData)
+        assertEquals(7, parse("key: { custom_model_data: 12, spare_custom_model_data: 7 }").key.spareModelData)
     }
 
     @Test

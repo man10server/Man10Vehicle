@@ -75,6 +75,8 @@ data class Settings(
     val ticket: TicketSpec,
     val voucher: VoucherSpec,
     val key: KeySpec,
+    /** 1 台の車で同時に使える合鍵の数。0 なら合鍵を作れない。 */
+    val spareLimit: Int,
     val paint: PaintSpec,
     /** 車を使えるワールドの名前（config.yml に書かれたとおり）。ほかのワールドでは車を出せない。 */
     val allowedWorlds: List<String>,
@@ -239,14 +241,21 @@ data class Settings(
             require(voucher.customModelData >= 0) { "voucher.custom_model_data は 0 以上にしてください（現在の値: ${voucher.customModelData}）" }
             // 項目のない config.yml（この設定ができる前のもの）では、Man10 のリソースパックの「スマートキー」。
             val keyMaterial = config.getString("key.material", "GOLDEN_HOE").orEmpty()
+            val keyModelData = config.getInt("key.custom_model_data", 38)
             val key = KeySpec(
                 material = requireNotNull(Material.matchMaterial(keyMaterial)?.takeIf { it.isItem && !it.isAir }) {
                     "key.material: $keyMaterial というアイテムはありません"
                 },
-                customModelData = config.getInt("key.custom_model_data", 38),
+                customModelData = keyModelData,
+                // 項目のない config.yml（この設定ができる前のもの）では、鍵と同じ見た目。
+                spareModelData = config.getInt("key.spare_custom_model_data", keyModelData),
             )
             require(!key.material.isBlock) { "key.material には、ブロックとして置けないアイテムを書いてください（現在の値: $keyMaterial）" }
             require(key.customModelData >= 0) { "key.custom_model_data は 0 以上にしてください（現在の値: ${key.customModelData}）" }
+            require(key.spareModelData >= 0) { "key.spare_custom_model_data は 0 以上にしてください（現在の値: ${key.spareModelData}）" }
+            // 項目のない config.yml（この設定ができる前のもの）では、5 本。
+            val spareLimit = config.getInt("key.spare_limit", 5)
+            require(spareLimit >= 0) { "key.spare_limit は 0 以上にしてください（現在の値: $spareLimit）" }
             val paintColors = config.getMapList("paint.colors").mapIndexed { index, color ->
                 val at = "paint.colors[$index]"
                 val name = color["name"]?.toString()
@@ -284,6 +293,7 @@ data class Settings(
                 ticket,
                 voucher,
                 key,
+                spareLimit,
                 paint,
                 config.getStringList("allowed_worlds"),
                 parking,

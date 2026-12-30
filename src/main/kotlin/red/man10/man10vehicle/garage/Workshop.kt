@@ -44,37 +44,52 @@ class Workshop(
     fun status(player: Player, key: KeyData) {
         lookup.lookUp(player, key) { record ->
             val model = record?.let { lookup.modelOf(player, it) } ?: return@lookUp
-            player.sendMessage(
-                Messages.header("「${record.name}」").append(Messages.note(" (${model.displayName} / ${record.plate})")),
-            )
-            for ((label, value) in history.describe(record)) {
-                player.sendMessage(Messages.info(label).append(Messages.note("  $value")))
+            background.run(record.id, { repository.listSpares(record.id) }) { result ->
+                val spares = result.getOrElse { e ->
+                    plugin.logger.log(Level.SEVERE, "車 ${record.id} の合鍵を読み込めませんでした", e)
+                    player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
+                    return@run
+                }
+                showStatus(player, record, model, spares.count { it.isUsable })
             }
-            val durability = model.durability
-            val health = Messages.info("耐久力 ${(durability - record.damage).coerceAtLeast(0)}/$durability")
-            val repair = Messages.price(payments.describe(settings.repairCost(model, record.damage)))
+        }
+    }
+
+    /** 車種が [model] の車 [record] の状態を [player] に表示する。[spares] は使える合鍵の数。 */
+    private fun showStatus(player: Player, record: VehicleRecord, model: VehicleModel, spares: Int) {
+        player.sendMessage(
+            Messages.header("「${record.name}」").append(Messages.note(" (${model.displayName} / ${record.plate})")),
+        )
+        for ((label, value) in history.describe(record)) {
+            player.sendMessage(Messages.info(label).append(Messages.note("  $value")))
+        }
+        // 車を譲り受けた人が、前の持ち主の作った合鍵に気づけるようにする。
+        val spareNote = if (spares == 0) "なし" else "有効 $spares 本 (/vehicle key list で確認)"
+        player.sendMessage(Messages.info("合鍵").append(Messages.note("  $spareNote")))
+        val durability = model.durability
+        val health = Messages.info("耐久力 ${(durability - record.damage).coerceAtLeast(0)}/$durability")
+        val repair = Messages.price(payments.describe(settings.repairCost(model, record.damage)))
+        player.sendMessage(
+            when {
+                record.damage == 0 -> health
+                record.damage >= durability -> health.append(Messages.note("  廃車  修理: ")).append(repair)
+                else -> health.append(Messages.note("  修理: ")).append(repair)
+            },
+        )
+        for (upgrade in Upgrade.entries) {
+            val spec = settings.upgrade(upgrade)
+            val level = record.tuning.level(upgrade)
+            val line = Messages.info("${upgrade.displayName} Lv$level/${spec.maxLevel}")
             player.sendMessage(
-                when {
-                    record.damage == 0 -> health
-                    record.damage >= durability -> health.append(Messages.note("  廃車  修理: ")).append(repair)
-                    else -> health.append(Messages.note("  修理: ")).append(repair)
+                if (level >= spec.maxLevel) {
+                    line.append(Messages.note("  最大"))
+                } else {
+                    line.append(Messages.note("  次のレベル: "))
+                        .append(Messages.price(payments.describe(settings.upgradeCost(model, upgrade, level))))
                 },
             )
-            for (upgrade in Upgrade.entries) {
-                val spec = settings.upgrade(upgrade)
-                val level = record.tuning.level(upgrade)
-                val line = Messages.info("${upgrade.displayName} Lv$level/${spec.maxLevel}")
-                player.sendMessage(
-                    if (level >= spec.maxLevel) {
-                        line.append(Messages.note("  最大"))
-                    } else {
-                        line.append(Messages.note("  次のレベル: "))
-                            .append(Messages.price(payments.describe(settings.upgradeCost(model, upgrade, level))))
-                    },
-                )
-            }
-            player.sendMessage(Messages.detail("鍵を持って /vehicle tune で強化やカスタムができます。"))
         }
+        player.sendMessage(Messages.detail("鍵を持って /vehicle tune で強化やカスタムができます。"))
     }
 
     /**
