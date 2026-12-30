@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.current
 import red.man10.man10vehicle.giveOrDrop
@@ -13,13 +14,18 @@ import red.man10.man10vehicle.storage.SpareKey
 import red.man10.man10vehicle.storage.SpareResult
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
+import red.man10.man10vehicle.vehicle.VehicleManager
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 import java.util.logging.Level
 
 /**
  * 車の合鍵。マスターキー（車の鍵）を持っている人が作って人に貸し、いつでも有効・無効を切り替えられる。
  * 合鍵でできるのは、車を出す・しまう・運転することだけ。持っている人ならだれでも使える。
+ *
+ * 運転席に座れるかはその場で決めるので、このサーバーに出ている車の合鍵は [known] に覚えておき、[REFRESH_TICKS] ごとに読み直す。
+ * 使われている合鍵の期限が切れるか無効にされたら、車をしまう。ほかのサーバーで無効にされたときは、次に読み直したときに気づく。
  */
 class SpareKeys(
     private val plugin: Plugin,
@@ -27,10 +33,96 @@ class SpareKeys(
     private val background: Background,
     private val keys: VehicleKeys,
     private val lookup: VehicleLookup,
+    private val vehicles: VehicleManager,
     private val store: SettingsStore,
 ) {
 
     private val limit: Int get() = store.current.spareLimit
+
+    // このサーバーに出ている車の合鍵。車の ID から引く。
+    private val known = HashMap<UUID, List<SpareKey>>()
+
+    // 使われている合鍵のうち、期限が近いことを伝えたものと、そのとき伝えた段階（WARNING_MINUTES のどれか）。
+    private val warned = HashMap<UUID, Long>()
+
+    init {
+        vehicles.spareHeldBy = { player, id -> usable(id, keys.heldSpares(player, id))?.id }
+        vehicles.onSpareDriven = ::logUse
+        plugin.server.scheduler.runTaskTimer(plugin, Runnable { refresh() }, REFRESH_TICKS, REFRESH_TICKS)
+        plugin.server.scheduler.runTaskTimer(plugin, Runnable { vehicles.outIds.forEach(::watchDeadline) }, WATCH_TICKS, WATCH_TICKS)
+    }
+
+    /** このサーバーに出ている車 [id] の、いま使える合鍵のうち、[held] に入っているもの。 */
+    private fun usable(id: UUID, held: Set<UUID>): SpareKey? =
+        if (held.isEmpty()) null else known[id]?.find { it.id in held && it.isUsable }
+
+    /** [player] が車 [id] を出した。合鍵を使ったなら [spare] に渡す。 */
+    fun broughtOut(player: Player, id: UUID, spare: SpareKey?) {
+        known[id] = listOfNotNull(spare)
+        if (spare != null) logUse(player, spare.id)
+        load(id)
+    }
+
+    /** [player] が合鍵 [spare] を使ったことを残す。マスターキーを持つ人が、一覧で見られるようにする。 */
+    private fun logUse(player: Player, spare: UUID) {
+        val user = player.uniqueId
+        background.run({ repository.logSpareUse(spare, user) }) { result ->
+            result.exceptionOrNull()?.let { e -> plugin.logger.log(Level.WARNING, "合鍵 $spare を使った人を保存できませんでした", e) }
+        }
+    }
+
+    private fun refresh() {
+        val out = vehicles.outIds
+        known.keys.retainAll(out.toSet())
+        warned.keys.retainAll(out.mapNotNullTo(HashSet(), vehicles::spareOf))
+        out.forEach(::load)
+    }
+
+    /** このサーバーに出ている車 [id] の合鍵を読み直す。 */
+    private fun load(id: UUID) {
+        // 読めなければ、前に読んだものを使い続ける。データベースが落ちていることは、ロックの期限を延ばす側がログに出す。
+        background.run(id, { repository.listSpares(id) }) { result -> result.getOrNull()?.let { accept(id, it) } }
+    }
+
+    /** 車 [id] の合鍵が、いまは [spares] だと分かった。車が出ていれば覚えておき、使われている合鍵がもう使えなければ、車をしまう。 */
+    private fun accept(id: UUID, spares: List<SpareKey>) {
+        if (vehicles.vehicleOf(id) == null) return
+        val before = known.put(id, spares)
+        val using = vehicles.spareOf(id) ?: return
+        if (spares.any { it.id == using && it.enabled }) return
+        // 期限が切れた合鍵は、読み直した一覧に入っていない。
+        val expired = before?.find { it.id == using }?.isExpired == true
+        recall(id, if (expired) EXPIRED else "合鍵が無効になったため車をしまいました。")
+    }
+
+    /** 車 [id] に使われている合鍵の期限を確かめる。近づいたら運転している人に伝え、切れたら車をしまう。 */
+    private fun watchDeadline(id: UUID) {
+        val using = vehicles.spareOf(id) ?: return
+        val deadline = known[id]?.find { it.id == using }?.expiresAt ?: return
+        val left = Duration.between(Instant.now(), deadline)
+        if (left <= Duration.ZERO) return recall(id, EXPIRED)
+        val stage = WARNING_MINUTES.find { left <= Duration.ofMinutes(it) } ?: return
+        val driver = vehicles.driverOf(id) ?: return
+        if ((warned[using] ?: Long.MAX_VALUE) <= stage) return
+        warned[using] = stage
+        val minutes = (left.toSeconds() + 59) / 60
+        driver.sendMessage(Messages.warn("合鍵の期限まであと $minutes 分です。").append(Messages.note(" 切れると車はしまわれます。")))
+    }
+
+    /** 車 [id] を、乗っている人に [reason] を伝えてからしまう。 */
+    private fun recall(id: UUID, reason: String) {
+        vehicles.vehicleOf(id)?.seats?.mapNotNull { it.rider }?.forEach { it.sendMessage(Messages.warn(reason)) }
+        vehicles.putAway(id)
+    }
+
+    /** ほかのサーバーに出ている車 [id] を、合鍵を無効にして呼び戻せるなら、そのやり方をマスターキーを持つ [player] に伝える。 */
+    fun adviseRecall(player: Player, id: UUID) {
+        if (!player.hasPermission(Permissions.USER)) return
+        background.run(id, { repository.listSpares(id) }) { result ->
+            if (result.getOrDefault(emptyList()).none { it.isUsable }) return@run
+            player.sendMessage(Messages.detail("合鍵で使われている車は /vehicle key list で無効にすると 1 分ほどで戻ります。"))
+        }
+    }
 
     /** [key] の車の合鍵を作って [player] に渡す。[hours] 時間で期限が切れ、null なら期限はない。 */
     fun create(player: Player, key: KeyData, hours: Int?) {
@@ -57,6 +149,7 @@ class SpareKeys(
                             Messages.success("「${record.name}」の合鍵 No.${spare.number} を作りました。")
                                 .append(Messages.note(" (${VehicleKeys.deadline(spare.expiresAt)})")),
                         )
+                        load(record.id)
                         owner.sendMessage(Messages.detail("持っている人は誰でもこの車を使えます。/vehicle key list で無効にできます。"))
                     }
                 }
@@ -132,6 +225,7 @@ class SpareKeys(
             background.run(record.id, save) { result ->
                 val saved = result.getOrElse { e -> return@run fail(clicker, record.id, e) }
                 if (saved) clicker.sendMessage(Messages.success(news)) else refuseByLimit(clicker, limit)
+                load(record.id)
             }
         }
     }
@@ -149,5 +243,14 @@ class SpareKeys(
     private companion object {
         // 一覧に出す、無効にした合鍵の数。
         const val DISABLED_SHOWN = 10
+
+        const val EXPIRED = "合鍵の期限が切れたため車をしまいました。"
+
+        // 出ている車の合鍵を読み直す間隔と、期限を確かめる間隔（tick）。
+        const val REFRESH_TICKS = 20L * 60
+        const val WATCH_TICKS = 20L
+
+        // 期限が近いことを伝えるとき（残りの分）。短い順。
+        val WARNING_MINUTES = listOf(1L, 5L)
     }
 }

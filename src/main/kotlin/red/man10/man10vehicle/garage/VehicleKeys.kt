@@ -151,6 +151,10 @@ class VehicleKeys(plugin: Plugin, private val spec: () -> KeySpec) {
     /** [player] が鍵 [key] を持ち物のどこかに持っているか。 */
     fun holds(player: Player, key: KeyData): Boolean = player.inventory.contents.any { read(it) == key }
 
+    /** [player] が持ち物のどこかに持っている、車 [vehicle] の合鍵の ID。 */
+    fun heldSpares(player: Player, vehicle: UUID): Set<UUID> =
+        player.inventory.contents.mapNotNullTo(HashSet()) { item -> readSpare(item)?.takeIf { it.vehicleId == vehicle }?.spareId }
+
     /** 鍵と合鍵に共通の性質と、リソースパックのモデルの番号 [model] を [meta] に付ける。 */
     private fun dress(meta: ItemMeta, model: Int) {
         // 同じ車の鍵は中身が同じなので、重ねられるアイテムだと 1 つに重なってしまう。

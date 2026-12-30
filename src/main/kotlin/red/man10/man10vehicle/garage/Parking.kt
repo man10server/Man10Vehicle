@@ -171,6 +171,12 @@ class Parking(
         player.sendMessage(Messages.line(unparkButton))
     }
 
+    /** 展示中の車は、合鍵では走らせられない、と [player] に伝える。 */
+    fun refuseSpare(player: Player) {
+        player.sendMessage(Messages.warn("この車は展示中です。"))
+        player.sendMessage(Messages.detail("展示をやめるにはマスターキーが必要です。"))
+    }
+
     /** 車 [id] を展示していれば、見た目を [look] に、クラクションの音を [horn] に変える。 */
     fun restyle(id: UUID, look: VehicleModel.Look, horn: VehicleModel.Horn?) {
         entries[id]?.display?.restyle(look, horn)
@@ -193,8 +199,11 @@ class Parking(
         if (isRepeated(player) || player.vehicle != null) return
         // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、車の情報を見せる。
         if (!player.isSneaking) {
-            val key = keys.read(player.inventory.itemInMainHand)
-            if (key != null && key.vehicleId == id) onKeyUsed(player, key) else entries[id]?.display?.let { board(player, it) }
+            val item = player.inventory.itemInMainHand
+            val key = keys.read(item)
+            if (key != null && key.vehicleId == id) return onKeyUsed(player, key)
+            entries[id]?.display?.let { board(player, it) }
+            if (keys.readSpare(item)?.vehicleId == id) refuseSpare(player)
             return
         }
         background.run({ repository.find(id) }) { result ->

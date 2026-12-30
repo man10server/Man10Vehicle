@@ -43,6 +43,9 @@ internal class ActiveVehicle(
     // だれも乗っていない状態が続いている秒数。
     var idleSeconds = 0
 
+    // 最後に車を出したか、運転席に座った人が使った合鍵。マスターキーを使ったなら null。
+    var spare: UUID? = null
+
     // [Vehicle.drivenDistance] のうち、走った記録として伝え終えた分。
     var reportedDistance = 0.0
 
@@ -89,6 +92,12 @@ class VehicleManager(
     /** 出ている車が、その車の鍵を手に持った人にスニークしながら右クリックされるたびに、その人と鍵を伝える先。 */
     var onSneakClicked: (Player, KeyData) -> Unit = { _, _ -> }
 
+    /** そのプレイヤーが持っている、その ID の車をいま運転できる合鍵を答える先。なければ null。 */
+    var spareHeldBy: (Player, UUID) -> UUID? = { _, _ -> null }
+
+    /** 出ている車の運転席に、合鍵を使って座ったたびに、その人と合鍵を伝える先。 */
+    var onSpareDriven: (Player, UUID) -> Unit = { _, _ -> }
+
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 
@@ -133,6 +142,15 @@ class VehicleManager(
 
     /** 出ている車 [id]。その車が出ていなければ null。 */
     fun vehicleOf(id: UUID): Vehicle? = byId[id]?.vehicle
+
+    /** 出ている車 [id] の運転席に座っている人。車が出ていないか、だれも座っていなければ null。 */
+    fun driverOf(id: UUID): Player? = byId[id]?.vehicle?.seats?.first()?.rider
+
+    /** 出ている、登録された車の ID。 */
+    val outIds: List<UUID> get() = entries.filter { it.bringer != STRESS }.map { it.key.vehicleId }
+
+    /** 出ている車 [id] を、最後に出したか運転した人が使った合鍵。マスターキーを使ったか、車が出ていなければ null。 */
+    fun spareOf(id: UUID): UUID? = byId[id]?.spare
 
     /** 展示している車 [id] を [vehicle]、それが占める範囲を [outline] として覚える。走っている車は、そこを通れなくなる。 */
     internal fun addFixture(id: UUID, vehicle: ParkedVehicle, outline: Outline) {
@@ -198,7 +216,8 @@ class VehicleManager(
     /**
      * [key] の車を [ground] に出す。車種は [model]、見た目は [look]、走行性能は [performance]、傷み具合は [condition]。
      * 前は [heading] を向き、[horn] があればそれがクラクションの音になる。
-     * 運転できるのは [key] を持っている人だけで、だれも乗らないまま [idleSeconds] 秒経つとしまわれる。
+     * 運転できるのは [key] かその合鍵を持っている人だけで、だれも乗らないまま [idleSeconds] 秒経つとしまわれる。
+     * 合鍵で出したなら、その ID を [spare] に渡す。
      * 1 人が同時に出せる車は 1 台なので、[bringer] が先に出していた車はしまう。しまった車があれば true を返す。
      */
     fun bringOut(
@@ -212,6 +231,7 @@ class VehicleManager(
         ground: Location,
         heading: Float,
         idleSeconds: Int,
+        spare: UUID? = null,
     ): Boolean {
         byId[key.vehicleId]?.let(::remove)
         val other = byBringer[bringer]
@@ -220,7 +240,7 @@ class VehicleManager(
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
         vehicle.obstacles = ::obstaclesNear
-        register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer))
+        register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer).also { it.spare = spare })
         // 出した人は、このあとすぐに乗ることが多い。
         if (model.seats.any { it.neck != null }) plugin.server.getPlayer(bringer)?.let(skins::prepare)
         return other != null
