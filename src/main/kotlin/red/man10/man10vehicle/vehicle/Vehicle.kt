@@ -254,13 +254,11 @@ class Vehicle private constructor(
     }
 
     /**
-     * ハンドルの切れ具合に合わせて、車の向きを変える。
-     * 曲がる角度は速度に比例する。止まったままでは回れず、後退中は逆に曲がる。本物の車と同じ。
+     * ハンドルの切れ具合に合わせて、車の向きを変える。前輪は切った分だけ向きを変えるが、速いほど車は外へふくらむ。
      */
     private fun turn() {
         if (steering == 0.0 || speed == 0.0) return
-        val turn = steering * performance.turnRate * speed / performance.maxSpeed
-        heading = Location.normalizeYaw(heading + turn.toFloat())
+        heading = Location.normalizeYaw(heading + performance.turnAt(speed, steering).toFloat())
     }
 
     /** 車体の傾きを 1 tick 分だけ進める。ウィリーを続けられなくなっていたら、やめて前輪を下ろす。 */

@@ -109,4 +109,22 @@ class SettingsTest {
         assertEquals(model.performance.braking, tuned.braking, 1e-9)
         assertEquals(model.performance, settings.performance(model, Tuning.STOCK))
     }
+
+    @Test
+    fun `曲がりやすさを強化すると、ふくらむ分だけが小さくなり、最小回転半径は変わらない`() {
+        val settings = parse(bundled)
+        val model = TestModels.model()
+        val top = model.performance.maxSpeed
+        // 最小回転半径は 5 m。最高速度での半径は、書いていないのでその 2.5 倍。
+        assertEquals(12.5, model.performance.turningRadiusAt(top), 1e-9)
+
+        val handling = settings.performance(model, Tuning.STOCK.with(Upgrade.HANDLING, 3))
+        assertEquals(5.0, handling.turningRadius, 1e-9)
+        assertEquals(5 + 7.5 / 3, handling.turningRadiusAt(top), 1e-9)
+
+        // 最高速度を強化しても、同じ速さでの曲がり方は変わらない。もっと速く走れば、その分ふくらむ。
+        val speed = settings.performance(model, Tuning.STOCK.with(Upgrade.SPEED, 3))
+        assertEquals(12.5, speed.turningRadiusAt(top), 1e-9)
+        assertEquals(5 + 7.5 * 1.5 * 1.5, speed.turningRadiusAt(speed.maxSpeed), 1e-9)
+    }
 }

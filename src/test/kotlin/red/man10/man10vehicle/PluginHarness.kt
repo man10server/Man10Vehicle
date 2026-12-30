@@ -234,11 +234,12 @@ class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : Player
         private val forward: Boolean = false,
         private val backward: Boolean = false,
         private val jump: Boolean = false,
+        private val right: Boolean = false,
     ) : Input {
         override fun isForward(): Boolean = forward
         override fun isBackward(): Boolean = backward
         override fun isLeft(): Boolean = false
-        override fun isRight(): Boolean = false
+        override fun isRight(): Boolean = right
         override fun isJump(): Boolean = jump
         override fun isSneak(): Boolean = false
         override fun isSprint(): Boolean = false

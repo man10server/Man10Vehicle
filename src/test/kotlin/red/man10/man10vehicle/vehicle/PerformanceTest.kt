@@ -9,7 +9,16 @@ class PerformanceTest {
     // 1 ブロック = 1 m、1 tick = 0.05 秒。
     private val hundred = 100 / 3.6 / 20
 
-    private val car = Performance.ofCatalog(maxSpeedKmh = 180.0, zeroTo100Seconds = 5.0, turningRadius = 10.0, brakingDistance = 40.0, engineBraking = 0.8)
+    private val car = catalog(turningRadiusAtMaxSpeed = 25.0)
+
+    private fun catalog(turningRadiusAtMaxSpeed: Double): Performance = Performance.ofCatalog(
+        maxSpeedKmh = 180.0,
+        zeroTo100Seconds = 5.0,
+        turningRadius = 10.0,
+        turningRadiusAtMaxSpeed = turningRadiusAtMaxSpeed,
+        brakingDistance = 40.0,
+        engineBraking = 0.8,
+    )
 
     /** [speed] から [until] になるまで [step] を続けたときの、tick 数と進んだ距離。 */
     private fun drive(speed: Double, until: (Double) -> Boolean, step: (Double) -> Double): Pair<Int, Double> {
@@ -44,10 +53,34 @@ class PerformanceTest {
         assertEquals(-180 / 72.0 * 0.375, car.speedAfter(-180 / 72.0 * 0.375, throttle = -1, brake = false), 1e-9)
     }
 
+    /** ハンドルを [steering] だけ切ったまま、速度 [speed] で 1 周する円の半径。 */
+    private fun Performance.circle(speed: Double, steering: Double = 1.0): Double = 360 / turnAt(speed, steering) * speed / (2 * Math.PI)
+
     @Test
-    fun `最高速度で 1 周する円の半径は、書いた値になる`() {
-        val ticks = 360 / car.turnRate
-        assertEquals(10.0, ticks * car.maxSpeed / (2 * Math.PI), 1e-9)
+    fun `曲がる円の半径は、ゆっくりなら最小回転半径、最高速度なら書いた値になる`() {
+        assertEquals(10.0, car.circle(1e-6), 1e-6)
+        assertEquals(25.0, car.circle(car.maxSpeed), 1e-9)
+        // ふくらむ分は、速度の 2 乗に比例する。半分の速さなら 1/4。
+        assertEquals(10 + 15 / 4.0, car.circle(car.maxSpeed / 2), 1e-9)
+    }
+
+    @Test
+    fun `ハンドルを半分だけ切ると、どの速さでも半径は 2 倍になる`() {
+        assertEquals(20.0, car.circle(1e-6, steering = 0.5), 1e-6)
+        assertEquals(50.0, car.circle(car.maxSpeed, steering = 0.5), 1e-9)
+    }
+
+    @Test
+    fun `2 つの半径が同じなら、どの速さでも同じ半径で曲がる`() {
+        val sticky = catalog(turningRadiusAtMaxSpeed = 10.0)
+        assertEquals(10.0, sticky.circle(sticky.maxSpeed / 3), 1e-9)
+        assertEquals(10.0, sticky.circle(sticky.maxSpeed), 1e-9)
+    }
+
+    @Test
+    fun `止まったままでは回れず、後退中は逆に曲がる`() {
+        assertEquals(0.0, car.turnAt(0.0, 1.0))
+        assertEquals(-car.turnAt(0.5, 1.0), car.turnAt(-0.5, 1.0), 1e-9)
     }
 
     @Test

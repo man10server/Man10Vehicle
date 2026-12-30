@@ -7,8 +7,10 @@ import kotlin.math.min
 data class Performance(
     val maxSpeed: Double,
     val acceleration: Double,
-    /** 最高速度で走っているときに 1 tick で曲がる角度（度）。遅いほど比例して小さくなるので、その場では回れない。 */
-    val turnRate: Double,
+    /** 最小回転半径（ブロック）。ハンドルをいっぱいに切って、ごくゆっくり走ったときに描く円の半径。 */
+    val turningRadius: Double,
+    /** 曲がるときの踏ん張り。大きいほど、速く走っても外へふくらまない。無限大なら、どの速さでも [turningRadius] で曲がる。 */
+    val grip: Double,
     /** ブレーキをかけている間、または進行方向と逆に入力している間の減速の強さ。 */
     val braking: Double,
     /** アクセルもブレーキも踏んでいない間の減速の強さ（エンジンブレーキ）。運転手が降りた後の車も、この強さで減速する。 */
@@ -31,21 +33,38 @@ data class Performance(
         }
     }
 
+    /** 速度 [speed] でハンドルをいっぱいに切ったときに描く円の半径（ブロック）。速いほど外へふくらむ（アンダーステア）。 */
+    fun turningRadiusAt(speed: Double): Double = turningRadius + speed * speed / grip
+
+    /**
+     * 速度 [speed] で、ハンドルを [steering]（左いっぱいの -1 から右いっぱいの 1）だけ切っているとき、1 tick で曲がる角度（度）。
+     * 止まったままでは回れず、後退中は逆に曲がる。
+     */
+    fun turnAt(speed: Double, steering: Double): Double = steering * Math.toDegrees(speed / turningRadiusAt(speed))
+
     companion object {
         /**
          * 車の諸元表と同じ見方で書いた値から、走行性能を作る。1 ブロックを 1 m として換算する。
          * [maxSpeedKmh] は最高速度（km/h）、[zeroTo100Seconds] は 0→100 km/h にかかる秒数、
-         * [turningRadius] は最小回転半径（m）、[brakingDistance] は 100 km/h から止まるまでの距離（m）、
-         * [engineBraking] はアクセルを離したときの減速（m/s²）。
+         * [turningRadius] は最小回転半径（m）、[turningRadiusAtMaxSpeed] は最高速度で曲がったときの回転半径（m）、
+         * [brakingDistance] は 100 km/h から止まるまでの距離（m）、[engineBraking] はアクセルを離したときの減速（m/s²）。
          * 加速とブレーキは、最高速度が 100 km/h に届かない車でも、同じ強さとして読む。
          */
-        fun ofCatalog(maxSpeedKmh: Double, zeroTo100Seconds: Double, turningRadius: Double, brakingDistance: Double, engineBraking: Double): Performance {
+        fun ofCatalog(
+            maxSpeedKmh: Double,
+            zeroTo100Seconds: Double,
+            turningRadius: Double,
+            turningRadiusAtMaxSpeed: Double,
+            brakingDistance: Double,
+            engineBraking: Double,
+        ): Performance {
             val maxSpeed = maxSpeedKmh / KMH_PER_SPEED
             return Performance(
                 maxSpeed = maxSpeed,
                 acceleration = HUNDRED / zeroTo100Seconds / TICKS_PER_SECOND,
-                // 最高速度で 1 tick に進む弧の、中心から見た角度。
-                turnRate = Math.toDegrees(maxSpeed / turningRadius),
+                turningRadius = turningRadius,
+                // 最高速度で、ちょうど turningRadiusAtMaxSpeed までふくらむ強さ。2 つの半径が同じなら無限大で、ふくらまない。
+                grip = maxSpeed * maxSpeed / (turningRadiusAtMaxSpeed - turningRadius),
                 // 一定の強さで減速して、v² ÷ (2 × 距離) の減速度。
                 braking = HUNDRED * HUNDRED / (2 * brakingDistance),
                 coasting = engineBraking / (TICKS_PER_SECOND * TICKS_PER_SECOND),
