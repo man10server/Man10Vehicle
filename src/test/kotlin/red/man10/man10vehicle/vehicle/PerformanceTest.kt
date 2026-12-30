@@ -53,6 +53,20 @@ class PerformanceTest {
         assertEquals(-180 / 72.0 * 0.375, car.speedAfter(-180 / 72.0 * 0.375, throttle = -1, brake = false), 1e-9)
     }
 
+    @Test
+    fun `サーキットモードで変わるのは、前に走るときの最高速度だけ`() {
+        val top = 180 / 72.0
+        val boosted = car.copy(boost = 4.0)
+        assertEquals(top * 4, boosted.topSpeed, 1e-9)
+        assertEquals(top * 4, boosted.speedAfter(top * 4, throttle = 1, brake = false), 1e-9)
+        assertEquals(-top * 0.375, boosted.speedAfter(-top * 0.375, throttle = -1, brake = false), 1e-9)
+        for (speed in listOf(0.0, top / 2)) {
+            assertEquals(car.speedAfter(speed, throttle = 1, brake = false), boosted.speedAfter(speed, throttle = 1, brake = false), 1e-9)
+            assertEquals(car.speedAfter(speed, throttle = 0, brake = true), boosted.speedAfter(speed, throttle = 0, brake = true), 1e-9)
+            assertEquals(car.turnAt(speed, 1.0), boosted.turnAt(speed, 1.0), 1e-9)
+        }
+    }
+
     /** ハンドルを [steering] だけ切ったまま、速度 [speed] で 1 周する円の半径。 */
     private fun Performance.circle(speed: Double, steering: Double = 1.0): Double = 360 / turnAt(speed, steering) * speed / (2 * Math.PI)
 

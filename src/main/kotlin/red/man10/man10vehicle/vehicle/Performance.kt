@@ -5,6 +5,10 @@ import kotlin.math.min
 
 /** 車の走行性能。速度の単位はブロック/tick、速度を変える量の単位はブロック/tick²。 */
 data class Performance(
+    /**
+     * ふだんの最高速度。後退の速さ、ぶつかった強さ、車体の傾き方は、サーキットモードでもこの速さを基準にする。
+     * 前に走って出せる速さは [topSpeed]。
+     */
     val maxSpeed: Double,
     val acceleration: Double,
     /** 最小回転半径（ブロック）。ハンドルをいっぱいに切って、ごくゆっくり走ったときに描く円の半径。 */
@@ -15,7 +19,12 @@ data class Performance(
     val braking: Double,
     /** アクセルもブレーキも踏んでいない間の減速の強さ（エンジンブレーキ）。運転手が降りた後の車も、この強さで減速する。 */
     val coasting: Double,
+    /** 前に走るときの最高速度に掛ける倍率。サーキットモードのワールドでだけ 1 より大きい。 */
+    val boost: Double = 1.0,
 ) {
+    /** 前に走って出せる、一番速い速度。 */
+    val topSpeed: Double get() = maxSpeed * boost
+
     /**
      * いまの速度が [speed] のとき、1 tick 後の速度を返す。
      * [throttle] は前進が 1、後退が -1、入力なしが 0。[brake] はブレーキ。
@@ -25,7 +34,7 @@ data class Performance(
         return when {
             brake -> slowedBy(braking)
             // 進行方向と逆の入力は、まずブレーキとして働く。
-            throttle > 0 -> if (speed < 0) slowedBy(braking) else min(speed + acceleration, maxSpeed)
+            throttle > 0 -> if (speed < 0) slowedBy(braking) else min(speed + acceleration, topSpeed)
             throttle < 0 -> if (speed > 0) slowedBy(braking) else max(speed - acceleration, -maxSpeed * REVERSE_RATIO)
             // アクセルを離しただけなら、実車のように、ゆっくり減速する。走っている途中で運転手が降りた車も同じで、
             // ブレーキはかからず、そのまま進んでいく。

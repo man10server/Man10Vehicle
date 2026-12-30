@@ -48,6 +48,11 @@ class VehicleManagerTest {
     }
 
     @Test
+    fun `サーキットモードでないワールドでは、最高速度は変わらない`() {
+        assertEquals(harness.model.performance, drive("a", 0.0).performance)
+    }
+
+    @Test
     fun `だれも乗っていない車は、決めた時間が経つとしまわれる`() {
         val player = TestPlayer()
         val key = harness.deliver(player)
