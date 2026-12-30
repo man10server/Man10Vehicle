@@ -72,13 +72,12 @@ internal class VehicleEntities private constructor(
     private var shown = Stance(heading, 0.0, 0.0, Tilt.UPRIGHT)
     private var ticks = 0
 
-    // 車体に最後に伝えた向きと、1 つ前の tick の車の向き・その tick に曲がった角度（度）。
+    // 車体に最後に伝えた向きと、1 つ前の tick の車の向き。
     private var aimed = heading
     private var headingBefore = heading
-    private var turnBefore = 0f
 
-    // 1 つ前の tick に、曲がる角度が変わった量（度）。
-    private var changeBefore = 0f
+    // 1 つ前の tick に、同じ操作が続けばこの tick に曲がるはずだった角度（度）。曲がっていなければ NaN。
+    private var turnExpected = Float.NaN
 
     // 1 つ前の tick の前輪の切れ角と、ハンドルに最後に伝えた切れ角（度）。
     private var lockBefore = 0.0
@@ -213,9 +212,9 @@ internal class VehicleEntities private constructor(
     /**
      * タイヤを 1 tick 分転がし、前輪をハンドルの切れ具合 [steering]（-1 から 1）に合わせてから、車体とタイヤをいまの姿勢で描き直す。
      * [speed] は車の速度。タイヤを描き直すのは [stanceTicks] tick ごとで、[now] ならすぐに描き直す。
-     * 車体の向きは [aimBody] が決める。
+     * 車体の向きは [aimBody] が決める。[turns] は、いまの操作が続いたときに、次の tick から 1 tick ごとに曲がる角度（度）。
      */
-    fun animate(speed: Double, steering: Double, now: Boolean) {
+    fun animate(speed: Double, steering: Double, turns: Sequence<Float>, now: Boolean) {
         model.wheels?.let { spec ->
             roll = (roll + (speed / spec.radius).coerceIn(-MAX_ROLL, MAX_ROLL)) % (Math.PI * 2)
             // 傾いて曲がるバイクは、深く傾けるほど、ハンドルをあまり切らない。
@@ -223,7 +222,7 @@ internal class VehicleEntities private constructor(
             lock = steering * VehicleGeometry.MAX_LOCK * (1 - straightened)
         }
         val due = now || ++ticks % stanceTicks == 0
-        aimBody(due, now)
+        aimBody(turns, due, now)
         if (!due) return
         // ハンドルは、車体と同じ tick に、同じ時間をかけて動かす（turnBody）。車体が回っていない間に
         // 前輪の切れ角だけが変わったら、ここで動かす。
@@ -246,17 +245,16 @@ internal class VehicleEntities private constructor(
     }
 
     /**
-     * 車体を、車のいまの向きに合わせて回す。毎 tick 呼ぶ。[due] は描き直す間隔が来た tick かどうか、
-     * [now] はすぐにいまの向きへ合わせるかどうか。
+     * 車体を、車のいまの向きに合わせて回す。毎 tick 呼ぶ。[turns] はこの先 1 tick ごとに曲がる角度（度）、
+     * [due] は描き直す間隔が来た tick かどうか、[now] はすぐにいまの向きへ合わせるかどうか。
      *
      * クライアントは、向きを伝え直されるたびに、最後に描いた角度から回し直す。その間に進んでいたはずの
      * 1 フレーム分の回転が消えるので、伝え直すたびに車体の回転が一瞬止まる。乗っている人の視線は止まらずに
      * 回るため、短い間隔で伝え直すと、旋回中の車体が視線に対して細かく震えて見える。
      *
-     * そこで、同じ調子で曲がり続けている間は、最長 [Sweep.MAX_TICKS] tick 先の向きまでを 1 回で伝えて、伝え直す回数を減らす。
-     * 「同じ調子」には、曲がる速さが一定の割合で変わり続けている間も含める。曲がる角度は車の速度に比例するので、
-     * 加速している間も、アクセルを離して減速している間も、曲がる速さは毎 tick 同じだけ変わる。
-     * クライアントは伝えた向きまで一定の速さで回すので、その間は、途中の向きが少しずれる。
+     * そこで、同じ操作で曲がり続けている間は、最長 [Sweep.MAX_TICKS] tick 先の向きまでを 1 回で伝えて、伝え直す回数を減らす。
+     * 曲がる速さは車の速度で決まり、比例はしない。先の向きは、これまでの変わり方から見積もらず、[turns] を足して求める。
+     * クライアントは伝えた向きまで一定の速さで回すので、加速や減速をしている間は、途中の向きが少しずれる。
      * ずれが [Sweep.MAX_BEND] 度までに収まる長さで区切って伝える。
      * 計画から外れたら、すぐにいまの向きを伝え直す。車体はいつも [stanceTicks] tick 前の向きを描いているので、
      * 通信の遅れがそれより短ければ、伝え直しが届く前に車体が回りすぎることはない。
@@ -268,14 +266,13 @@ internal class VehicleEntities private constructor(
      * ハンドルは車体と一緒に動かすので、ハンドルを切っている途中（前輪の切れ角が変わっている間）も、まとめて回さない。
      * 車体の傾きが変わっている間も同じ。
      */
-    private fun aimBody(due: Boolean, now: Boolean) {
+    private fun aimBody(turns: Sequence<Float>, due: Boolean, now: Boolean) {
         val turn = Location.normalizeYaw(heading - headingBefore)
         val steered = (steeringParts.isNotEmpty() && lock != lockBefore) || tilt != tiltBefore
-        val change = turn - turnBefore
-        val steady = turn != 0f && abs(change - changeBefore) < STEADY_TURN && !steered
+        // 前の tick から、同じ操作のまま曲がっているか。
+        val steady = abs(turn - turnExpected) < STEADY_TURN && !steered
         headingBefore = heading
-        turnBefore = turn
-        changeBefore = change
+        turnExpected = if (turn == 0f) Float.NaN else turns.firstOrNull() ?: Float.NaN
         lockBefore = lock
         tiltBefore = tilt
         val nanos = System.nanoTime()
@@ -290,7 +287,7 @@ internal class VehicleEntities private constructor(
             // 途中から見え始めた人には、先の向きがそのまま描かれている。いまの向きを伝え直して、合わせる。
             val upset = now || steered || abs(sweeping.ahead(ticks, nanos)) >= MAX_AHEAD || body.trackedBy.size != sweeping.viewers
             if (!drifted && !upset && ticks < sweeping.renewAt) return
-            // 曲がる速さの変わり方だけが変わった（最高速度に届いた、アクセルを離した、など）。いまの向きを伝え直して
+            // 曲がる速さの変わり方だけが変わった（アクセルを離した、ブレーキをかけた、など）。いまの向きを伝え直して
             // 回り切るのを待つと、その間、車体が止まって見える。まだ曲がっているなら、止めずに回し直す。
             // 曲がり方を確かめられないまま回し直した計画が、すぐにまた外れるようなら、曲がり方が落ち着いていない。
             // 毎 tick 伝え直すことにならないよう、やめておく。
@@ -304,16 +301,16 @@ internal class VehicleEntities private constructor(
             return
         }
 
-        // 変わり方が続いているとは言えない間は、いまの速さのまま曲がるとみなす。
-        // 向きの値の丸めで出る、ごく小さな変化も数えない。先まで延ばすと、その分だけ計画がずれていく。
-        val bend = if (steady && abs(change) >= STEADY_TURN) change else 0f
-        val length = Sweep.length(turn, bend, stanceTicks)
-        if ((steady || rerouted) && calm >= CALM_TICKS && length >= (stanceTicks + RENEW_MARGIN) * 2) {
-            // 回り切って止まる前に、次を伝える。
-            val plan = Sweep(heading, turn, bend, !steady, ticks, nanos, ticks + length - stanceTicks - RENEW_MARGIN, body.trackedBy.size)
-            sweep = plan
-            turnBody(plan.headingAt(ticks + length - stanceTicks), length)
-            return
+        if ((steady || rerouted) && calm >= CALM_TICKS) {
+            val path = Sweep.path(turns)
+            val length = Sweep.length(turn, path, stanceTicks)
+            if (length >= (stanceTicks + RENEW_MARGIN) * 2) {
+                // 回り切って止まる前に、次を伝える。
+                val plan = Sweep(heading, path, !steady, ticks, nanos, ticks + length - stanceTicks - RENEW_MARGIN, body.trackedBy.size)
+                sweep = plan
+                turnBody(plan.headingAt(ticks + length - stanceTicks), length)
+                return
+            }
         }
         if (sweeping != null) {
             // 続きをまとめて回せない。短い間隔で伝える、いつものやり方に戻す。
@@ -408,7 +405,7 @@ internal class VehicleEntities private constructor(
         // 「次の描き直しまでの時間」と「回すのにかける時間」が同じなら、毎 tick 送るのと変わらない滑らかさになる。
         private const val HEADING_TICKS = 2
 
-        // 曲がる速さが同じとみなす差（度/tick）。
+        // 見込みどおりに曲がったとみなす差（度/tick）。
         private const val STEADY_TURN = 0.001f
 
         // まとめて回している間に、車の向きが計画から何度ずれたら、計画をやめて伝え直すか。

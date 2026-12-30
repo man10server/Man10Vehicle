@@ -192,7 +192,7 @@ class Vehicle private constructor(
         if (!entities.isValid) return null
         val lit = signal.tick(headlights)
         val controls = driverControls() ?: autopilot
-        steer(controls?.steer ?: 0, steeringTicks)
+        steering = steered(steering, controls?.steer ?: 0, steeringTicks)
         if (controls == null && speed == 0.0 && fallSpeed == 0.0) {
             // だれも操作していない車が止まっている。位置は変わらないので、見た目だけを落ち着かせる。
             braking = false
@@ -204,15 +204,14 @@ class Vehicle private constructor(
             entities.moveTo(x, y, z, heading, tilt)
             entities.light(braking, lit)
             // ハンドルを離すと前輪はまっすぐに戻る。タイヤを、止まった位置で描いておく。
-            entities.animate(speed, steering, now = true)
+            entities.animate(speed, steering, emptySequence(), now = true)
             return null
         }
         idleTicks = 0
         // 「止まろうとしている」のは、ブレーキをかけているときと、進行方向と逆に入力しているとき。
         braking = controls != null && (controls.brake || controls.throttle * speed < 0)
-        val throttle = if (controls == null || immobile) 0 else controls.throttle
         val carried = speed
-        speed = performance.speedAfter(speed, throttle, brake = controls?.brake == true)
+        speed = accelerated(speed, controls)
 
         val world = entities.world
         val previousHeading = heading
@@ -229,7 +228,7 @@ class Vehicle private constructor(
         entities.moveTo(x, y, z, heading, tilt)
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
         entities.light(braking, lit)
-        entities.animate(speed, steering, now = false)
+        entities.animate(speed, steering, turnsAhead(controls, steeringTicks), now = false)
         return if (hit > 0.0 || fall > 0.0) Impact(hit, fall, struckVehicle, struck) else null
     }
 
@@ -242,16 +241,34 @@ class Vehicle private constructor(
     private fun axis(positive: Boolean, negative: Boolean): Int = (if (positive) 1 else 0) - (if (negative) 1 else 0)
 
     /**
-     * ハンドルを、押されているキー [toward]（-1・0・1）の向きへ、1 tick 分だけ切る。
+     * ハンドルを、[from] から、押されているキー [toward]（-1・0・1）の向きへ、1 tick 分だけ切ったときの切れ具合。
      * [ticks] tick 押し続けると、まっすぐからいっぱいまで切れる。軽く押せば少しだけ切れるので、細かい向きの調整ができる。
      * キーを離したときと、逆に切り返すときは、[STEERING_RETURN] 倍の速さで戻す。戻りが遅いと、曲がり終わっても曲がり続けてしまう。
      */
-    private fun steer(toward: Int, ticks: Int) {
+    private fun steered(from: Double, toward: Int, ticks: Int): Double {
         val step = 1.0 / ticks
-        val returning = toward == 0 || steering * toward < 0
+        val returning = toward == 0 || from * toward < 0
         val reach = if (returning) step * STEERING_RETURN else step
-        steering += (toward - steering).coerceIn(-reach, reach)
+        return from + (toward - from).coerceIn(-reach, reach)
     }
+
+    /**
+     * このまま [controls] の操作を続けて、何にもぶつからずに走ったときに、次の tick から 1 tick ごとに曲がる角度（度）。
+     * どこまでも続く。
+     */
+    internal fun turnsAhead(controls: Controls?, steeringTicks: Int): Sequence<Float> = sequence {
+        var steering = this@Vehicle.steering
+        var speed = this@Vehicle.speed
+        while (true) {
+            steering = steered(steering, controls?.steer ?: 0, steeringTicks)
+            speed = accelerated(speed, controls)
+            yield(performance.turnAt(speed, steering).toFloat())
+        }
+    }
+
+    /** [controls] の操作をしているとき、速度 [speed] の車の、1 tick 後の速度。動けない車は、アクセルが利かない。 */
+    private fun accelerated(speed: Double, controls: Controls?): Double =
+        performance.speedAfter(speed, if (controls == null || immobile) 0 else controls.throttle, brake = controls?.brake == true)
 
     /**
      * ハンドルの切れ具合に合わせて、車の向きを変える。前輪は切った分だけ向きを変えるが、速いほど車は外へふくらむ。
