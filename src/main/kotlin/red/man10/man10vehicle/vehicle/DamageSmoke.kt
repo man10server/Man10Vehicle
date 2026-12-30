@@ -13,8 +13,8 @@ import kotlin.random.Random
  */
 internal object DamageSmoke {
 
-    /** 煙を出す間隔（tick）。 */
-    const val INTERVAL_TICKS = 2
+    /** 煙を出す間隔（tick）。粒の数は、短くするほど増える。 */
+    const val INTERVAL_TICKS = 3
 
     /** 車体の傷み具合の見た目。 */
     enum class Level { NONE, SMOKE, EMBERS }
