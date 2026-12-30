@@ -34,8 +34,8 @@ class Vehicle private constructor(
     enum class Liquid { WATER, LAVA }
 
     /**
-     * 1 tick の間に車がぶつかったもの。[speed] は行く手の何かに当たったときの速さ（最高速度に対する割合）、
-     * [fall] は着地するまでに落ちた高さ（ブロック）。当たっていない・落ちていないほうは 0。
+     * 1 tick の間に車がぶつかったもの。[speed] は行く手の何かに当たったときの速さ（ふだんの最高速度に対する割合。
+     * サーキットモードでは 1 を超える）、[fall] は着地するまでに落ちた高さ（ブロック）。当たっていない・落ちていないほうは 0。
      * [vehicle] は、行く手を塞いだのがほかの車だったかどうか。[struck] は、その車が走れる車なら、その車
      * （展示している車に塞がれたときは null）。
      */
@@ -305,7 +305,7 @@ class Vehicle private constructor(
     /**
      * いまの向きへ、いまの速度の分だけ水平に進める。行く手を塞がれたら、その手前で止める。
      * [carried] はこの tick に入る前の速度、[previousHeading] は曲がる前の向き。
-     * ぶつかった速さ（最高速度に対する割合）を返す。ぶつからなければ 0。
+     * ぶつかった速さ（ふだんの最高速度に対する割合）を返す。ぶつからなければ 0。
      */
     private fun advance(world: World, carried: Double, previousHeading: Float): Double {
         struckVehicle = false

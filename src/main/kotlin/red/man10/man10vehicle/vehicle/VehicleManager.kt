@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Location
 import org.bukkit.Sound
+import org.bukkit.World
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
@@ -214,7 +215,7 @@ class VehicleManager(
         byId[key.vehicleId]?.let(::remove)
         val other = byBringer[bringer]
         other?.let(::remove)
-        val vehicle = Vehicle.spawn(model, look, performance, ground, heading, settings.current.wheelUpdateTicks)
+        val vehicle = Vehicle.spawn(model, look, performance.inWorld(ground.world), ground, heading, settings.current.wheelUpdateTicks)
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
         vehicle.obstacles = ::obstaclesNear
@@ -241,7 +242,7 @@ class VehicleManager(
         repeat(count) {
             val ground = center.clone().add(places.nextDouble(-STRESS_SPREAD, STRESS_SPREAD), 0.0, places.nextDouble(-STRESS_SPREAD, STRESS_SPREAD))
             val heading = places.nextDouble(-180.0, 180.0).toFloat()
-            val vehicle = Vehicle.spawn(model, look, performance, ground, heading, settings.current.wheelUpdateTicks)
+            val vehicle = Vehicle.spawn(model, look, performance.inWorld(ground.world), ground, heading, settings.current.wheelUpdateTicks)
             vehicle.autopilot = autopilot
             // toughness が 1 なら衝突は決してダメージにならない。登録のない車なので、合う鍵も存在しない。
             val untouchable = Condition(Int.MAX_VALUE, 0, toughness = 1.0)
@@ -259,9 +260,12 @@ class VehicleManager(
     /** 車 [id] が出ていれば、走行性能を [performance] に、衝突がダメージにならない確率を [toughness] に変える。 */
     fun retune(id: UUID, performance: Performance, toughness: Double) {
         val active = byId[id] ?: return
-        active.vehicle.performance = performance
+        active.vehicle.performance = performance.inWorld(active.vehicle.location.world)
         active.condition.toughness = toughness
     }
+
+    /** この性能の車が、[world] で出せる性能。サーキットモードのワールドでは、最高速度が上がる。 */
+    private fun Performance.inWorld(world: World): Performance = copy(boost = settings.current.boostIn(world))
 
     /** 車 [id] が出ていれば、見た目を [look] に、クラクションの音を [horn] に変える。 */
     fun restyle(id: UUID, look: VehicleModel.Look, horn: VehicleModel.Horn?) {

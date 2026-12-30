@@ -38,6 +38,11 @@ data class ParkingSpec(val worlds: List<String>, val limit: Int) {
     fun allows(world: World): Boolean = worlds.any { it.equals(world.name, ignoreCase = true) }
 }
 
+/**
+ * サーキットモードの設定。[worlds] はサーキットモードにするワールドの名前、[speed] はそこで前に走るときの最高速度に掛ける倍率。
+ */
+data class CircuitSpec(val worlds: List<String>, val speed: Double)
+
 data class Settings(
     val mysql: MysqlSettings,
     /** だれも乗っていない車を出したままにしておく時間（秒）。 */
@@ -55,7 +60,7 @@ data class Settings(
     private val upgrades: Map<Upgrade, UpgradeSpec>,
     /** 強化のレベルを下げる費用。そのレベルに上げたときの費用に対する割合で表す。 */
     val downgradeRate: Double,
-    /** 何かにぶつかった車がダメージを受ける速さの下限。その車の最高速度に対する割合で表す。 */
+    /** 何かにぶつかった車がダメージを受ける速さの下限。その車のふだんの最高速度に対する割合で表す。 */
     val crashSpeed: Double,
     /** 着地で車がダメージを受ける、最小の落下距離（ブロック）。 */
     val fallHeight: Double,
@@ -74,10 +79,14 @@ data class Settings(
     /** 車を使えるワールドの名前（config.yml に書かれたとおり）。ほかのワールドでは車を出せない。 */
     val allowedWorlds: List<String>,
     val parking: ParkingSpec,
+    val circuit: CircuitSpec,
 ) {
 
     /** [world] で車を使えるか。ワールド名の大文字と小文字は区別しない。 */
     fun allows(world: World): Boolean = allowedWorlds.any { it.equals(world.name, ignoreCase = true) }
+
+    /** [world] で、車の最高速度に掛ける倍率。サーキットモードのワールドでなければ 1。ワールド名の大文字と小文字は区別しない。 */
+    fun boostIn(world: World): Double = if (circuit.worlds.any { it.equals(world.name, ignoreCase = true) }) circuit.speed else 1.0
 
     /** config.yml で [id] という名前の車種。その名前の車種がなければ null。 */
     fun model(id: String): VehicleModel? = models[id]
@@ -252,6 +261,9 @@ data class Settings(
             require(scrapRepairRate >= 0.0) { "repair.scrap_rate は 0 以上にしてください（現在の値: $scrapRepairRate）" }
             val parking = ParkingSpec(config.getStringList("parking.worlds"), config.getInt("parking.limit"))
             require(parking.limit >= 0) { "parking.limit は 0 以上にしてください（現在の値: ${parking.limit}）" }
+            // 項目のない config.yml（この設定ができる前のもの）では、どのワールドもサーキットモードにしない。
+            val circuit = CircuitSpec(config.getStringList("circuit_worlds"), config.getDouble("circuit_speed", 4.0))
+            require(circuit.speed in 1.0..MAX_CIRCUIT_SPEED) { "circuit_speed は 1〜${MAX_CIRCUIT_SPEED.toInt()} にしてください（現在の値: ${circuit.speed}）" }
             return Settings(
                 mysql,
                 idleSeconds,
@@ -275,6 +287,7 @@ data class Settings(
                 paint,
                 config.getStringList("allowed_worlds"),
                 parking,
+                circuit,
             )
         }
 
@@ -292,6 +305,9 @@ data class Settings(
         // これより間隔を空けると、速く走るタイヤが 1 回の表示の間に半回転以上進み、逆向きに回っているように見える。
         private const val MAX_WHEEL_UPDATE_TICKS = 5
         private const val MAX_STEERING_TICKS = 40
+
+        // サーキットモードの倍率の上限。車が 1 tick に進む道のりは細かく区切って調べるので、桁を間違えるとサーバーが重くなる。
+        private const val MAX_CIRCUIT_SPEED = 10.0
 
         // 明かりを車の位置に合わせる間隔の上限（1 秒）。これより空けると、明かりが車から大きく遅れる。
         private const val MAX_GLOW_UPDATE_TICKS = 20

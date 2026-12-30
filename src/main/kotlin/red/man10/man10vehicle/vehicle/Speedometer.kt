@@ -44,7 +44,7 @@ internal object Speedometer {
         val now = Bukkit.getCurrentTick()
         if (velocity == 0.0 || now < active.meterHeldUntil) return
         val driver = vehicle.seats.first().rider ?: return
-        val share = abs(velocity) / vehicle.performance.maxSpeed
+        val share = abs(velocity) / vehicle.performance.topSpeed
         val lit = (share * SPEED_SEGMENTS).roundToInt().coerceIn(0, SPEED_SEGMENTS)
         val color = when {
             share > 0.9 -> NamedTextColor.RED

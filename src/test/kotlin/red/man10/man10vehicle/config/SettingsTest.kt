@@ -56,13 +56,14 @@ class SettingsTest {
         val settings = Settings.parse(
             YamlConfiguration().apply {
                 loadFromString(bundled)
-                for (key in listOf("mysql.enabled", "upgrades.downgrade_rate", "steering_ticks", "turn_view", "key", "crash.sink_depth", "repair.scrap_rate")) set(key, null)
+                for (key in listOf("mysql.enabled", "upgrades.downgrade_rate", "steering_ticks", "turn_view", "key", "crash.sink_depth", "repair.scrap_rate", "circuit_worlds", "circuit_speed")) set(key, null)
             },
             emptyMap(),
         )
         assertTrue(settings.mysql.enabled)
         assertEquals(Material.GOLDEN_HOE, settings.key.material)
         assertEquals(1.0, settings.sinkDepth)
+        assertEquals(CircuitSpec(emptyList(), 4.0), settings.circuit)
         assertEquals(Cost(0.0, 2), settings.scrapCost(TestModels.model()))
     }
 
@@ -74,6 +75,8 @@ class SettingsTest {
         assertTrue(errorOf("paint: { cost: { gold: 1 } }").startsWith("paint.cost"))
         assertTrue(errorOf("upgrades: { speed: { effects: [1.0, 1.1], costs: [] } }").startsWith("upgrades.speed.costs"))
         assertTrue(errorOf("upgrades: { toughness: { effects: [0.0, 1.5] } }").startsWith("upgrades.toughness.effects"))
+        assertTrue(errorOf("circuit_speed: 0.5").startsWith("circuit_speed"))
+        assertTrue(errorOf("circuit_speed: 40").startsWith("circuit_speed"))
     }
 
     @Test
