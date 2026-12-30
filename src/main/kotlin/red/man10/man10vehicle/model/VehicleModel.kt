@@ -38,7 +38,7 @@ class VehicleModel(
     val riderScale: Double,
     /** 何も強化していないときの走行性能。 */
     val performance: Performance,
-    /** 車体の耐久力。ダメージを受ける衝突に何回まで耐えるか。 */
+    /** 車体の耐久力。受けたダメージの合計がここに届くと廃車になる。ふだんの走りでは、衝突 1 回のダメージは 1。 */
     val durability: Int,
     /** この車種の強化の費用は、基本の費用のこの倍数になる。 */
     val priceMultiplier: Double,

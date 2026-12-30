@@ -17,10 +17,11 @@ import red.man10.man10vehicle.model.VehicleModel
 import java.util.UUID
 import java.util.logging.Level
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * 車体の傷み具合。[durability] 回の衝突に耐えられるうち、[damage] 回のダメージをすでに受けている。
+ * 車体の傷み具合。[durability] の耐久力のうち、[damage] の分のダメージをすでに受けている。
  * [toughness] は、衝突してもダメージにならない確率。
  */
 class Condition(val durability: Int, var damage: Int, var toughness: Double) {
@@ -76,8 +77,8 @@ class VehicleManager(
     private val areas: DrivingAreas?,
 ) {
 
-    /** 衝突で車にダメージが入るたびに、車の ID を伝える先。 */
-    var onDamaged: (UUID) -> Unit = {}
+    /** 衝突で車にダメージが入るたびに、車の ID とダメージの大きさを伝える先。 */
+    var onDamaged: (UUID, Int) -> Unit = { _, _ -> }
 
     /** 車が廃車になるたびに、その ID と耐久力を伝える先。 */
     var onWrecked: (UUID, Int) -> Unit = { _, _ -> }
@@ -277,7 +278,7 @@ class VehicleManager(
     /** 出ている車 [id] が受けているダメージ。出ていなければ 0。 */
     fun damageOf(id: UUID): Int = byId[id]?.condition?.damage ?: 0
 
-    /** 車 [id] が出ていれば、ダメージを [damage] 回分直す。修理を保存している間に受けたダメージは、残しておく。 */
+    /** 車 [id] が出ていれば、ダメージを [damage] だけ直す。修理を保存している間に受けたダメージは、残しておく。 */
     fun repair(id: UUID, damage: Int) {
         val active = byId[id] ?: return
         active.condition.damage -= damage
@@ -360,6 +361,7 @@ class VehicleManager(
 
     /**
      * [active] が [impact] の強さで何かにぶつかった。強さに応じて、ダメージを与えるか、音だけ鳴らす。
+     * ダメージは、強く当たるほど大きい（[crashDamage]）。落下のダメージは、高さによらず 1。
      * このダメージで耐久力が尽きた車は、[wrecked] に足す。呼び出した側が廃車にする。
      *
      * ほかの車にぶつかったときは、ぶつかっていった車も、ぶつけられた車も、人が乗っていればダメージを受ける。
@@ -368,6 +370,7 @@ class VehicleManager(
      */
     private fun collide(active: ActiveVehicle, impact: Vehicle.Impact, settings: Settings, wrecked: MutableSet<ActiveVehicle>) {
         val hard = impact.speed >= settings.crashSpeed
+        val amount = crashDamage(impact.force, settings.crashSpeed)
         when {
             hard && impact.vehicle -> {
                 val other = impact.struck?.let { byEntity[it.hitbox.uniqueId] }
@@ -379,9 +382,9 @@ class VehicleManager(
                 when {
                     counted -> Unit
                     active.vehicle.hasRiders || other?.vehicle?.hasRiders == true -> {
-                        if (active.vehicle.hasRiders && crashed(active, "ほかの車にぶつかって車体にダメージが入った！")) wrecked += active
+                        if (active.vehicle.hasRiders && crashed(active, amount, "ほかの車にぶつかって車体にダメージが入った！")) wrecked += active
                         if (other != null && other.bringer != STRESS && other.vehicle.hasRiders &&
-                            crashed(other, "ほかの車にぶつけられて車体にダメージが入った！")
+                            crashed(other, amount, "ほかの車にぶつけられて車体にダメージが入った！")
                         ) {
                             wrecked += other
                         }
@@ -389,8 +392,8 @@ class VehicleManager(
                     else -> at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
                 }
             }
-            hard -> if (crashed(active, "ぶつかって車体にダメージが入った！")) wrecked += active
-            impact.fall >= settings.fallHeight -> if (crashed(active, "落下の衝撃で車体にダメージが入った！")) wrecked += active
+            hard -> if (crashed(active, amount, "ぶつかって車体にダメージが入った！")) wrecked += active
+            impact.fall >= settings.fallHeight -> if (crashed(active, 1, "落下の衝撃で車体にダメージが入った！")) wrecked += active
             impact.speed >= BUMP_SPEED || impact.fall >= BUMP_FALL -> {
                 val at = active.vehicle.location
                 at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
@@ -410,19 +413,20 @@ class VehicleManager(
     private fun justCollided(active: ActiveVehicle): Boolean = active.collidedAt?.let { ticks - it < COLLISION_TICKS } ?: false
 
     /**
-     * [active] が、ダメージを受けるほど強くぶつかった。衝突の音を鳴らし、今回 toughness で防げなければ車体にダメージを与える。
+     * [active] が、ダメージを受けるほど強くぶつかった。衝突の音を鳴らし、今回 toughness で防げなければ車体に [amount] のダメージを与える。
      * 車を出してから最初のダメージのときだけ、乗っている人に [warning] を伝える。
      * このダメージで耐久力が尽きたら true を返す。その車は、呼び出した側が廃車にする。
      */
-    private fun crashed(active: ActiveVehicle, warning: String): Boolean {
+    private fun crashed(active: ActiveVehicle, amount: Int, warning: String): Boolean {
         val vehicle = active.vehicle
         val at = vehicle.location
         at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
         val condition = active.condition
         if (condition.isBroken || Random.nextDouble() < condition.toughness) return false
 
-        condition.damage++
-        onDamaged(active.key.vehicleId)
+        val taken = min(amount, condition.durability - condition.damage)
+        condition.damage += taken
+        onDamaged(active.key.vehicleId, taken)
         if (condition.isBroken) return true
         val riders = vehicle.seats.mapNotNull { it.rider }
         if (!active.warned) {
@@ -526,6 +530,15 @@ class VehicleManager(
 
         /** 耐久力の残りがこれ以下になったら、乗っている人に廃車が近いことを知らせる。 */
         internal const val LOW_DURABILITY = 3
+
+        /**
+         * 強さ [force]（ふだんの最高速度に対する割合）で当たった車が受けるダメージ。強さに比例し、[crashSpeed] ごとに 1 増える。
+         * ダメージを受ける速さで当たったのなら、相手が逃げていて弱く当たっても、1 は受ける。
+         */
+        internal fun crashDamage(force: Double, crashSpeed: Double): Int = (force / crashSpeed + ROUNDING).toInt().coerceAtLeast(1)
+
+        // 割り算の丸めで、ちょうどの値が 1 つ小さく数えられないように足す、ごく小さな値。
+        private const val ROUNDING = 1e-6
 
         // 近くの車を集めるときに、車の大きさと 1 tick の動きに足しておく余裕（ブロック）。
         private const val NEAR_MARGIN = 0.5

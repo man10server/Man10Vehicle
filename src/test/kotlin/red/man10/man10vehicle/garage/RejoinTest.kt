@@ -68,7 +68,7 @@ class RejoinTest {
 
     /** 傷んだ車の鍵とカーチケット 2 枚を、[before] に渡す。 */
     private fun damaged(): KeyData = harness.deliver(before).also {
-        harness.repository.addDamage(it.vehicleId)
+        harness.repository.addDamage(it.vehicleId, 1)
         harness.tickets.give(before, 2)
     }
 }

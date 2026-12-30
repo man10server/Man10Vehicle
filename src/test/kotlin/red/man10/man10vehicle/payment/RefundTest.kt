@@ -26,7 +26,7 @@ class RefundTest {
     private val logged = ArrayList<LogRecord>()
 
     init {
-        harness.repository.addDamage(key.vehicleId)
+        harness.repository.addDamage(key.vehicleId, 1)
         harness.messages(player)
         harness.plugin.logger.addHandler(object : Handler() {
             override fun publish(record: LogRecord) = Unit.also { logged += record }
