@@ -2,6 +2,7 @@ package red.man10.man10vehicle.vehicle
 
 import org.bukkit.Location
 import org.bukkit.Particle
+import org.bukkit.entity.Player
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -14,7 +15,7 @@ import kotlin.random.Random
 internal object DamageSmoke {
 
     /** 煙を出す間隔（tick）。粒の数は、短くするほど増える。 */
-    const val INTERVAL_TICKS = 3
+    const val INTERVAL_TICKS = 5
 
     /** 車体の傷み具合の見た目。 */
     enum class Level { NONE, SMOKE, EMBERS }
@@ -32,25 +33,30 @@ internal object DamageSmoke {
         }
     }
 
-    /** [vehicle] から、傷み具合 [condition] に合わせた煙と火の粉を出す。[INTERVAL_TICKS] tick ごとに呼ぶ。 */
+    /**
+     * [vehicle] から、傷み具合 [condition] に合わせた煙と火の粉を出す。[INTERVAL_TICKS] tick ごとに呼ぶ。
+     * 通信を減らすために、[RANGE] ブロック以内にいる人にだけ見せる。
+     */
     fun show(vehicle: Vehicle, condition: Condition) {
         val level = levelOf(condition)
         if (level == Level.NONE) return
         val engine = engineOf(vehicle)
-        repeat(if (level == Level.EMBERS) 2 else 1) { emit(Particle.LARGE_SMOKE, engine, vehicle) }
-        if (level == Level.EMBERS) emit(Particle.LAVA, engine, vehicle)
+        val viewers = engine.world.players.filter { it.location.distanceSquared(engine) <= RANGE * RANGE }
+        if (viewers.isEmpty()) return
+        repeat(if (level == Level.EMBERS) 2 else 1) { emit(Particle.LARGE_SMOKE, engine, vehicle, viewers) }
+        if (level == Level.EMBERS) emit(Particle.LAVA, engine, vehicle, viewers)
     }
 
     /**
-     * [engine] のあたりから [particle] を 1 つ、上に向けて出す。走っている [vehicle] からは、[CARRY] の割合だけ速度を引き継がせる。
+     * [engine] のあたりから [particle] を 1 つ、上に向けて出して、[viewers] に見せる。走っている [vehicle] からは、[CARRY] の割合だけ速度を引き継がせる。
      * その場に置いていくと、煙が車体の中を通り抜けることになり、走っている間はほとんど見えない。
      */
-    private fun emit(particle: Particle, engine: Location, vehicle: Vehicle) {
+    private fun emit(particle: Particle, engine: Location, vehicle: Vehicle, viewers: List<Player>) {
         val at = engine.clone().add(Random.nextDouble(-SPREAD, SPREAD), 0.0, Random.nextDouble(-SPREAD, SPREAD))
         val radians = Math.toRadians(vehicle.heading.toDouble())
         val carried = vehicle.velocity * CARRY
         // 個数を 0 にすると、ばらつきの代わりに、1 つの粒の速度を伝えられる。
-        at.world.spawnParticle(particle, at, 0, -sin(radians) * carried, RISE, cos(radians) * carried, 1.0)
+        viewers.forEach { it.spawnParticle(particle, at, 0, -sin(radians) * carried, RISE, cos(radians) * carried, 1.0) }
     }
 
     /** 煙の出る場所。車はボンネットの上、バイクは車体の真ん中のエンジンのあたり。 */
@@ -68,6 +74,9 @@ internal object DamageSmoke {
     private const val SMOKE_SHARE = 0.5
     private const val EMBERS_LEFT = 3.0
     private const val EMBERS_SHARE = 0.3
+
+    // 煙と火の粉が見える、車からの距離（ブロック）。
+    private const val RANGE = 16.0
 
     // 煙が出る場所のばらつき（ブロック）、煙が昇る速さ（ブロック/tick）、煙が引き継ぐ車の速度の割合。
     private const val SPREAD = 0.2

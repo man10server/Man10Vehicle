@@ -3,7 +3,9 @@ package red.man10.man10vehicle
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Input
+import org.bukkit.Location
 import org.bukkit.NamespacedKey
+import org.bukkit.Particle
 import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeInstance
 import org.bukkit.attribute.AttributeModifier
@@ -188,7 +190,7 @@ open class TestPlugin : Man10Vehicle() {
 
 /**
  * サーバーに入っている人。MockBukkit のものに足りない所を補う。
- * 押しているキー（[input] で決める）、体の大きさとカメラの距離、画面を開いていないときの画面、この人にだけ見せているエンティティ。
+ * 押しているキー（[input] で決める）、体の大きさとカメラの距離、画面を開いていないときの画面、この人にだけ見せているエンティティとパーティクル。
  */
 class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : PlayerMock(server, name, id) {
 
@@ -222,6 +224,13 @@ class TestPlayer(name: String = "tester", id: UUID = UUID.randomUUID()) : Player
     }
 
     override fun canSee(entity: Entity): Boolean = entity.isVisibleByDefault || entity.uniqueId in shown
+
+    /** この人に見せたパーティクルの種類。古い順。 */
+    val particles = ArrayList<Particle>()
+
+    override fun spawnParticle(particle: Particle, location: Location, count: Int, offsetX: Double, offsetY: Double, offsetZ: Double, extra: Double) {
+        particles += particle
+    }
 
     /** 抜けて、入り直す。入り直した後の Player を返す。持ち物は、抜けたときのものを引き継ぐ。 */
     fun rejoin(): TestPlayer {

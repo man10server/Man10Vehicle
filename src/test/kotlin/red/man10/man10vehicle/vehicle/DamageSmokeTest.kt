@@ -47,9 +47,10 @@ class DamageSmokeTest {
         harness.bringOut(player, key)
 
         fun shown(): Set<Particle> {
-            harness.world.particles.clear()
+            player.particles.clear()
             harness.tick(10)
-            return harness.world.particles.map { it.first }.toSet()
+            // 納車の演出の花火は数えない。
+            return player.particles.toSet() - Particle.FIREWORK
         }
 
         assertEquals(emptySet<Particle>(), shown())
@@ -59,5 +60,22 @@ class DamageSmokeTest {
         assertEquals(setOf(Particle.LARGE_SMOKE, Particle.LAVA), shown())
         harness.vehicles.repair(key.vehicleId, 7)
         assertEquals(emptySet<Particle>(), shown())
+    }
+
+    @Test
+    fun `離れた人には煙を見せない`() {
+        val harness = PluginHarness()
+        val driver = TestPlayer()
+        val key = harness.deliver(driver)
+        harness.bringOut(driver, key)
+        val near = TestPlayer("near")
+        val far = TestPlayer("far")
+        val car = checkNotNull(harness.vehicle(key)).location
+        near.teleport(car.clone().add(13.0, 0.0, 0.0))
+        far.teleport(car.clone().add(17.0, 0.0, 0.0))
+        harness.crash(key, 5)
+        harness.tick(10)
+        assertEquals(setOf(Particle.LARGE_SMOKE), near.particles.toSet())
+        assertEquals(emptySet<Particle>(), far.particles.toSet())
     }
 }

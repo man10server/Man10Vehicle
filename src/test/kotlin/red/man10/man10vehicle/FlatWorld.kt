@@ -3,7 +3,6 @@ package red.man10.man10vehicle
 import io.papermc.paper.entity.TeleportFlag
 import org.bukkit.Location
 import org.bukkit.Material
-import org.bukkit.Particle
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Interaction
 import org.bukkit.entity.ItemDisplay
@@ -32,9 +31,6 @@ class FlatWorld(name: String) : WorldMock() {
     /** 読み込まれているチャンクを調べる直前と、エンティティを出す直前に呼ぶ。例外を投げて失敗させられる。 */
     var beforeChunkCheck: () -> Unit = {}
     var beforeSpawn: () -> Unit = {}
-
-    /** 出したパーティクルの種類と位置。古い順。 */
-    val particles = ArrayList<Pair<Particle, Location>>()
 
     init {
         setName(name)
@@ -70,10 +66,6 @@ class FlatWorld(name: String) : WorldMock() {
         prepare?.accept(spawned)
         FakeServer.server.registerEntity(entity)
         return spawned
-    }
-
-    override fun spawnParticle(particle: Particle, location: Location, count: Int, offsetX: Double, offsetY: Double, offsetZ: Double, extra: Double) {
-        particles += particle to location
     }
 
     /**
