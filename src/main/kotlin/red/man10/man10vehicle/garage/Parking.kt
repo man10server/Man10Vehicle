@@ -1,8 +1,6 @@
 package red.man10.man10vehicle.garage
 
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.event.ClickCallback
-import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
 import org.bukkit.Location
@@ -30,7 +28,6 @@ import red.man10.man10vehicle.vehicle.Outline
 import red.man10.man10vehicle.vehicle.ParkedVehicle
 import red.man10.man10vehicle.vehicle.VehicleGeometry
 import red.man10.man10vehicle.vehicle.VehicleManager
-import java.time.Duration
 import java.time.LocalDateTime
 import java.util.UUID
 import java.util.logging.Level
@@ -163,15 +160,15 @@ class Parking(
         val spot = record.parkingSpot ?: return
         val place = listOf(spot.x, spot.y, spot.z).joinToString { Location.locToBlock(it).toString() }
         player.sendMessage(Messages.warn("「${record.name}」は展示中です。").append(Messages.note(" (${spot.world} $place)")))
-        val unparkButton = buttonAction { clicker ->
+        val unparkButton = Messages.button("展示をやめる", "また鍵で車を出せるようになります") { clicker ->
             if (!keys.holds(clicker, key)) {
                 clicker.sendMessage(Messages.error("展示をやめるにはこの車の鍵が必要です。"))
-                return@buttonAction
+                return@button
             }
             // ボタンを出してから、鍵が再発行されているかもしれない。
             lookup.lookUp(clicker, key) { now -> if (now != null) unpark(clicker, now) }
         }
-        player.sendMessage(Messages.line(Messages.button("展示をやめる", "また鍵で車を出せるようになります", unparkButton)))
+        player.sendMessage(Messages.line(unparkButton))
     }
 
     /** 車 [id] を展示していれば、見た目を [look] に、クラクションの音を [horn] に変える。 */
@@ -249,8 +246,8 @@ class Parking(
         val parker = plugin.server.getOfflinePlayer(spot.parkedBy).name ?: "不明"
         val lines = history.describe(record) + ("展示" to "$parker (${HistoryRecorder.DATE.format(spot.parkedAt)} から)")
         for ((label, value) in lines) player.sendMessage(Messages.info(label).append(Messages.note("  $value")))
-        val removeButton = buttonAction { clicker -> removeByButton(clicker, record.id) }
-        player.sendMessage(Messages.line(Messages.button("撤去", "鍵を持っている人かここに建築できる人が撤去できます", removeButton)))
+        val removeButton = Messages.button("撤去", "鍵を持っている人かここに建築できる人が撤去できます") { clicker -> removeByButton(clicker, record.id) }
+        player.sendMessage(Messages.line(removeButton))
     }
 
     /** [player] が、その場で展示中の車 [id] を撤去しようとした。 */
@@ -376,12 +373,6 @@ class Parking(
 
     private fun ParkingSpot.at(): Location? = plugin.server.getWorld(world)?.let { Location(it, x, y, z) }
 
-    /** チャットのボタンが押されたときに、押したプレイヤーで [action] を行う。 */
-    private fun buttonAction(action: (Player) -> Unit): ClickEvent = ClickEvent.callback(
-        { audience -> (audience as? Player)?.let(action) },
-        ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).lifetime(BUTTON_LIFETIME).build(),
-    )
-
     companion object {
         const val NOT_PARKED = "この車はもう展示されていません。"
 
@@ -396,7 +387,5 @@ class Parking(
 
         // 右クリックを押し続けると、クリックが何度も届く。
         private const val CLICK_COOLDOWN_TICKS = 10
-
-        private val BUTTON_LIFETIME: Duration = Duration.ofMinutes(5)
     }
 }
