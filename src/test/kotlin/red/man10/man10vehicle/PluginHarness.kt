@@ -27,7 +27,9 @@ import org.mockbukkit.mockbukkit.inventory.SimpleInventoryViewMock
 import red.man10.man10vehicle.FakeServer.Companion.server
 import red.man10.man10vehicle.config.MysqlSettings
 import red.man10.man10vehicle.config.Settings
+import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
+import red.man10.man10vehicle.garage.SpareKeys
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.Workshop
@@ -145,6 +147,9 @@ class PluginHarness(
     // プラグインは名前だけで比べられるので、前のテストのものが混ざらないように、同じものかどうかを確かめる。
     val workshop: Workshop = HandlerList.getRegisteredListeners(plugin).first { it.plugin === plugin && it.listener is TuningMenus }
         .let { part(it.listener, TuningMenus::class.java, "workshop") }
+
+    val spares: SpareKeys = HandlerList.getRegisteredListeners(plugin).first { it.plugin === plugin && it.listener is Garage }
+        .let { part(it.listener, Garage::class.java, "spares") }
 
     /** 出ている、[key] の車。出ていなければ null。 */
     fun vehicle(key: KeyData): Vehicle? = vehicles.vehicleOf(key.vehicleId)

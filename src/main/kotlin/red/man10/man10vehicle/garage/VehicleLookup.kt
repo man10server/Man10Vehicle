@@ -7,8 +7,10 @@ import red.man10.man10vehicle.isCurrent
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.storage.Background
+import red.man10.man10vehicle.storage.SpareKey
 import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.storage.VehicleRepository
+import java.util.UUID
 import java.util.logging.Level
 
 /** 鍵に対応する車を探す。対応する車がなければ、問い合わせたプレイヤーにその理由を伝える。 */
@@ -20,11 +22,13 @@ class VehicleLookup(
     private val settings: SettingsStore,
 ) {
 
-    /** [player] が利き手に持っている鍵。持っていなければ、鍵を持つように伝えて null を返す。 */
+    /** [player] が利き手に持っている鍵。持っていないか、持っているのが合鍵なら、鍵を持つように伝えて null を返す。 */
     fun heldKey(player: Player): KeyData? {
-        val key = keys.read(player.inventory.itemInMainHand)
+        val item = player.inventory.itemInMainHand
+        val key = keys.read(item)
         if (key == null) {
-            player.sendMessage(Messages.error("車の鍵を手に持って実行してください。"))
+            val isSpare = keys.readSpare(item) != null
+            player.sendMessage(Messages.error(if (isSpare) "合鍵ではできません。マスターキーを手に持って実行してください。" else "車の鍵を手に持って実行してください。"))
         }
         return key
     }
@@ -35,20 +39,42 @@ class VehicleLookup(
      * 印を外すために必ず結果を受け取る必要がある。
      */
     fun lookUp(player: Player, key: KeyData, then: (VehicleRecord?) -> Unit) {
-        background.run(key.vehicleId, { repository.find(key.vehicleId) }) { result ->
-            // 無効になる途中で、新しい支払いを始めたり、車を出したりしない。
-            if (!player.isCurrent || !plugin.isEnabled) return@run then(null)
-            val problem = when {
-                result.isFailure -> {
-                    plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} を読み込めませんでした", result.exceptionOrNull())
-                    Messages.DATABASE_DOWN
-                }
-                result.getOrNull() == null -> "この鍵の車は登録されていません。"
-                result.getOrNull()?.keyVersion != key.version -> "この鍵は無効になっています。"
+        load(player, key.vehicleId, { repository.find(key.vehicleId) }, then) { record ->
+            when {
+                record == null -> "この鍵の車は登録されていません。"
+                record.keyVersion != key.version -> "この鍵は無効になっています。"
                 else -> null
             }
+        }
+    }
+
+    /** 合鍵 [spare] で使える車と、その合鍵の登録情報を読み込んで [then] に渡す。使えないときのことは [lookUp] と同じ。 */
+    fun lookUpSpare(player: Player, spare: SpareData, then: (Borrowed?) -> Unit) {
+        val read = {
+            repository.findSpare(spare.spareId)?.let { key -> repository.find(key.vehicleId)?.let { Borrowed(it, key) } }
+        }
+        load(player, spare.vehicleId, read, then) { found ->
+            when {
+                found == null || !found.key.enabled -> "この合鍵は無効になっています。"
+                found.key.isExpired -> "この合鍵は期限が切れています。"
+                else -> null
+            }
+        }
+    }
+
+    /** 合鍵 [key] と、それで使える車 [record]。 */
+    class Borrowed(val record: VehicleRecord, val key: SpareKey)
+
+    /** 車 [vehicle] について [read] で読んだものを [then] に渡す。[problemOf] が理由を返したら、それを [player] に伝えて null を渡す。 */
+    private fun <T> load(player: Player, vehicle: UUID, read: () -> T?, then: (T?) -> Unit, problemOf: (T?) -> String?) {
+        background.run(vehicle, read) { result ->
+            // 無効になる途中で、新しい支払いを始めたり、車を出したりしない。
+            if (!player.isCurrent || !plugin.isEnabled) return@run then(null)
+            val found = result.getOrNull()
+            result.exceptionOrNull()?.let { plugin.logger.log(Level.SEVERE, "車 $vehicle を読み込めませんでした", it) }
+            val problem = if (result.isFailure) Messages.DATABASE_DOWN else problemOf(found)
             if (problem != null) player.sendMessage(Messages.error(problem))
-            then(if (problem == null) result.getOrNull() else null)
+            then(if (problem == null) found else null)
         }
     }
 

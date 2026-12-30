@@ -53,7 +53,7 @@ internal class VehicleListener(
      *
      * 車の当たり判定へのクリックは、このプラグインだけが扱う。ほかのプラグインより先に受け取って、取り消しておく。
      * そうしないと、土地を守るプラグインが「ここではエンティティを使えない」と判断して、クリックした人に断りの文を出す。
-     * 車に乗れるかどうかは、土地ではなく、この車の決まり（運転席は鍵を持つ人だけ）で決める。
+     * 車に乗れるかどうかは、土地ではなく、この車の決まり（運転席は鍵か合鍵を持つ人だけ）で決める。
      */
     @EventHandler(priority = EventPriority.LOWEST)
     fun onInteract(event: PlayerInteractEntityEvent) {
@@ -70,15 +70,23 @@ internal class VehicleListener(
         isRepeated(player)
         val vehicle = active.vehicle
         if (player.vehicle != null) return
-        val mayDrive = keys.holds(player, active.key)
+        val id = active.key.vehicleId
+        val hasMaster = keys.holds(player, active.key)
+        val spare = if (hasMaster) null else vehicles.spareHeldBy(player, id)
+        val mayDrive = hasMaster || spare != null
         // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、鍵を手に持っている人の操作として伝える。
         if (player.isSneaking) {
-            if (keys.read(player.inventory.itemInMainHand) == active.key) vehicles.onSneakClicked(player, active.key)
+            val item = player.inventory.itemInMainHand
+            if (keys.read(item) == active.key) vehicles.onSneakClicked(player, active.key)
+            if (keys.readSpare(item)?.vehicleId == id) player.sendMessage(Messages.error("合鍵では車を展示できません。"))
             return
         }
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
+            active.spare = spare
+            if (vehicles.takeOver(player, active)) player.sendMessage(Messages.detail(VehicleManager.REPLACED))
             greetDriver(player, active)
+            if (spare != null) vehicles.onSpareDriven(player, spare)
         } else if (seat == null) {
             val driverSeat = vehicle.seats.first()
             val message = when {

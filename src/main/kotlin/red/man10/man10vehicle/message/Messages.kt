@@ -1,10 +1,13 @@
 package red.man10.man10vehicle.message
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
+import org.bukkit.entity.Player
+import java.time.Duration
 
 /**
  * プラグインがチャットでプレイヤーに伝える文の書き方。どの行にも同じプレフィックスを付け、知らせの種類で色を変える。
@@ -14,6 +17,8 @@ object Messages {
 
     /** プレイヤーに頼まれたことにデータベースが必要で、そのデータベースに接続できないときに伝える文。 */
     const val DATABASE_DOWN = "データベースに接続できません。"
+
+    private val BUTTON_LIFETIME: Duration = Duration.ofMinutes(5)
 
     private val PREFIX: Component = Component.empty()
         .append(Component.text("[", NamedTextColor.DARK_GRAY, TextDecoration.BOLD))
@@ -58,6 +63,16 @@ object Messages {
         Component.text("[$label]", NamedTextColor.AQUA, TextDecoration.BOLD)
             .clickEvent(action)
             .hoverEvent(HoverEvent.showText(Component.text(hover, NamedTextColor.GRAY)))
+
+    /** 角かっこで囲んだ文字列。クリックすると、押したプレイヤーで [action] を行う。出してから [BUTTON_LIFETIME] の間だけ、何度でも押せる。 */
+    fun button(label: String, hover: String, action: (Player) -> Unit): Component = button(
+        label,
+        hover,
+        ClickEvent.callback(
+            { audience -> (audience as? Player)?.let(action) },
+            ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).lifetime(BUTTON_LIFETIME).build(),
+        ),
+    )
 
     private fun line(text: String, color: NamedTextColor): Component =
         Component.text().color(color).append(PREFIX).append(Component.text(text)).build()

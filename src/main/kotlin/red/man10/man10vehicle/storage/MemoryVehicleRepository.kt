@@ -5,6 +5,8 @@ import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.Payment
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -18,8 +20,14 @@ class MemoryVehicleRepository : VehicleRepository {
         val drivers = HashSet<UUID>()
     }
 
+    /** 合鍵と、それを作ったときの鍵の番号。 */
+    private class Spare(var key: SpareKey, val keyVersion: Int)
+
     // 登録した順に並ぶ。バックグラウンドの処理とサーバースレッドの両方から触るので、どの操作も同期する。
     private val entries = LinkedHashMap<UUID, Entry>()
+
+    // 作った順に並ぶので、車ごとに見れば番号の順になる。
+    private val spares = LinkedHashMap<UUID, Spare>()
 
     @Synchronized
     override fun insert(id: UUID, name: String, model: String, registeredBy: UUID, registeredAt: LocalDateTime, payment: Payment?): VehicleRecord {
@@ -126,6 +134,46 @@ class MemoryVehicleRepository : VehicleRepository {
 
     @Synchronized
     override fun listParked(server: UUID): List<VehicleRecord> = entries.values.map { it.record }.filter { it.parkingSpot?.serverId == server }
+
+    @Synchronized
+    override fun createSpare(id: UUID, vehicle: UUID, keyVersion: Int, createdBy: UUID, lifetime: Duration?, limit: Int): SpareResult {
+        if (entries[vehicle]?.record?.keyVersion != keyVersion) return SpareResult.Outdated
+        if (listSpares(vehicle).count { it.isUsable } >= limit) return SpareResult.Limit
+        val number = spares.values.count { it.key.vehicleId == vehicle } + 1
+        val key = SpareKey(id, vehicle, number, enabled = true, lifetime?.let(Instant.now()::plus), createdBy, lastUsedBy = null)
+        spares[id] = Spare(key, keyVersion)
+        return SpareResult.Created(key)
+    }
+
+    @Synchronized
+    override fun findSpare(id: UUID): SpareKey? =
+        spares[id]?.takeIf { it.keyVersion == entries[it.key.vehicleId]?.record?.keyVersion }?.key
+
+    @Synchronized
+    override fun listSpares(vehicle: UUID): List<SpareKey> =
+        spares.keys.mapNotNull(::findSpare).filter { it.vehicleId == vehicle && !it.isExpired }
+
+    @Synchronized
+    override fun enableSpare(id: UUID, limit: Int): Boolean {
+        val key = findSpare(id) ?: return false
+        if (listSpares(key.vehicleId).count { it.isUsable && it.id != id } >= limit) return false
+        change(id) { it.copy(enabled = true) }
+        return true
+    }
+
+    @Synchronized
+    override fun disableSpare(id: UUID) = change(id) { it.copy(enabled = false) }
+
+    @Synchronized
+    override fun disableSpares(vehicle: UUID) =
+        spares.values.filter { it.key.vehicleId == vehicle }.forEach { disableSpare(it.key.id) }
+
+    @Synchronized
+    override fun logSpareUse(id: UUID, player: UUID) = change(id) { it.copy(lastUsedBy = player) }
+
+    private fun change(id: UUID, change: (SpareKey) -> SpareKey) {
+        spares[id]?.let { it.key = change(it.key) }
+    }
 
     // メモリーの車で要るのは車歴に出す合計だけなので、1 回ごとの支払いは残さない。
     private fun History.paid(payment: Payment) = History(registeredAt, distance, drivers, spent + payment.cost)

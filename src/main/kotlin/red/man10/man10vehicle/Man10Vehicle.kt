@@ -12,6 +12,7 @@ import red.man10.man10vehicle.garage.HistoryRecorder
 import red.man10.man10vehicle.garage.Menu
 import red.man10.man10vehicle.garage.MenuClicks
 import red.man10.man10vehicle.garage.Parking
+import red.man10.man10vehicle.garage.SpareKeys
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.garage.VehicleLookup
@@ -74,12 +75,13 @@ open class Man10Vehicle : JavaPlugin() {
         val background = Background(this).also { background = it }
         if (initial.mysql.enabled && !database.isConnected) reconnect(initial.mysql, background)
         val lookup = VehicleLookup(this, repository, background, keys, settings)
+        val spares = SpareKeys(this, repository, background, keys, lookup, vehicles, settings)
         val vouchers = Vouchers(this) { settings.current.voucher }
         val dealer = Dealer(this, repository, background, keys, vouchers, payments, settings)
         val locks = VehicleLocks(this, repository, background, vehicles)
         val history = HistoryRecorder(this, repository, background, payments, settings, vehicles).also { history = it }
         val parking = Parking(this, repository, background, keys, lookup, vehicles, locks, history, settings).also { parking = it }
-        val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, payments, settings)
+        val garage = Garage(this, repository, keys, background, lookup, vehicles, locks, parking, spares, payments, settings)
         val workshop = Workshop(this, repository, background, lookup, keys, vehicles, payments, history, parking, settings)
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, history)
@@ -88,7 +90,7 @@ open class Man10Vehicle : JavaPlugin() {
             server.pluginManager.registerEvents(listener, this)
         }
 
-        val command = VehicleCommand(dealer, garage, lookup, workshop, menus, parking, tickets, vehicles, settings)
+        val command = VehicleCommand(dealer, garage, lookup, workshop, menus, parking, spares, tickets, vehicles, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             event.registrar().register(command.build(), VehicleCommand.DESCRIPTION)
         }

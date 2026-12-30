@@ -19,6 +19,7 @@ import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.Parking
+import red.man10.man10vehicle.garage.SpareKeys
 import red.man10.man10vehicle.garage.TuningMenus
 import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.Workshop
@@ -39,6 +40,7 @@ class VehicleCommand(
     private val workshop: Workshop,
     private val menus: TuningMenus,
     private val parking: Parking,
+    private val spares: SpareKeys,
     private val tickets: Tickets,
     private val vehicles: VehicleManager,
     private val store: SettingsStore,
@@ -93,8 +95,26 @@ class VehicleCommand(
             .then(userCommand("tune").executes(withKey { player, key -> menus.open(player, key) }))
             .then(userCommand("status").executes(withKey { player, key -> workshop.status(player, key) }))
             .then(userCommand("park").executes(withKey { player, key -> parking.park(player, key) }))
+            .then(keyCommand())
             .then(adminCommand())
             .build()
+
+    /** `key create [時間]`: 手に持っている鍵の車の合鍵を作る。時間を省くと期限なし。`key list`: 合鍵の一覧。 */
+    private fun keyCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        userCommand("key")
+            .then(
+                Commands.literal("create")
+                    .executes(withKey { player, key -> spares.create(player, key, null) })
+                    .then(
+                        Commands.argument("hours", IntegerArgumentType.integer(1, MAX_SPARE_HOURS)).executes(
+                            playerOnly { player, context ->
+                                val hours = IntegerArgumentType.getInteger(context, "hours")
+                                lookup.heldKey(player)?.let { spares.create(player, it, hours) }
+                            },
+                        ),
+                    ),
+            )
+            .then(Commands.literal("list").executes(withKey { player, key -> spares.list(player, key) }))
 
     /** 鍵を手に持って使うコマンド [name]。使う人の権限が必要。 */
     private fun userCommand(name: String): LiteralArgumentBuilder<CommandSourceStack> =
@@ -421,6 +441,9 @@ class VehicleCommand(
 
         private const val MAX_TICKETS_AT_ONCE = 640
         private const val MAX_STRESS_VEHICLES = 500
+
+        // 1 年。
+        private const val MAX_SPARE_HOURS = 24 * 365
 
         // 全速での旋回が、車にとって一番重い動き。毎 tick、移動も回転もする。
         private val CIRCLING = Vehicle.Controls(throttle = 1, steer = 1, brake = false)

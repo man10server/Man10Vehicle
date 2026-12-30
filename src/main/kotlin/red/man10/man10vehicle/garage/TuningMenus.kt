@@ -68,6 +68,11 @@ class TuningMenus(
     fun onUse(event: PlayerInteractEvent) {
         if (event.action != Action.RIGHT_CLICK_AIR && event.action != Action.RIGHT_CLICK_BLOCK) return
         if (event.hand != EquipmentSlot.HAND || !event.player.isSneaking) return
+        if (keys.readSpare(event.item) != null) {
+            event.isCancelled = true
+            event.player.sendMessage(Messages.error("合鍵ではガレージを開けません。マスターキーを使ってください。"))
+            return
+        }
         val key = keys.read(event.item) ?: return
         event.isCancelled = true
         // /vehicle tune と同じ画面なので、同じ権限が要る。

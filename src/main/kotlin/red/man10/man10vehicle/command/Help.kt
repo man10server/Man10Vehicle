@@ -27,6 +27,8 @@ class Help(private val tickets: Tickets) {
                 "車を使う (鍵を手に持って実行)",
                 "tune" to "強化・修理・カスタムの画面を開く",
                 "status" to "車の状態を見る",
+                "key create [時間]" to "合鍵を作る (時間を省くと期限なし)",
+                "key list" to "合鍵の一覧を見る・有効と無効を切り替える",
                 "park" to "停めた車を自分の土地に展示する (スニーク右クリックでも可)",
             )
         }
