@@ -6,6 +6,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
 import red.man10.man10vehicle.PluginHarness
 import red.man10.man10vehicle.TestPlayer
+import red.man10.man10vehicle.config.CircuitSpec
+import red.man10.man10vehicle.config.SettingsStore
 
 /** サーキットモードのワールドに出した車。 */
 @ExtendWith(FakeServer::class)
@@ -25,5 +27,18 @@ class CircuitTest {
         val tuned = stock.copy(maxSpeed = stock.maxSpeed * 1.5)
         harness.vehicles.retune(key.vehicleId, tuned, toughness = 0.0)
         assertEquals(stock.maxSpeed * 6, vehicle.performance.topSpeed, 1e-9)
+    }
+
+    @Test
+    fun `ワールドの一覧を書き換えると、config_yml に残り、ほかの設定は変わらない`() {
+        val store = SettingsStore(harness.plugin, SettingsStore.read(harness.plugin))
+        val before = store.current
+        store.setCircuits(listOf("world", "race"))
+        for (settings in listOf(store.current, SettingsStore.read(harness.plugin))) {
+            assertEquals(CircuitSpec(listOf("world", "race"), 4.0), settings.circuit)
+            assertEquals(before.allowedWorlds, settings.allowedWorlds)
+        }
+        store.setCircuits(emptyList())
+        assertEquals(1.0, store.current.boostIn(harness.world))
     }
 }

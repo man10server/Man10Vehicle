@@ -9,9 +9,11 @@ import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
+import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
 import org.bukkit.entity.Player
+import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.Dealer
 import red.man10.man10vehicle.garage.Garage
@@ -42,7 +44,44 @@ class VehicleCommand(
     private val store: SettingsStore,
 ) {
 
+    /**
+     * ワールドの名前を並べた設定 1 つと、それを `admin` の下のコマンド [command] で変えるときの文。
+     * [listed] は今のワールド、[save] は書き換え方、[title] はそこにあるワールドの呼び方。
+     * [already]・[added]・[removed] は、ワールドの名前の後ろに続ける。[notes] は、変えた後に添える案内。
+     */
+    private class WorldList(
+        val command: String,
+        val title: String,
+        val already: String,
+        val added: String,
+        val removed: String,
+        val listed: () -> List<String>,
+        val save: (List<String>) -> Settings,
+        val notes: (name: String, adding: Boolean) -> List<Component> = { _, _ -> emptyList() },
+    )
+
     private val help = Help(tickets)
+
+    private val allowed = WorldList(
+        command = "world",
+        title = "車を使えるワールド",
+        already = "ではもう車を使えます。",
+        added = "で車を使えるようにしました。",
+        removed = "で車を使えないようにしました。",
+        listed = { store.current.allowedWorlds },
+        save = store::allowWorlds,
+    )
+
+    private val circuits = WorldList(
+        command = "circuit",
+        title = "サーキットモードのワールド",
+        already = "はもうサーキットモードです。",
+        added = "をサーキットモードにしました。",
+        removed = "のサーキットモードをやめました。",
+        listed = { store.current.circuit.worlds },
+        save = store::setCircuits,
+        notes = ::circuitNotes,
+    )
 
     fun build(): LiteralCommandNode<CommandSourceStack> =
         Commands.literal("vehicle")
@@ -71,7 +110,8 @@ class VehicleCommand(
             .then(voucherCommand())
             .then(Commands.literal("reload").executes(::reload))
             .then(stressCommand())
-            .then(worldCommand())
+            .then(worldCommand(allowed))
+            .then(worldCommand(circuits))
             .then(rekeyCommand())
 
     /** `admin list <登録者>`: その人の車の一覧。 */
@@ -106,19 +146,19 @@ class VehicleCommand(
             ),
         )
 
-    /** `admin world`: 車を使えるワールドの一覧。`add` と `remove` で増減する。 */
-    private fun worldCommand(): LiteralArgumentBuilder<CommandSourceStack> =
-        Commands.literal("world")
-            .executes(::listWorlds)
+    /** `admin <名前>`: [list] のワールドの一覧。`add` と `remove` で増減する。 */
+    private fun worldCommand(list: WorldList): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal(list.command)
+            .executes { context -> listWorlds(context, list) }
             .then(
                 Commands.literal("add").then(
-                    worldArgument { Bukkit.getWorlds().map { it.name } - store.current.allowedWorlds.toSet() }
-                        .executes { context -> allowWorld(context, allowed = true) },
+                    worldArgument { Bukkit.getWorlds().map { it.name } - list.listed().toSet() }
+                        .executes { context -> changeWorlds(context, list, adding = true) },
                 ),
             )
             .then(
                 Commands.literal("remove").then(
-                    worldArgument { store.current.allowedWorlds }.executes { context -> allowWorld(context, allowed = false) },
+                    worldArgument { list.listed() }.executes { context -> changeWorlds(context, list, adding = false) },
                 ),
             )
 
@@ -283,26 +323,26 @@ class VehicleCommand(
             builder.buildFuture()
         }
 
-    /** 車を使えるワールドを実行者に伝える。コンソールからも実行できる。 */
-    private fun listWorlds(context: CommandContext<CommandSourceStack>): Int {
+    /** [list] のワールドを実行者に伝える。コンソールからも実行できる。 */
+    private fun listWorlds(context: CommandContext<CommandSourceStack>, list: WorldList): Int {
         val sender = context.source.sender
-        val worlds = store.current.allowedWorlds
+        val worlds = list.listed()
         if (worlds.isEmpty()) {
-            sender.sendMessage(Messages.warn("車を使えるワールドはありません。"))
-            sender.sendMessage(Messages.detail("/vehicle admin world add <ワールド> で追加できます。"))
+            sender.sendMessage(Messages.warn("${list.title}はありません。"))
+            sender.sendMessage(Messages.detail("/vehicle admin ${list.command} add <ワールド> で追加できます。"))
         } else {
-            sender.sendMessage(Messages.info("車を使えるワールド: ").append(Messages.note(worlds.joinToString(", "))))
+            sender.sendMessage(Messages.info("${list.title}: ").append(Messages.note(worlds.joinToString(", "))))
         }
         return Command.SINGLE_SUCCESS
     }
 
-    /** 指定されたワールドを、[allowed] なら車を使えるワールドに加え、そうでなければ外す。 */
-    private fun allowWorld(context: CommandContext<CommandSourceStack>, allowed: Boolean): Int {
+    /** 指定されたワールドを、[adding] なら [list] に加え、そうでなければ外す。 */
+    private fun changeWorlds(context: CommandContext<CommandSourceStack>, list: WorldList, adding: Boolean): Int {
         val sender = context.source.sender
         val given = StringArgumentType.getString(context, "world")
-        val worlds = store.current.allowedWorlds
+        val worlds = list.listed()
         val listed = worlds.find { it.equals(given, ignoreCase = true) }
-        val changed = if (allowed) {
+        val changed = if (adding) {
             // config.yml にはまだ読み込まれていないワールドも書けるが、ここで打たれた名前は打ち間違いの可能性が高い。
             val world = Bukkit.getWorld(given)
             if (world == null) {
@@ -310,28 +350,35 @@ class VehicleCommand(
                 return 0
             }
             if (listed != null) {
-                sender.sendMessage(Messages.warn("「$listed」ではもう車を使えます。"))
+                sender.sendMessage(Messages.warn("「$listed」${list.already}"))
                 return 0
             }
             worlds + world.name
         } else {
             if (listed == null) {
-                sender.sendMessage(Messages.error("「$given」は車を使えるワールドではありません。"))
+                sender.sendMessage(Messages.error("「$given」は${list.title}ではありません。"))
                 return 0
             }
             worlds - listed
         }
         try {
-            store.allowWorlds(changed)
+            list.save(changed)
         } catch (e: IllegalArgumentException) {
             sender.sendMessage(Messages.error("config.yml を書き換えられませんでした: ${e.message}"))
             return 0
         }
-        val name = if (allowed) changed.last() else listed
-        sender.sendMessage(
-            Messages.success(if (allowed) "「$name」で車を使えるようにしました。" else "「$name」で車を使えないようにしました。"),
-        )
+        val name = if (adding) changed.last() else checkNotNull(listed)
+        sender.sendMessage(Messages.success("「$name」${if (adding) list.added else list.removed}"))
+        list.notes(name, adding).forEach(sender::sendMessage)
         return Command.SINGLE_SUCCESS
+    }
+
+    /** サーキットモードのワールドを変えた後の案内。車を使えないワールド [name] を加えたときは、そのことも伝える。 */
+    private fun circuitNotes(name: String, adding: Boolean): List<Component> = buildList {
+        if (adding && store.current.allowedWorlds.none { it.equals(name, ignoreCase = true) }) {
+            add(Messages.warn("「$name」ではまだ車を使えません。/vehicle admin world add で追加してください。"))
+        }
+        add(Messages.detail("出ている車は出し直すと反映されます。"))
     }
 
     /** 車の登録者の名前。 */

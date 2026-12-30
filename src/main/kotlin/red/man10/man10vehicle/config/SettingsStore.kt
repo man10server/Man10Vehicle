@@ -42,14 +42,20 @@ class SettingsStore(private val plugin: JavaPlugin, initial: Settings) {
         for (reason in settings.broken.values) plugin.logger.severe("車種のファイルに誤りがあるため、この車種は使えません: $reason")
     }
 
+    /** 車を使えるワールドを [worlds] にする。書き込み方と、失敗したときのことは [rewrite] のとおり。 */
+    fun allowWorlds(worlds: List<String>): Settings = rewrite("allowed_worlds", worlds)
+
+    /** サーキットモードにするワールドを [worlds] にする。書き込み方と、失敗したときのことは [rewrite] のとおり。 */
+    fun setCircuits(worlds: List<String>): Settings = rewrite("circuit_worlds", worlds)
+
     /**
-     * 車を使えるワールドを [worlds] にする。config.yml に書き込んでから、そのファイルを使い始める。
+     * config.yml の [key] のリストを [items] に書き換えてから、そのファイルを使い始める。
      * 失敗したときは [reload] と同じように例外を投げ、ファイルは元の内容に戻す。
      */
-    fun allowWorlds(worlds: List<String>): Settings {
+    private fun rewrite(key: String, items: List<String>): Settings {
         plugin.saveDefaultConfig()
         val before = try {
-            file.readText().also { file.writeText(withList(it, "allowed_worlds", worlds)) }
+            file.readText().also { file.writeText(withList(it, key, items)) }
         } catch (e: IOException) {
             throw IllegalArgumentException(e.message, e)
         }
