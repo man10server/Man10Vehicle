@@ -393,6 +393,9 @@ class VehicleManager(
         }
         if (++ticks % 20 == 0) sweep()
         if (ticks % Speedometer.INTERVAL_TICKS == 0) for (active in entries) guarded(active.key.vehicleId) { Speedometer.show(active) }
+        if (ticks % DamageSmoke.INTERVAL_TICKS == 0) {
+            for (active in entries) guarded(active.key.vehicleId) { DamageSmoke.show(active.vehicle, active.condition) }
+        }
     }
 
     /**
