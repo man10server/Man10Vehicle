@@ -246,7 +246,7 @@ class Garage(
             val replaced = place(player, key, record, model, ground, heading, spare)
             player.sendMessage(Messages.success("「${record.name}」を出しました。"))
             player.sendMessage(Messages.detail(BOARDING_HELP))
-            if (replaced) player.sendMessage(Messages.detail(REPLACED))
+            if (replaced) player.sendMessage(Messages.detail(VehicleManager.REPLACED))
         }
     }
 
@@ -276,7 +276,7 @@ class Garage(
                 val near = player.isCurrent && !player.isDead && player.vehicle == null &&
                     player.world == ground.world && player.location.distance(ground) <= Parking.REACH
                 if (!near || !vehicles.seatDriver(record.id, player)) player.sendMessage(Messages.detail(BOARDING_HELP))
-                if (replaced) player.sendMessage(Messages.detail(REPLACED))
+                if (replaced) player.sendMessage(Messages.detail(VehicleManager.REPLACED))
             }
         })
     }
@@ -417,6 +417,5 @@ class Garage(
         const val CONFIRM_TICKS = 100
 
         const val BOARDING_HELP = "運転席を右クリックで乗車！"
-        const val REPLACED = "先に出していた車はしまいました。"
     }
 }

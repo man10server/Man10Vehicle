@@ -31,14 +31,14 @@ class Condition(val durability: Int, var damage: Int, var toughness: Double) {
 /**
  * ワールドに出ている車 1 台と、出している間だけ持つ情報。
  * [key] は運転に必要な鍵、[condition] は車体の傷み具合、[idleLimit] はだれも乗らないまま置いておける秒数、
- * [bringer] は出したプレイヤー。
+ * [bringer] は、この車を出しているとみなすプレイヤー。出した人か、その後で運転席に座った人。
  */
 internal class ActiveVehicle(
     val vehicle: Vehicle,
     val key: KeyData,
     val condition: Condition,
     val idleLimit: Int,
-    val bringer: UUID,
+    var bringer: UUID,
 ) {
     // だれも乗っていない状態が続いている秒数。
     var idleSeconds = 0
@@ -116,7 +116,7 @@ class VehicleManager(
     // 車自身の ID から引く。
     private val byId = HashMap<UUID, ActiveVehicle>()
 
-    // 出したプレイヤーの UUID から引く。1 人が同時に出せるのは 1 台。負荷測定用の車は入れない。
+    // 出しているとみなすプレイヤーの UUID から引く。1 人が同時に出せるのは 1 台。負荷測定用の車は入れない。
     private val byBringer = HashMap<UUID, ActiveVehicle>()
 
     private var ticks = 0
@@ -243,6 +243,22 @@ class VehicleManager(
         register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer).also { it.spare = spare })
         // 出した人は、このあとすぐに乗ることが多い。
         if (model.seats.any { it.neck != null }) plugin.server.getPlayer(bringer)?.let(skins::prepare)
+        return other != null
+    }
+
+    /**
+     * [player] が、出ている車 [active] の運転席に座った。ここからは、その人が出している車とみなす。
+     * 出した人が次の車を出しても、ほかの人が運転中の車をしまわないようにするため。
+     * 1 人が同時に出せる車は 1 台なので、[player] が先に出していた車はしまう。しまった車があれば true を返す。
+     */
+    internal fun takeOver(player: Player, active: ActiveVehicle): Boolean {
+        val driver = player.uniqueId
+        if (active.bringer == driver || active.bringer == STRESS) return false
+        val other = byBringer[driver]
+        other?.let(::remove)
+        byBringer.remove(active.bringer, active)
+        active.bringer = driver
+        byBringer[driver] = active
         return other != null
     }
 
@@ -546,6 +562,7 @@ class VehicleManager(
     }
 
     companion object {
+        internal const val REPLACED = "先に出していた車はしまいました。"
         internal const val BROKEN_HELP = "鍵を持って /vehicle tune で修理できます。"
 
         /** 耐久力の残りがこれ以下になったら、乗っている人に廃車が近いことを知らせる。 */

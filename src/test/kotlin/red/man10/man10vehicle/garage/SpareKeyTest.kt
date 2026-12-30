@@ -156,6 +156,20 @@ open class SpareKeyTest {
     }
 
     @Test
+    fun `貸した車を運転されている間に、持ち主がほかの車を出しても、貸した車は残る`() {
+        lend()
+        harness.bringOut(owner, key)
+        harness.until("合鍵を読む") { harness.vehicles.spareHeldBy(borrower, key.vehicleId) != null }
+        drive(borrower)
+        harness.use(owner, harness.voucher())
+        harness.until("2 台目") { owner.inventory.contents.count { harness.keys.read(it) != null } == 2 }
+        val second = owner.inventory.contents.firstNotNullOf { item -> harness.keys.read(item)?.takeIf { it != key } }
+        owner.teleport(owner.location.add(20.0, 0.0, 0.0))
+        harness.bringOut(owner, second)
+        assertEquals(borrower, harness.vehicles.driverOf(key.vehicleId))
+    }
+
+    @Test
     fun `無効にすると、合鍵で使われている車はしまわれて、もう出せない`() {
         lend()
         bringOutBySpare()

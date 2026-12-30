@@ -84,6 +84,7 @@ internal class VehicleListener(
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
             active.spare = spare
+            if (vehicles.takeOver(player, active)) player.sendMessage(Messages.detail(VehicleManager.REPLACED))
             greetDriver(player, active)
             if (spare != null) vehicles.onSpareDriven(player, spare)
         } else if (seat == null) {
