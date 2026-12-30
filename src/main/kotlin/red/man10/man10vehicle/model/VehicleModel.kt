@@ -213,10 +213,17 @@ class VehicleModel(
             for ((old, now) in RENAMED_PERFORMANCE) {
                 require(!section.isSet("performance.$old")) { "$path.performance.$old は使えなくなりました。$now で書いてください" }
             }
+            val turningRadius = positive("performance.turning_radius")
+            val turningRadiusAtMaxSpeed =
+                if (section.isSet("performance.turning_radius_at_max_speed")) number("performance.turning_radius_at_max_speed") else turningRadius * WIDENING
+            require(turningRadiusAtMaxSpeed >= turningRadius) {
+                "$path.performance.turning_radius_at_max_speed は、turning_radius（$turningRadius）以上にしてください（現在の値: $turningRadiusAtMaxSpeed）"
+            }
             val performance = Performance.ofCatalog(
                 maxSpeedKmh = positive("performance.max_speed_kmh"),
                 zeroTo100Seconds = positive("performance.zero_to_100_seconds"),
-                turningRadius = positive("performance.turning_radius"),
+                turningRadius = turningRadius,
+                turningRadiusAtMaxSpeed = turningRadiusAtMaxSpeed,
                 brakingDistance = positive("performance.braking_distance"),
                 engineBraking = if (section.isSet("performance.engine_braking")) positive("performance.engine_braking") else ENGINE_BRAKING,
             )
@@ -409,6 +416,9 @@ class VehicleModel(
 
         // アクセルを離したときの減速（m/s²）の、書かなかったときの値。実車で、ギアを入れたままアクセルを離したときの程度。
         private const val ENGINE_BRAKING = 0.8
+
+        // 最高速度で曲がったときの回転半径の、書かなかったときの値。最小回転半径の何倍か。
+        private const val WIDENING = 2.5
 
         // 走行性能の、以前の項目の名前と、代わりに書く項目。
         private val RENAMED_PERFORMANCE = mapOf(

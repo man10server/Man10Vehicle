@@ -119,7 +119,9 @@ data class Settings(
         return Performance(
             maxSpeed = stock.maxSpeed * effect(Upgrade.SPEED),
             acceleration = stock.acceleration * effect(Upgrade.ACCELERATION),
-            turnRate = stock.turnRate * effect(Upgrade.HANDLING),
+            // 最小回転半径は、車の作りで決まるもの。どの強化でも変わらない。
+            turningRadius = stock.turningRadius,
+            grip = stock.grip * effect(Upgrade.HANDLING),
             braking = stock.braking * effect(Upgrade.BRAKING),
             coasting = stock.coasting,
         )

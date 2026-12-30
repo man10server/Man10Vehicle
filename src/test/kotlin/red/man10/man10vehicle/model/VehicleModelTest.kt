@@ -29,6 +29,16 @@ class VehicleModelTest {
         assertEquals(0.0, model.wheelie)
     }
 
+    /** 最高速度で曲がったときの回転半径を [radius] と書いた車種。最小回転半径は 5。 */
+    private fun widening(radius: String): String = TestModels.YAML.replace("turning_radius: 5", "turning_radius: 5\n  turning_radius_at_max_speed: $radius")
+
+    @Test
+    fun `最高速度で曲がったときの回転半径を、車種ごとに書ける`() {
+        val performance = VehicleModel.parse("test", TestModels.yaml(widening("8")), "test").performance
+        assertEquals(5.0, performance.turningRadius)
+        assertEquals(8.0, performance.turningRadiusAt(performance.maxSpeed), 1e-9)
+    }
+
     @Test
     fun `書き間違いは、項目の場所を示して断る`() {
         assertTrue(errorOf(TestModels.YAML, id = "GT-R").startsWith("GT-R"))
@@ -36,6 +46,8 @@ class VehicleModelTest {
         assertTrue(errorOf(TestModels.YAML.replace("scale: 1.0", "scale: big")).startsWith("test.scale"))
         assertTrue(errorOf(TestModels.YAML.replace("custom_model_data: 5", "custom_model_data: 0")).startsWith("test.custom_model_data"))
         assertTrue(errorOf(TestModels.YAML.replace("right: 0.4, ", "")).startsWith("test.seats[0].right"))
+        assertTrue(errorOf(widening("4.9")).startsWith("test.performance.turning_radius_at_max_speed"))
+        assertTrue(errorOf(widening("wide")).startsWith("test.performance.turning_radius_at_max_speed"))
         assertTrue(errorOf(TestModels.YAML.replace("price: { ticket: 16 }", "")).startsWith("test.price"))
         assertTrue(errorOf(TestModels.YAML + "\ncolors: [{ name: 色, default: red }]").startsWith("test.colors[0].default"))
     }
