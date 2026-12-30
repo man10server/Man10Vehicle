@@ -108,8 +108,8 @@ interface VehicleRepository {
      */
     fun lower(id: UUID, upgrade: Upgrade, from: Int, payment: Payment): Boolean
 
-    /** 車 [id] が、ダメージをもう 1 回受けた。 */
-    fun addDamage(id: UUID)
+    /** 車 [id] が、[amount] のダメージを受けた。 */
+    fun addDamage(id: UUID, amount: Int)
 
     /** 車 [id] が廃車になった。受けたダメージが、車種の耐久力 [durability] に届いていなければ、そこまで増やす。 */
     fun wreck(id: UUID, durability: Int)

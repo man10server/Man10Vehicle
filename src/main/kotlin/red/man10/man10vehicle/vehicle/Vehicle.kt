@@ -13,6 +13,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sign
 import kotlin.math.sin
 
 /**
@@ -38,8 +39,9 @@ class Vehicle private constructor(
      * サーキットモードでは 1 を超える）、[fall] は着地するまでに落ちた高さ（ブロック）。当たっていない・落ちていないほうは 0。
      * [vehicle] は、行く手を塞いだのがほかの車だったかどうか。[struck] は、その車が走れる車なら、その車
      * （展示している車に塞がれたときは null）。
+     * [force] は当たった強さで、[speed] から、[struck] が同じ向きへ逃げていた分の速さを引いたもの。
      */
-    class Impact(val speed: Double, val fall: Double, val vehicle: Boolean, val struck: Vehicle?)
+    class Impact(val speed: Double, val fall: Double, val vehicle: Boolean, val struck: Vehicle?, val force: Double)
 
     private val footprint = Footprint(model)
 
@@ -72,6 +74,9 @@ class Vehicle private constructor(
     // この tick に行く手を塞いだのが、ほかの車だったかどうかと、それが走れる車なら、その車。
     private var struckVehicle = false
     private var struck: Vehicle? = null
+
+    // この tick に何かに当たった強さ（[Impact.force]）。
+    private var force = 0.0
 
     // この tick の前進で、最後に進んだ先の地面が、進む前と同じ高さにあったかどうか。
     private var onLevelGround = false
@@ -229,7 +234,7 @@ class Vehicle private constructor(
         if (turnView && heading != previousHeading) entities.turnRiders(Location.normalizeYaw(heading - previousHeading))
         entities.light(braking, lit)
         entities.animate(speed, steering, turnsAhead(controls, steeringTicks), now = false)
-        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall, struckVehicle, struck) else null
+        return if (hit > 0.0 || fall > 0.0) Impact(hit, fall, struckVehicle, struck, force) else null
     }
 
     /** 運転席に座っている人が、いま押しているキー。運転席にだれもいなければ null。 */
@@ -310,6 +315,7 @@ class Vehicle private constructor(
     private fun advance(world: World, carried: Double, previousHeading: Float): Double {
         struckVehicle = false
         struck = null
+        force = 0.0
         onLevelGround = false
         if (speed == 0.0) return 0.0
         val fromX = x
@@ -360,7 +366,11 @@ class Vehicle private constructor(
                 // ぶつかった強さは、実際に出ていた速さで測る。この tick に入る前の速度か、その後ブレーキで落ちた速度の小さいほう。
                 // この tick で加速した分は、まだその速さで走っていない。それも数えると、壁に押し付けられた車が、
                 // 加速の強さしだいで毎 tick「衝突」してしまう。
-                val hit = min(abs(carried), abs(speed)) / performance.maxSpeed
+                val blow = min(abs(carried), abs(speed))
+                val hit = blow / performance.maxSpeed
+                // 前を走る車に追いついて当たっただけなら、速さの差の分しか強く当たらない。
+                val fleeing = struck?.let { it.speed * cos(Math.toRadians((it.heading - heading).toDouble())) * sign(speed) } ?: 0.0
+                force = (blow - fleeing.coerceIn(0.0, blow)) / performance.maxSpeed
                 // 塞いでいるものに、できるだけ近づけておく。次にアクセルを踏んだとき、また同じものにぶつからないように。
                 var part = 0.5
                 while (abs(speed) / steps * part >= CONTACT_GAP) {

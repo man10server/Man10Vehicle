@@ -63,7 +63,7 @@ class Garage(
 
     init {
         parking.onKeyUsed = ::driveOff
-        vehicles.onDamaged = { id -> saveDamage(id) { repository.addDamage(id) } }
+        vehicles.onDamaged = { id, amount -> saveDamage(id) { repository.addDamage(id, amount) } }
         vehicles.onWrecked = { id, durability -> saveDamage(id) { repository.wreck(id, durability) } }
     }
 

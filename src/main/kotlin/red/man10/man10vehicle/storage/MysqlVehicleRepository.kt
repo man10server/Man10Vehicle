@@ -115,9 +115,10 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         moved
     }
 
-    override fun addDamage(id: UUID): Unit = db.withConnection { connection ->
-        connection.prepareStatement("UPDATE vehicle SET damage = damage + 1 WHERE id = ?").use { statement ->
-            statement.setString(1, id.toString())
+    override fun addDamage(id: UUID, amount: Int): Unit = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle SET damage = damage + ? WHERE id = ?").use { statement ->
+            statement.setInt(1, amount)
+            statement.setString(2, id.toString())
             statement.executeUpdate()
         }
     }
