@@ -9,6 +9,8 @@ import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
 import java.sql.SQLIntegrityConstraintViolationException
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -263,6 +265,92 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         }
     }
 
+    override fun createSpare(id: UUID, vehicle: UUID, keyVersion: Int, createdBy: UUID, lifetime: Duration?, limit: Int): SpareResult =
+        db.inTransaction { connection ->
+            // 車の行を押さえて、同じ車の合鍵を同時に作っても、上限を超えたり番号が重なったりしないようにする。
+            val current = connection.prepareStatement("SELECT key_version FROM vehicle WHERE id = ? FOR UPDATE").use { statement ->
+                statement.setString(1, vehicle.toString())
+                statement.executeQuery().use { rows -> if (rows.next()) rows.getInt(1) else null }
+            }
+            if (current != keyVersion) return@inTransaction SpareResult.Outdated
+            if (listSpares(connection, vehicle).count { it.enabled } >= limit) return@inTransaction SpareResult.Limit
+            connection.prepareStatement(INSERT_SPARE).use { statement ->
+                statement.setString(1, id.toString())
+                statement.setInt(2, keyVersion)
+                statement.setString(3, createdBy.toString())
+                // null なら、期限も NULL になる。
+                statement.setObject(4, lifetime?.toSeconds())
+                statement.setString(5, vehicle.toString())
+                statement.executeUpdate()
+            }
+            SpareResult.Created(checkNotNull(findSpare(connection, id)))
+        }
+
+    override fun findSpare(id: UUID): SpareKey? = db.withConnection { findSpare(it, id) }
+
+    private fun findSpare(connection: Connection, id: UUID): SpareKey? =
+        connection.prepareStatement("$SELECT_SPARE WHERE vehicle_spare_key.id = ?").use { statement ->
+            statement.setString(1, id.toString())
+            statement.executeQuery().use { rows -> if (rows.next()) rows.toSpare() else null }
+        }
+
+    override fun listSpares(vehicle: UUID): List<SpareKey> = db.withConnection { listSpares(it, vehicle) }
+
+    private fun listSpares(connection: Connection, vehicle: UUID): List<SpareKey> =
+        connection.prepareStatement("$SELECT_SPARE WHERE vehicle_id = ? AND (expires_at IS NULL OR expires_at > NOW()) ORDER BY vehicle_spare_key.number").use { statement ->
+            statement.setString(1, vehicle.toString())
+            statement.executeQuery().use { rows ->
+                buildList {
+                    while (rows.next()) add(rows.toSpare())
+                }
+            }
+        }
+
+    override fun enableSpare(id: UUID, limit: Int): Boolean = db.inTransaction { connection ->
+        // createSpare と同じように、車の行を押さえてから数える。
+        val vehicle = connection.prepareStatement(LOCK_VEHICLE_OF_SPARE).use { statement ->
+            statement.setString(1, id.toString())
+            statement.executeQuery().use { rows -> if (rows.next()) UUID.fromString(rows.getString(1)) else null }
+        } ?: return@inTransaction false
+        if (listSpares(connection, vehicle).count { it.enabled && it.id != id } >= limit) return@inTransaction false
+        setSparesEnabled(connection, "id", id, true)
+        true
+    }
+
+    override fun disableSpare(id: UUID): Unit = db.withConnection { setSparesEnabled(it, "id", id, false) }
+
+    override fun disableSpares(vehicle: UUID): Unit = db.withConnection { setSparesEnabled(it, "vehicle_id", vehicle, false) }
+
+    /** 列 [column] が [value] の合鍵を、[enabled] なら有効に、そうでなければ無効にする。 */
+    private fun setSparesEnabled(connection: Connection, column: String, value: UUID, enabled: Boolean) {
+        connection.prepareStatement("UPDATE vehicle_spare_key SET enabled = ? WHERE $column = ?").use { statement ->
+            statement.setBoolean(1, enabled)
+            statement.setString(2, value.toString())
+            statement.executeUpdate()
+        }
+    }
+
+    override fun logSpareUse(id: UUID, player: UUID): Unit = db.withConnection { connection ->
+        connection.prepareStatement("UPDATE vehicle_spare_key SET last_used_by = ?, last_used_at = NOW() WHERE id = ?").use { statement ->
+            statement.setString(1, player.toString())
+            statement.setString(2, id.toString())
+            statement.executeUpdate()
+        }
+    }
+
+    private fun ResultSet.toSpare(): SpareKey {
+        val secondsLeft = getLong("seconds_left").takeUnless { wasNull() }
+        return SpareKey(
+            id = UUID.fromString(getString("id")),
+            vehicleId = UUID.fromString(getString("vehicle_id")),
+            number = getInt("number"),
+            enabled = getBoolean("enabled"),
+            expiresAt = secondsLeft?.let(Instant.now()::plusSeconds),
+            createdBy = UUID.fromString(getString("created_by")),
+            lastUsedBy = getString("last_used_by")?.let(UUID::fromString),
+        )
+    }
+
     private fun numbersOf(connection: Connection, registrant: UUID): Set<Int> =
         connection.prepareStatement("SELECT number FROM vehicle WHERE registered_by = ?").use { statement ->
             statement.setString(1, registrant.toString())
@@ -339,6 +427,24 @@ class MysqlVehicleRepository(private val db: Database) : VehicleRepository {
         const val PARK = """
             INSERT INTO vehicle_parking (vehicle_id, server_id, world, x, y, z, yaw, parked_by, parked_at)
             SELECT id, ?, ?, ?, ?, ?, ?, ?, ? FROM vehicle WHERE id = ? AND lock_server_id = ?
+        """
+
+        // 鍵を再発行すると、それまでの合鍵は、どの問い合わせにも出てこなくなる。
+        // 期限は残りの秒数で受け取る。データベースとサーバーで時計や時間帯が違っても、ずれない。
+        const val SELECT_SPARE =
+            "SELECT vehicle_spare_key.id, vehicle_id, vehicle_spare_key.number, enabled, created_by, last_used_by, " +
+                "TIMESTAMPDIFF(SECOND, NOW(), expires_at) AS seconds_left " +
+                "FROM vehicle_spare_key JOIN vehicle ON vehicle.id = vehicle_id AND vehicle.key_version = vehicle_spare_key.key_version"
+
+        const val LOCK_VEHICLE_OF_SPARE =
+            "SELECT vehicle.id FROM vehicle_spare_key JOIN vehicle ON vehicle.id = vehicle_id AND vehicle.key_version = vehicle_spare_key.key_version " +
+                "WHERE vehicle_spare_key.id = ? FOR UPDATE"
+
+        // 番号は、使えなくなった合鍵も含めて数えた、次の番号。
+        const val INSERT_SPARE = """
+            INSERT INTO vehicle_spare_key (id, vehicle_id, number, key_version, created_by, created_at, expires_at)
+            SELECT ?, vehicle.id, (SELECT COALESCE(MAX(number), 0) + 1 FROM vehicle_spare_key WHERE vehicle_id = vehicle.id), ?, ?, NOW(), NOW() + INTERVAL ? SECOND
+            FROM vehicle WHERE vehicle.id = ?
         """
 
         const val BUMP_KEY_VERSION = "UPDATE vehicle SET key_version = key_version + 1 WHERE registered_by = ? AND number = ?"

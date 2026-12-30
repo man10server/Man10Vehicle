@@ -5,6 +5,8 @@ import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.Payment
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -64,6 +66,36 @@ enum class ParkResult {
     NOT_ACTIVE,
 }
 
+/**
+ * 車の合鍵。マスターキー（車の鍵）を持つ人が作る。車を出す・しまう・運転することだけができる。
+ * [number] は車ごとに 1 から数え、使わなくなっても使い回さない。[enabled] はマスターキーで切り替える。
+ * [expiresAt] を過ぎると使えなくなり、null なら期限がない。[lastUsedBy] は最後に車を出したか運転した人。
+ */
+data class SpareKey(
+    val id: UUID,
+    val vehicleId: UUID,
+    val number: Int,
+    val enabled: Boolean,
+    val expiresAt: Instant?,
+    val createdBy: UUID,
+    val lastUsedBy: UUID?,
+) {
+    val isExpired: Boolean get() = expiresAt != null && !Instant.now().isBefore(expiresAt)
+
+    val isUsable: Boolean get() = enabled && !isExpired
+}
+
+/** 合鍵を作ろうとした結果。 */
+sealed interface SpareResult {
+    class Created(val key: SpareKey) : SpareResult
+
+    /** 使える合鍵が、もう上限まである。 */
+    data object Limit : SpareResult
+
+    /** 作ろうとしている間に、マスターキーが再発行された。 */
+    data object Outdated : SpareResult
+}
+
 /** 登録された車の一覧で、1 台ごとに表示する内容。 */
 class VehicleSummary(val number: Int, val name: String, val model: String, val keyVersion: Int) {
     val plate: String get() = formatPlate(number)
@@ -92,7 +124,7 @@ interface VehicleRepository {
     fun listByRegistrant(registrant: UUID): List<VehicleSummary>
 
     /**
-     * 登録者 [registrant] のナンバー [number] の車について、これまでに発行した鍵をすべて使えなくする。
+     * 登録者 [registrant] のナンバー [number] の車について、これまでに発行した鍵を、合鍵も含めてすべて使えなくする。
      * 新しい鍵を作れるように、今の状態の車を返す。そのような車がなければ null。
      */
     fun reissueKey(registrant: UUID, number: Int): VehicleRecord?
@@ -146,6 +178,29 @@ interface VehicleRepository {
 
     /** [server] で展示している車。 */
     fun listParked(server: UUID): List<VehicleRecord>
+
+    /**
+     * 車 [vehicle] の合鍵を [id] として作る。[lifetime] が過ぎると使えなくなり、null なら期限はない。
+     * 使える合鍵は 1 台につき [limit] 本まで。[keyVersion] がいまの鍵の番号でなければ作らない。
+     */
+    fun createSpare(id: UUID, vehicle: UUID, keyVersion: Int, createdBy: UUID, lifetime: Duration?, limit: Int): SpareResult
+
+    /** 合鍵 [id]。期限が切れたものや、無効にされたものも返す。ないか、作った後で鍵が再発行されていれば null。 */
+    fun findSpare(id: UUID): SpareKey?
+
+    /** 車 [vehicle] の合鍵。番号の順に並べる。無効にされたものは含み、期限が切れたものと、鍵の再発行より前のものは含まない。 */
+    fun listSpares(vehicle: UUID): List<SpareKey>
+
+    /** 無効にした合鍵 [id] を、また使えるようにする。その車の使える合鍵がもう [limit] 本あれば、何もせずに false を返す。 */
+    fun enableSpare(id: UUID, limit: Int): Boolean
+
+    fun disableSpare(id: UUID)
+
+    /** 車 [vehicle] の合鍵をすべて無効にする。 */
+    fun disableSpares(vehicle: UUID)
+
+    /** 合鍵 [id] を [player] が使った。 */
+    fun logSpareUse(id: UUID, player: UUID)
 
     companion object {
         /** 車のナンバーは、0 からこの数より 1 小さい数まで。 */

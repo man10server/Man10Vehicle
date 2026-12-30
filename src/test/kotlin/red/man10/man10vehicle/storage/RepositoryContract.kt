@@ -11,6 +11,8 @@ import red.man10.man10vehicle.payment.Cost
 import red.man10.man10vehicle.payment.Payment
 import red.man10.man10vehicle.payment.PaymentKind
 import red.man10.man10vehicle.upgrade.Upgrade
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -33,6 +35,11 @@ abstract class RepositoryContract {
     protected fun record(id: UUID): VehicleRecord = checkNotNull(repository.find(id))
 
     protected fun spot(server: UUID = this.server, parkedBy: UUID = owner) = ParkingSpot(server, "world", 1.5, 64.0, -2.5, 90f, parkedBy, now)
+
+    protected fun createSpare(vehicle: UUID, lifetime: Duration? = null, limit: Int = 5, keyVersion: Int = 1): SpareResult =
+        repository.createSpare(UUID.randomUUID(), vehicle, keyVersion, owner, lifetime, limit)
+
+    protected fun spare(vehicle: UUID, lifetime: Duration? = null): SpareKey = (createSpare(vehicle, lifetime) as SpareResult.Created).key
 
     @Test
     fun `登録した車を、そのまま読み戻せる`() {
@@ -162,5 +169,80 @@ abstract class RepositoryContract {
         assertEquals(ParkResult.PARKED, repository.park(ids[1], spot(), limit = null))
         assertEquals(ParkResult.PARKED, repository.park(ids[2], spot(parkedBy = UUID.randomUUID()), limit = 1))
         assertEquals(3, repository.listParked(server).size)
+    }
+
+    @Test
+    fun `合鍵は、車ごとに 1 から番号が付き、読み戻せる`() {
+        val id = register()
+        val forever = spare(id)
+        val daily = spare(id, Duration.ofHours(24))
+        assertEquals(1, spare(register()).number)
+
+        assertEquals(SpareKey(forever.id, id, 1, enabled = true, expiresAt = null, createdBy = owner, lastUsedBy = null), forever)
+        assertEquals(forever, repository.findSpare(forever.id))
+        assertEquals(listOf(1, 2), repository.listSpares(id).map { it.number })
+        val left = Duration.between(Instant.now(), daily.expiresAt)
+        assertTrue(left > Duration.ofHours(23) && left <= Duration.ofHours(24)) { "$left" }
+        assertNull(repository.findSpare(UUID.randomUUID()))
+    }
+
+    @Test
+    fun `期限が切れた合鍵は使えず、一覧にも上限にも入らないが、番号は使い回さない`() {
+        val id = register()
+        val expired = spare(id, Duration.ZERO)
+        assertTrue(expired.isExpired)
+        assertFalse(expired.isUsable)
+        assertTrue(repository.findSpare(expired.id)!!.isExpired)
+        assertTrue(repository.listSpares(id).isEmpty())
+        assertEquals(2, (createSpare(id, limit = 1) as SpareResult.Created).key.number)
+    }
+
+    @Test
+    fun `使える合鍵は上限まで。無効にすると空きができ、空きがなければ有効に戻せない`() {
+        val id = register()
+        val first = spare(id)
+        assertEquals(SpareResult.Limit, createSpare(id, limit = 1))
+        repository.disableSpare(first.id)
+        assertFalse(repository.findSpare(first.id)!!.isUsable)
+        assertEquals(1, repository.listSpares(id).size)
+
+        val second = (createSpare(id, limit = 1) as SpareResult.Created).key
+        assertFalse(repository.enableSpare(first.id, limit = 1))
+        assertFalse(repository.findSpare(first.id)!!.enabled)
+        assertTrue(repository.enableSpare(first.id, limit = 2))
+        assertTrue(repository.findSpare(first.id)!!.enabled)
+        // もう有効なものを有効にしても、自分の分は数えない。
+        assertTrue(repository.enableSpare(second.id, limit = 2))
+    }
+
+    @Test
+    fun `合鍵をまとめて無効にしても、ほかの車の合鍵は変わらない`() {
+        val id = register()
+        repeat(3) { spare(id) }
+        val other = spare(register())
+        repository.disableSpares(id)
+        assertEquals(listOf(false, false, false), repository.listSpares(id).map { it.enabled })
+        assertTrue(repository.findSpare(other.id)!!.enabled)
+    }
+
+    @Test
+    fun `鍵を再発行すると、それまでの合鍵は使えなくなり、古い鍵では作れない`() {
+        val id = register()
+        val old = spare(id)
+        repository.reissueKey(owner, record(id).number)
+        assertNull(repository.findSpare(old.id))
+        assertTrue(repository.listSpares(id).isEmpty())
+        assertFalse(repository.enableSpare(old.id, limit = 5))
+        assertEquals(SpareResult.Outdated, createSpare(id, keyVersion = 1))
+        assertEquals(2, (createSpare(id, keyVersion = 2) as SpareResult.Created).key.number)
+    }
+
+    @Test
+    fun `合鍵を最後に使った人が残る`() {
+        val key = spare(register())
+        val borrower = UUID.randomUUID()
+        repository.logSpareUse(key.id, owner)
+        repository.logSpareUse(key.id, borrower)
+        assertEquals(borrower, repository.findSpare(key.id)!!.lastUsedBy)
     }
 }

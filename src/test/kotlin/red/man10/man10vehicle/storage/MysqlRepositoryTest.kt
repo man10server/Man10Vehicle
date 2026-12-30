@@ -109,6 +109,20 @@ class MysqlRepositoryTest : RepositoryContract() {
     }
 
     @Test
+    fun `合鍵を同時に作っても有効に戻しても、上限を超えず、番号も重ならない`() {
+        repeat(10) {
+            val id = register()
+            val made = together(List(4) { { createSpare(id, limit = 2) } }).filterIsInstance<SpareResult.Created>()
+            assertEquals(listOf(1, 2), made.map { it.key.number }.sorted())
+
+            repository.disableSpares(id)
+            val both = repository.listSpares(id).map { it.id }
+            val enabled = together(both.map { key -> { repository.enableSpare(key, limit = 1) } })
+            assertEquals(1, enabled.count { it })
+        }
+    }
+
+    @Test
     fun `無料の支払いは記録しない`() {
         val id = register(payment = payment(Cost.FREE))
         assertEquals(0, TestMysql.count("SELECT COUNT(*) FROM vehicle_payment WHERE vehicle_id = '$id'"))

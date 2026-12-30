@@ -58,7 +58,7 @@ class Database(private val logger: Logger) {
         }
         driver.connect(target.jdbcUrl, properties).use { connection ->
             connection.createStatement().use { statement ->
-                for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKING_TABLE, CREATE_PAYMENT_TABLE)) statement.executeUpdate(table)
+                for (table in listOf(CREATE_VEHICLE_TABLE, CREATE_DRIVER_TABLE, CREATE_PARKING_TABLE, CREATE_PAYMENT_TABLE, CREATE_SPARE_KEY_TABLE)) statement.executeUpdate(table)
             }
         }
     }
@@ -187,6 +187,25 @@ class Database(private val logger: Logger) {
                 KEY idx_vehicle_id (vehicle_id),
                 CONSTRAINT fk_payment_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle (id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='車への支払いの履歴'
+        """
+
+        /** 合鍵。使えなくなったものも、番号を使い回さないために残す。 */
+        const val CREATE_SPARE_KEY_TABLE = """
+            CREATE TABLE IF NOT EXISTS vehicle_spare_key (
+                id           CHAR(36)   NOT NULL COMMENT '合鍵の ID（UUID）。合鍵のアイテムにも書かれている',
+                vehicle_id   CHAR(36)   NOT NULL COMMENT '車の ID',
+                number       INT        NOT NULL COMMENT '合鍵の番号。車ごとに 1 から数える',
+                key_version  INT        NOT NULL COMMENT '作ったときの vehicle.key_version。いまの番号と違えば使えない',
+                enabled      TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'マスターキーで無効にすると 0',
+                created_by   CHAR(36)   NOT NULL COMMENT '作った人',
+                created_at   DATETIME   NOT NULL COMMENT '作った日時',
+                expires_at   DATETIME   NULL COMMENT '期限。過ぎると使えない。期限がなければ NULL',
+                last_used_by CHAR(36)   NULL COMMENT '最後に車を出したか運転した人',
+                last_used_at DATETIME   NULL COMMENT '最後に車を出したか運転した日時',
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_vehicle_number (vehicle_id, number),
+                CONSTRAINT fk_spare_key_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicle (id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='車の合鍵'
         """
     }
 }
