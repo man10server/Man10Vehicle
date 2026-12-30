@@ -125,6 +125,16 @@ class Vehicle private constructor(
 
     override val location: Location get() = entities.location
 
+    /**
+     * 底面の中心から上に [up]、前に [forward] ブロックの所が、いまプレイヤーの画面で見えている位置。
+     * 画面の車は、[VehicleEntities.GLIDE_TICKS] tick かけて追いつく分だけ、本当の位置より後ろに見えている。
+     */
+    internal fun seenAt(up: Double, forward: Double): Location {
+        val base = VehicleGeometry.base(model, location, heading, tilt)
+        val seen = VehicleGeometry.place(base, 0.0, 0.0, -speed * VehicleEntities.GLIDE_TICKS, heading)
+        return VehicleGeometry.place(seen, 0.0, up, forward, heading, tilt)
+    }
+
     /** 車がいま占めている範囲。 */
     internal fun outline(): Outline = Outline(entities.world, x, z, heading, model, y, this)
 
