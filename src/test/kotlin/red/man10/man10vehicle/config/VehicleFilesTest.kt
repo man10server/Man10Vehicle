@@ -44,6 +44,15 @@ class VehicleFilesTest {
     }
 
     @Test
+    fun `強化のレベルの数が config_yml と合わない車種は、理由を残して飛ばす`() {
+        put("short.yml", "${TestModels.YAML}\nupgrade_effects: { speed: [1.0, 1.1, 1.2, 1.3], braking: [1.0, 1.2] }".toByteArray())
+        val settings = SettingsStore.read(plugin)
+        assertEquals(setOf("test"), settings.models.keys)
+        val reason = settings.broken.getValue("short")
+        assertTrue(reason.startsWith("vehicles/short.yml: short.upgrade_effects.braking ")) { reason }
+    }
+
+    @Test
     fun `使えている車種のファイルを書き間違えて読み直しても、前の設定のまま動く`() {
         val store = SettingsStore(plugin, SettingsStore.read(plugin))
         val before = store.current

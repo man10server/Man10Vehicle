@@ -37,6 +37,10 @@
 #                       ふだんの走りでは 1 回の衝突で 1、サーキットモードでは速いほど多く減ります（config.yml の crash）。
 #                       残りが 5 以下（かつ上限の 5 割以下）で煙を、3 以下（かつ 3 割以下）で火の粉も出します。
 #   price_multiplier: カスタマイズの価格の倍率（省略すると 1.0）。config.yml の upgrades の基準価格に掛けます。
+#   upgrade_effects:  この車種だけの、強化の効き方（省略できます。省略した強化は、config.yml の upgrades の effects になります）。
+#                     speed（最高速度）・acceleration（加速）・handling（曲がりやすさ）・braking（止まりやすさ）に、
+#                     性能に掛ける倍率を、レベル 0 から順に、config.yml と同じ数だけ書きます。費用は変わりません。
+#                     例: upgrade_effects: { braking: [1.0, 1.2, 1.5, 2.0] }
 #   price:            車の価格。書き方は upgrades の costs と同じです。
 #   for_sale:         false にすると、/vehicle buy で買えなくなります（省略すると true）。限定車などに使います。
 #                     false の車種は、納車券（/vehicle admin voucher）などで配ります。

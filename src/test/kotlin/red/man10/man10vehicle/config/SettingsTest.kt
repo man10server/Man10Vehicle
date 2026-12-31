@@ -124,6 +124,24 @@ class SettingsTest {
     }
 
     @Test
+    fun `強化の効果を車種で決めると、書いた強化だけが変わり、費用は変わらない`() {
+        val settings = parse(bundled)
+        val common = TestModels.model()
+        val own = TestModels.model("upgrade_effects: { acceleration: [1.0, 1.2, 1.4, 1.6], braking: [1, 1.2, 1.5, 2] }")
+        val tuning = Tuning.STOCK.with(Upgrade.SPEED, 3).with(Upgrade.ACCELERATION, 3).with(Upgrade.BRAKING, 2)
+        val stock = own.performance
+        val tuned = settings.performance(own, tuning)
+        assertEquals(stock.acceleration * 1.6, tuned.acceleration, 1e-9)
+        assertEquals(stock.braking * 1.5, tuned.braking, 1e-9)
+        assertEquals(stock.maxSpeed * 1.5, tuned.maxSpeed, 1e-9)
+        assertEquals(stock, settings.performance(own, Tuning.STOCK))
+        assertEquals(stock.acceleration * 2.0, settings.performance(common, tuning).acceleration, 1e-9)
+        assertEquals(settings.upgradeCost(common, Upgrade.BRAKING, level = 1), settings.upgradeCost(own, Upgrade.BRAKING, level = 1))
+        // 設定のレベルを減らすと、車のレベルのほうが高いことがある。最高レベルの効果になる。
+        assertEquals(1.6, settings.effect(own, Upgrade.ACCELERATION, level = 9), 1e-9)
+    }
+
+    @Test
     fun `曲がりやすさを強化すると、ふくらむ分だけが小さくなり、最小回転半径は変わらない`() {
         val settings = parse(bundled)
         val model = TestModels.model()

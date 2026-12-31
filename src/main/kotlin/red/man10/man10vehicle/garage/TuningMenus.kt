@@ -177,7 +177,7 @@ class TuningMenus(
         }
 
         val lore = ArrayList<Component>()
-        lore += describe(upgrade, spec.effect(level), spec.effect(level + 1).takeIf { level < spec.maxLevel })
+        lore += describe(upgrade, settings.effect(model, upgrade, level), settings.effect(model, upgrade, level + 1).takeIf { level < spec.maxLevel })
         if (level < spec.maxLevel) {
             lore += labelled("費用", Messages.price(payments.describe(settings.upgradeCost(model, upgrade, level))))
             lore += Component.empty()
