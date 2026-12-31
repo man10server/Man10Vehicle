@@ -95,6 +95,12 @@ data class Settings(
 
     fun upgrade(upgrade: Upgrade): UpgradeSpec = upgrades.getValue(upgrade)
 
+    /** [model] の車の [upgrade] が [level] のときの効果。車種で決めた効果か、なければ全車種共通の効果。 */
+    fun effect(model: VehicleModel, upgrade: Upgrade, level: Int): Double {
+        val common = upgrade(upgrade)
+        return model.upgradeEffects[upgrade]?.get(level.coerceIn(0, common.maxLevel)) ?: common.effect(level)
+    }
+
     /** [model] の車の [upgrade] を、[level] から次のレベルに上げる費用。 */
     fun upgradeCost(model: VehicleModel, upgrade: Upgrade, level: Int): Cost =
         upgrade(upgrade).costAfter(level) * model.priceMultiplier
@@ -125,7 +131,7 @@ data class Settings(
 
     /** [model] の車に [tuning] の強化をしたときの走行性能。 */
     fun performance(model: VehicleModel, tuning: Tuning): Performance {
-        fun effect(upgrade: Upgrade) = upgrade(upgrade).effect(tuning.level(upgrade))
+        fun effect(upgrade: Upgrade) = effect(model, upgrade, tuning.level(upgrade))
         val stock = model.performance
         return Performance(
             maxSpeed = stock.maxSpeed * effect(Upgrade.SPEED),
@@ -154,6 +160,7 @@ data class Settings(
         /**
          * config.yml の中身 [config] と、車種のファイルから読んだ [models]・[broken] を設定にする。
          * [config] が使えない内容なら、理由の分かる [IllegalArgumentException] を投げる。
+         * 強化のレベルの数が [config] と合わない車種は、[Settings.broken] に移す。
          */
         fun parse(config: ConfigurationSection, models: Map<String, VehicleModel>, broken: Map<String, String> = emptyMap()): Settings {
             val mysql = MysqlSettings(
@@ -187,6 +194,14 @@ data class Settings(
                 }
                 UpgradeSpec(effects, costs)
             }
+            // レベルの数は config.yml で決まるので、車種のファイルを読むときには確かめられない。
+            val wrongLevels = models.mapNotNull { (id, model) ->
+                val wrong = model.upgradeEffects.entries.find { (upgrade, effects) -> effects.size != upgrades.getValue(upgrade).effects.size }
+                wrong?.let { (upgrade, effects) ->
+                    id to "${SettingsStore.VEHICLES}/$id.yml: $id.upgrade_effects.${upgrade.key} には、config.yml の upgrades.${upgrade.key}.effects と" +
+                        "同じ ${upgrades.getValue(upgrade).effects.size} 個の値を書いてください（現在 ${effects.size} 個）"
+                }
+            }.toMap()
             // 項目のない config.yml（この設定ができる前のもの）では、上げたときの 1 割。
             val downgradeRate = config.getDouble("upgrades.downgrade_rate", 0.1)
             require(downgradeRate >= 0.0) { "upgrades.downgrade_rate は 0 以上にしてください（現在の値: $downgradeRate）" }
@@ -280,8 +295,8 @@ data class Settings(
                 // 項目のない config.yml（この設定ができる前のもの）では、回す。
                 config.getBoolean("turn_view", true),
                 steeringTicks,
-                models,
-                broken,
+                models - wrongLevels.keys,
+                broken + wrongLevels,
                 upgrades,
                 downgradeRate,
                 crashSpeed,

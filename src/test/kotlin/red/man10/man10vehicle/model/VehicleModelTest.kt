@@ -25,6 +25,7 @@ class VehicleModelTest {
         assertNull(model.wheels)
         assertNull(model.steering)
         assertNull(model.paintCost)
+        assertTrue(model.upgradeEffects.isEmpty())
         assertEquals(0.0, model.lean)
         assertEquals(0.0, model.wheelie)
     }
@@ -50,6 +51,11 @@ class VehicleModelTest {
         assertTrue(errorOf(widening("wide")).startsWith("test.performance.turning_radius_at_max_speed"))
         assertTrue(errorOf(TestModels.YAML.replace("price: { ticket: 16 }", "")).startsWith("test.price"))
         assertTrue(errorOf(TestModels.YAML + "\ncolors: [{ name: 色, default: red }]").startsWith("test.colors[0].default"))
+        fun effects(yaml: String) = errorOf("${TestModels.YAML}\nupgrade_effects: $yaml")
+        assertTrue(effects("2.0").startsWith("test.upgrade_effects "))
+        assertTrue(effects("{ toughness: [0.0, 0.5, 0.6, 0.7] }").startsWith("test.upgrade_effects.toughness "))
+        assertTrue(effects("{ speed: [1.0, 0, 1.2, 1.5] }").startsWith("test.upgrade_effects.speed "))
+        assertTrue(effects("{ speed: [1.0, fast, 1.2, 1.5] }").startsWith("test.upgrade_effects.speed "))
     }
 
     @Test

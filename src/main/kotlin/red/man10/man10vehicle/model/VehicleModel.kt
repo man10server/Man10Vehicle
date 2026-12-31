@@ -6,6 +6,7 @@ import org.bukkit.NamespacedKey
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.inventory.ItemStack
 import red.man10.man10vehicle.payment.Cost
+import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.Performance
 
 /**
@@ -42,6 +43,8 @@ class VehicleModel(
     val durability: Int,
     /** この車種の強化の費用は、基本の費用のこの倍数になる。 */
     val priceMultiplier: Double,
+    /** この車種だけの、強化の各レベルの効果。レベル 0 から始まる。書いていない強化は、全車種共通の効果になる。 */
+    val upgradeEffects: Map<Upgrade, List<Double>>,
     /** 1 台買う費用。売らない車種でも、廃車の修理の費用の計算に使う。 */
     val price: Cost,
     /** /vehicle buy で売るか。売らない車種は、納車券か管理者からしか手に入らない。 */
@@ -319,6 +322,20 @@ class VehicleModel(
                 return angle
             }
 
+            val upgradeEffects = section.get("upgrade_effects", null)?.let { effects ->
+                val at = "$path.upgrade_effects"
+                require(effects is ConfigurationSection) { "$at には、強化の名前ごとに、各レベルの倍率を書いてください" }
+                effects.getKeys(false).associate { key ->
+                    val upgrade = TUNABLE.find { it.key == key }
+                    require(upgrade != null) { "$at.$key は書けません。書けるのは ${TUNABLE.joinToString("・") { it.key }} です" }
+                    val values = effects.getList(key, null).orEmpty().map { (it as? Number)?.toDouble() ?: 0.0 }
+                    require(values.isNotEmpty() && values.all { it > 0.0 }) {
+                        "$at.$key には、レベル 0 から順に、各レベルの倍率（0 より大きい数）を書いてください"
+                    }
+                    upgrade to values
+                }
+            }.orEmpty()
+
             val forSale = section.get("for_sale", true)
             require(forSale is Boolean) { "$path.for_sale には true か false を書いてください" }
 
@@ -338,6 +355,7 @@ class VehicleModel(
                 performance = performance,
                 durability = durability,
                 priceMultiplier = if (section.isSet("price_multiplier")) positive("price_multiplier") else 1.0,
+                upgradeEffects = upgradeEffects,
                 price = Cost.parse(price.getValues(false), "$path.price"),
                 forSale = forSale,
                 voucherNote = section.getString("voucher_note", null)?.takeIf { it.isNotBlank() },
@@ -419,6 +437,9 @@ class VehicleModel(
 
         // 最高速度で曲がったときの回転半径の、書かなかったときの値。最小回転半径の何倍か。
         private const val WIDENING = 2.5
+
+        // 車種ごとに効果を変えられる強化。走行性能に掛ける倍率のものだけ。
+        private val TUNABLE = Upgrade.entries.filter { it.multiplies }
 
         // 走行性能の、以前の項目の名前と、代わりに書く項目。
         private val RENAMED_PERFORMANCE = mapOf(
