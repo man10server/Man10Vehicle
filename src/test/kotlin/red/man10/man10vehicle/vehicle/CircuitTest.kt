@@ -88,6 +88,28 @@ class CircuitTest {
         assertTrue(heights.any { it % 1.0 != 0.0 }, "$heights")
     }
 
+    @Test
+    fun `車体の高さをならして描き、止まったら本当の高さに合わせる`() {
+        val body = checkNotNull(vehicle.hitbox.vehicle)
+        val flat = body.location.y - vehicle.location.y
+        /** 本当の高さより、どれだけ上に描いているか。 */
+        fun rise() = body.location.y - vehicle.location.y - flat
+        for (x in -4..4) for (z in 4..9) harness.world.getBlockAt(x, FlatWorld.GROUND, z).type = Material.STONE
+        assertTrue(vehicle.seatDriver(player))
+        vehicle.performance = vehicle.performance.copy(acceleration = 0.5, boost = 1.0)
+        vehicle.moveTo(Location(harness.world, 0.5, FlatWorld.GROUND.toDouble(), 0.5), 0f)
+        player.input = TestPlayer.Keys(forward = true)
+        val rises = List(20) {
+            harness.tick()
+            rise()
+        }
+        assertTrue(rises.any { it < -0.1 } && rises.any { it > 0.1 }, "$rises")
+        player.input = TestPlayer.Keys(jump = true)
+        harness.tick(60)
+        assertTrue(vehicle.isStopped)
+        assertEquals(0.0, rise(), 1e-9)
+    }
+
     private companion object {
         const val STAIRS = 8
     }

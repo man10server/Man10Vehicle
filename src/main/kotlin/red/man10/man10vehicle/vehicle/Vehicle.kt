@@ -135,7 +135,7 @@ class Vehicle private constructor(
      * 画面の車は、[VehicleEntities.GLIDE_TICKS] tick かけて追いつく分だけ、本当の位置より後ろに見えている。
      */
     internal fun seenAt(up: Double, forward: Double): Location {
-        val base = VehicleGeometry.base(model, location, heading, tilt)
+        val base = VehicleGeometry.base(model, entities.drawn, heading, tilt)
         val seen = VehicleGeometry.place(base, 0.0, 0.0, -speed * VehicleEntities.GLIDE_TICKS, heading)
         return VehicleGeometry.place(seen, 0.0, up, forward, heading, tilt)
     }
@@ -214,6 +214,7 @@ class Vehicle private constructor(
         steering = 0.0
         wheelie = false
         tilt = Tilt.UPRIGHT
+        entities.level(y)
         // 1 回目は、曲がっている途中とみなされて、部品が先の向きに置かれる。同じ位置でもう一度呼ぶと、いまの向きに揃う。
         repeat(2) { entities.moveTo(x, y, z, this.heading, tilt) }
         if (turned != 0f) entities.turnRiders(turned)

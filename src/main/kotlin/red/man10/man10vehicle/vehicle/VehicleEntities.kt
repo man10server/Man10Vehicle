@@ -52,6 +52,8 @@ internal class VehicleEntities private constructor(
     private val stanceTicks: Int,
     // ランプがすべて消えているときの車体のアイテム。
     private var look: ItemStack,
+    // 見た目の高さをならすもの。ならさずに、本当の高さのまま描くなら null。
+    private val suspension: Suspension?,
     heading: Float,
 ) {
     /** 別表示のタイヤ 1 本。 */
@@ -121,6 +123,9 @@ internal class VehicleEntities private constructor(
     /** 地面での中心の位置。車が乗っている地面の高さにある。前輪を上げていなければ、底面の中心と同じ。 */
     val location: Location get() = Location(body.world, x, y, z)
 
+    /** 車を描いている、地面での中心の位置。[location] との違いは、高さをならした分だけ。 */
+    val drawn: Location get() = Location(body.world, x, suspension?.height ?: y, z)
+
     /**
      * 地面での中心を ([x], [y], [z]) に、向きを [heading] にして、[tilt] のとおりに傾ける。変わっていなければ、車体は動かさない。
      *
@@ -128,9 +133,13 @@ internal class VehicleEntities private constructor(
      * 空席は見えないので、毎 tick は動かさない（動かすたびに、見ている人全員へ位置を送ることになる）。
      * 車から離れすぎないように [EMPTY_SEAT_TICKS] tick ごとに追いつかせ、車が止まったらすべて正しい位置に戻す。
      * ハンドルは見えるので、だれも乗っていない車が惰性で走っている間も、毎 tick 動かす。
+     * 見た目の高さをならしている車は、止まった後も、本当の高さに合うまで動かす。
      */
     fun moveTo(x: Double, y: Double, z: Double, heading: Float, tilt: Tilt) {
-        if (x == this.x && y == this.y && z == this.z && heading == this.heading && tilt == this.tilt) {
+        val heightBefore = suspension?.height
+        suspension?.follow(y)
+        val settled = suspension?.height == heightBefore
+        if (settled && x == this.x && y == this.y && z == this.z && heading == this.heading && tilt == this.tilt) {
             if (seatsBehind) seats.all.forEach(::moveSeat)
             if (steeringLead != 0f) {
                 steeringLead = 0f
@@ -160,8 +169,13 @@ internal class VehicleEntities private constructor(
         moveSteering()
     }
 
-    /** 車の向きより [lead] 度だけ先の向きでの、底面の中心の位置。 */
-    private fun base(lead: Float): Location = VehicleGeometry.base(model, location, heading + lead, tilt)
+    /** 見た目の高さを、すぐに [y] に合わせる。離れた場所へ移したときに、そこから動いて見えないようにする。 */
+    fun level(y: Double) {
+        suspension?.reset(y)
+    }
+
+    /** 車の向きより [lead] 度だけ先の向きでの、車を描く底面の中心の位置。 */
+    private fun base(lead: Float): Location = VehicleGeometry.base(model, drawn, heading + lead, tilt)
 
     /** 車体のエンティティを、底面の中心へ動かす。 */
     private fun moveBody() {
@@ -451,7 +465,8 @@ internal class VehicleEntities private constructor(
         /**
          * [model] の車を、見た目 [look] で [ground] に出す。前は [heading] を向く。
          * タイヤを別表示にする車種は、走っている間、車体とタイヤを [wheelTicks] tick ごとに描き直す。
-         * [circuit] なら、どの車種でも毎 tick 描き直す。切り返したときに、車体の向きが遅れて見えない。
+         * [circuit] なら、どの車種でも毎 tick 描き直し、段差で跳ねる高さもならして描く。切り返したときに車体の向きが遅れず、
+         * 坂でも細かく揺れない。
          */
         fun spawn(
             model: VehicleModel,
@@ -509,7 +524,8 @@ internal class VehicleEntities private constructor(
                 body.addPassenger(display)
                 Wheel(place, display)
             }
-            return VehicleEntities(model, body, hitbox, seats, wheels, glass, steeringParts, stanceTicks, look.body, heading)
+            val suspension = if (circuit) Suspension(base.y) else null
+            return VehicleEntities(model, body, hitbox, seats, wheels, glass, steeringParts, stanceTicks, look.body, suspension, heading)
         }
 
         /** [model] の車体を、アイテム [item] で [ground] に出す。前は [heading] を向く。 */
