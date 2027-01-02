@@ -9,6 +9,7 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.api.EndReason
+import red.man10.man10vehicle.api.VehicleMove
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.KeyData
@@ -387,11 +388,14 @@ class VehicleManager(
         for (active in entries) {
             guarded(active.key.vehicleId) {
                 val vehicle = active.vehicle
-                vehicle.isFrozen = holds[active.key.vehicleId]?.isFrozen == true
+                val hold = holds[active.key.vehicleId]
+                vehicle.isFrozen = hold?.isFrozen == true
+                val from = if (hold == null) null else vehicle.location
                 val impact = vehicle.tick(settings.turnView, settings.steeringTicks)
+                if (hold != null && from != null) report(hold, from, vehicle.location)
                 val checksDepth = depth > 0.0 && (everyone || !vehicle.isStopped)
                 val liquid = if (checksDepth) vehicle.sunkIn(depth) else null
-                val unharmed = unharmedHold(active)
+                val unharmed = hold?.takeUnless { it.terms.takesDamage }
                 if (unharmed != null && checksDepth) {
                     if (liquid != null && !unharmed.isSunk) holds.tell(unharmed) { it.onSunk(unharmed) }
                     unharmed.isSunk = liquid != null
@@ -429,6 +433,16 @@ class VehicleManager(
             for (active in entries) guarded(active.key.vehicleId) { DamageSmoke.show(active.vehicle, active.condition) }
         }
         holds.deliver()
+    }
+
+    /** 確保 [hold] の車が、この tick に [from] から [to] へ動いたことと、参加者が運転席を離れたことを、確保したプラグインに知らせる。 */
+    private fun report(hold: Hold, from: Location, to: Location) {
+        val driven = hold.isDriven
+        if (hold.wasDriven && !driven) holds.tell(hold) { it.onDriverLeft(hold) }
+        hold.wasDriven = driven
+        if (from == to) return
+        val move = VehicleMove(plugin.server.currentTick, from.toVector(), to.toVector())
+        holds.tell(hold) { it.onMove(hold, move) }
     }
 
     /**

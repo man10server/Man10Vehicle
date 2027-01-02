@@ -45,6 +45,9 @@ internal class Hold(
     override var isActive = true
         private set
 
+    /** 前の tick に、参加者が運転席にいたかどうか。離れたことを 1 回だけ知らせるために覚えておく。 */
+    var wasDriven = false
+
     /** 傷まない決まりの車が、いま水か溶岩に沈んでいるかどうか。沈んだことを 1 回だけ知らせるために覚えておく。 */
     var isSunk = false
 

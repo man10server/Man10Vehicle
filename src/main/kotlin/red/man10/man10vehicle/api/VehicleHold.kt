@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.api
 
 import org.bukkit.Location
+import org.bukkit.util.Vector
 import java.time.Duration
 import java.util.UUID
 
@@ -56,12 +57,24 @@ interface VehicleHold {
 /** 確保している車に起きたことを受け取る。どれも、その tick に出ている車がすべて動き終わってから届く。 */
 interface HoldListener {
 
+    /** 参加者が運転席を離れた（降りた、死んだ、ログアウトした）。確保は続く。やめさせるか待つかは、受け取る側が決める。 */
+    fun onDriverLeft(hold: VehicleHold) {}
+
+    /** 車が動いた。動いた tick ごとに届く。[VehicleHold.place] で動かした分は含まない。 */
+    fun onMove(hold: VehicleHold, move: VehicleMove) {}
+
     /** [HoldTerms.takesDamage] が false の車が、ふつうなら廃車になる深さの水か溶岩に沈んだ。沈むたびに 1 回だけ届く。 */
     fun onSunk(hold: VehicleHold) {}
 
     /** [VehicleHold.release] を呼んでいないのに、確保が終わった。 */
     fun onEnded(hold: VehicleHold, reason: EndReason) {}
 }
+
+/**
+ * サーバー tick [tick] の間の車の動き。車は、1 tick の間は向きを変えずに [from] から [to] へまっすぐ進む。どちらも底面の中心。
+ * ゲートを通った瞬間は、2 つを結んだ線がゲートと交わる割合から、1 tick より細かく求められる。
+ */
+class VehicleMove(val tick: Int, val from: Vector, val to: Vector)
 
 /** 確保が終わった理由。 */
 enum class EndReason {

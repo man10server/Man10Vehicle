@@ -64,6 +64,7 @@ internal class HoldDesk(
         }
         return Hold(plugin, player, id, terms, listener, this).also {
             it.ready(infoOf(active), null)
+            it.wasDriven = true
             holds.add(it)
         }
     }
@@ -155,9 +156,10 @@ internal class HoldDesk(
         // 車は、読み込まれているチャンクにだけ置ける。
         VehicleGeometry.corners(model, ground, heading).forEach { it.chunk }
         if (!garage.canPlace(player, model, ground, heading, throughCars = !hold.terms.collides)) return false
-        if (vehicle == null) return bringOut(hold, player, ground, heading)
-        if (!seat(player, hold, vehicle.location)) return false
-        vehicle.moveTo(ground, heading)
+        val placed = if (vehicle == null) bringOut(hold, player, ground, heading) else seat(player, hold, vehicle.location)
+        if (!placed) return false
+        vehicle?.moveTo(ground, heading)
+        hold.wasDriven = true
         return true
     }
 
