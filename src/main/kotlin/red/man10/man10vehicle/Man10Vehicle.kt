@@ -1,7 +1,9 @@
 package red.man10.man10vehicle
 
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
+import org.bukkit.plugin.ServicePriority
 import org.bukkit.plugin.java.JavaPlugin
+import red.man10.man10vehicle.api.VehicleApi
 import red.man10.man10vehicle.command.VehicleCommand
 import red.man10.man10vehicle.config.MysqlSettings
 import red.man10.man10vehicle.config.SettingsStore
@@ -19,6 +21,7 @@ import red.man10.man10vehicle.garage.VehicleLookup
 import red.man10.man10vehicle.garage.VehicleLocks
 import red.man10.man10vehicle.garage.Vouchers
 import red.man10.man10vehicle.garage.Workshop
+import red.man10.man10vehicle.hold.HoldDesk
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.Database
 import red.man10.man10vehicle.storage.MemoryVehicleRepository
@@ -86,9 +89,11 @@ open class Man10Vehicle : JavaPlugin() {
         val appearance = AppearanceMenus(this, workshop, lookup, keys, payments, settings)
         val menus = TuningMenus(this, workshop, lookup, keys, payments, settings, appearance, history)
         garage.onScrappedKey = menus::open
-        for (listener in listOf(dealer, garage, menus, parking, MenuClicks())) {
+        val holdDesk = HoldDesk(lookup, keys, garage, workshop, locks, vehicles, settings)
+        for (listener in listOf(dealer, garage, menus, parking, holdDesk, MenuClicks())) {
             server.pluginManager.registerEvents(listener, this)
         }
+        server.servicesManager.register(VehicleApi::class.java, holdDesk, this, ServicePriority.Normal)
 
         val command = VehicleCommand(dealer, garage, lookup, workshop, menus, parking, spares, tickets, vehicles, settings)
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
@@ -122,6 +127,8 @@ open class Man10Vehicle : JavaPlugin() {
     override fun onDisable() {
         // 車をしまうと、最後に走った分が伝わってきて、ロックも外される。
         vehicles?.removeAll()
+        // 確保されているだけで、まだ出ていない車のロックも外す。
+        vehicles?.holds?.endAll()
         history?.save()
         // ここまでに頼まれた保存や支払いを、最後まで片付ける。終わらないものは、接続を閉じて失敗させる（代金は返る）。
         background?.finish(giveUp = database::close)

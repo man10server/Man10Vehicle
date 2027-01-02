@@ -73,7 +73,14 @@ internal class VehicleListener(
         val id = active.key.vehicleId
         val hasMaster = keys.holds(player, active.key)
         val spare = if (hasMaster) null else vehicles.spareHeldBy(player, id)
-        val mayDrive = hasMaster || spare != null
+        val hold = vehicles.holds[id]
+        // 運転席に座れない理由。確保されている車は、鍵に関係なく、その参加者だけが運転できる。
+        val refusal = when {
+            hold != null -> if (hold.driver == player.uniqueId) null else "${hold.terms.label}のため運転席には座れません。"
+            !hasMaster && spare == null -> "運転席に座るにはこの車の鍵が必要です。"
+            else -> vehicles.holds.ofDriver(player.uniqueId)?.let { "${it.terms.label}のため別の車は運転できません。" }
+        }
+        val mayDrive = refusal == null
         // スニーク中は、座ってもすぐ降りてしまう。乗る代わりに、鍵を手に持っている人の操作として伝える。
         if (player.isSneaking) {
             val item = player.inventory.itemInMainHand
@@ -83,6 +90,8 @@ internal class VehicleListener(
         }
         val seat = vehicle.board(player, mayDrive)
         if (seat === vehicle.seats.first()) {
+            // 確保されている車は、その参加者が出したときのまま扱う。
+            if (hold != null) return greetDriver(player, active)
             active.spare = spare
             if (vehicles.takeOver(player, active)) player.sendMessage(Messages.detail(VehicleManager.REPLACED))
             greetDriver(player, active)
@@ -92,7 +101,7 @@ internal class VehicleListener(
             val message = when {
                 // 座れる席は空いているのに、座らせられなかった。ほかのプラグインが、最後の段階で止めている。
                 vehicle.seats.any { it.rider == null && (mayDrive || it !== driverSeat) } -> "いまはこの車に乗れません。"
-                !mayDrive && driverSeat.rider == null -> "運転席に座るにはこの車の鍵が必要です。"
+                refusal != null && driverSeat.rider == null -> refusal
                 else -> "空いている座席がありません。"
             }
             player.sendMessage(Messages.error(message))

@@ -26,6 +26,7 @@ import java.util.logging.Level
  *
  * 運転席に座れるかはその場で決めるので、このサーバーに出ている車の合鍵は [known] に覚えておき、[REFRESH_TICKS] ごとに読み直す。
  * 使われている合鍵の期限が切れるか無効にされたら、車をしまう。ほかのサーバーで無効にされたときは、次に読み直したときに気づく。
+ * 確保されている車は、確保が終わってからしまう。レースの途中で車が消えないようにするため。
  */
 class SpareKeys(
     private val plugin: Plugin,
@@ -86,7 +87,7 @@ class SpareKeys(
 
     /** 車 [id] の合鍵が、いまは [spares] だと分かった。車が出ていれば覚えておき、使われている合鍵がもう使えなければ、車をしまう。 */
     private fun accept(id: UUID, spares: List<SpareKey>) {
-        if (vehicles.vehicleOf(id) == null) return
+        if (vehicles.vehicleOf(id) == null || vehicles.holds[id] != null) return
         val before = known.put(id, spares)
         val using = vehicles.spareOf(id) ?: return
         if (spares.any { it.id == using && it.enabled }) return
@@ -97,6 +98,7 @@ class SpareKeys(
 
     /** 車 [id] に使われている合鍵の期限を確かめる。近づいたら運転している人に伝え、切れたら車をしまう。 */
     private fun watchDeadline(id: UUID) {
+        if (vehicles.holds[id] != null) return
         val using = vehicles.spareOf(id) ?: return
         val deadline = known[id]?.find { it.id == using }?.expiresAt ?: return
         val left = Duration.between(Instant.now(), deadline)

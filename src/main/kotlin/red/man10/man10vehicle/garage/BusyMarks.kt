@@ -14,6 +14,9 @@ internal class BusyMarks {
     /** [id] に印を付ける。前の処理が終わっていなければ null を返す。 */
     fun begin(id: UUID): Mark? = if (marks.add(id)) Mark(id) else null
 
+    /** [id] の処理が、まだ終わっていないかどうか。 */
+    operator fun contains(id: UUID): Boolean = id in marks
+
     inner class Mark(private val id: UUID) {
 
         // 包んだ処理のうち、まだ終わっていないものの数。

@@ -8,10 +8,12 @@ import org.bukkit.World
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.api.EndReason
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.VehicleKeys
+import red.man10.man10vehicle.hold.Holds
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
 import red.man10.man10vehicle.upgrade.Tuning
@@ -102,6 +104,9 @@ class VehicleManager(
 
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
+
+    /** ほかのプラグインが確保している車。 */
+    val holds = Holds(plugin)
 
     /** 展示している車 1 台と、それが占める範囲。 */
     private class Fixture(val vehicle: ParkedVehicle, val outline: Outline)
@@ -206,9 +211,13 @@ class VehicleManager(
     /** [entity] が当たり判定か座席になっている車。どの車のものでもなければ null。 */
     internal fun activeOf(entity: Entity): ActiveVehicle? = byEntity[entity.uniqueId]
 
+    /** [player] が運転している車。運転していなければ null。 */
+    internal fun drivenBy(player: Player): ActiveVehicle? =
+        player.vehicle?.let(::activeOf)?.takeIf { it.vehicle.seats.first().rider == player }
+
     /** [player] が運転している、ウィリーできる車。この人の右クリックは、ウィリーの切り替えになる。運転していなければ null。 */
     internal fun wheelieOf(player: Player): ActiveVehicle? =
-        player.vehicle?.let(::activeOf)?.takeIf { it.vehicle.model.wheelie != 0.0 && it.vehicle.seats.first().rider == player }
+        drivenBy(player)?.takeIf { it.vehicle.model.wheelie != 0.0 }
 
     /** [entity] が座席になっている車。展示している車も含む。どの車の座席でもなければ null。 */
     internal fun rideableOf(entity: Entity): Rideable? =
@@ -332,6 +341,11 @@ class VehicleManager(
         return true
     }
 
+    /** 確保されている車 [id] を、確保したまましまう。出ていなければ何もしない。 */
+    internal fun withdraw(id: UUID) {
+        remove(byId[id] ?: return, ending = null)
+    }
+
     /** 出ている車をすべてしまう。 */
     fun removeAll() {
         entries.toList().forEach { guarded(it.key.vehicleId) { remove(it) } }
@@ -401,6 +415,7 @@ class VehicleManager(
         if (ticks % DamageSmoke.INTERVAL_TICKS == 0) {
             for (active in entries) guarded(active.key.vehicleId) { DamageSmoke.show(active.vehicle, active.condition) }
         }
+        holds.deliver()
     }
 
     /**
@@ -502,7 +517,7 @@ class VehicleManager(
         at.world.playSound(at, sound, CRASH_VOLUME, BREAK_PITCH)
         // 水や溶岩に沈んだ車は、耐久力が残っていても、尽きたことにする。
         onWrecked(active.key.vehicleId, active.condition.durability)
-        remove(active)
+        remove(active, EndReason.WRECKED)
         val news = Messages.error(headline).append(Messages.note(" 修理するまでこの車は出せません。$BROKEN_HELP"))
         riders.forEach { it.sendMessage(news) }
         explosion.at(at, riders)
@@ -513,13 +528,14 @@ class VehicleManager(
 
     /**
      * 1 秒ごとの見回り。走った距離を伝え、ワールドから消えた車を管理から外し、だれも乗らないまま時間が経った車と、
-     * 車を使えなくなったワールドにいる車をしまう。
+     * 車を使えなくなったワールドにいる車をしまう。時間の上限を過ぎた確保も、ここで終わらせる。
      */
     private fun sweep() {
         // 見回りの途中で一覧を書き換えないように、しまう車は集めておいて、最後にまとめてしまう。
         val leaving = ArrayList<ActiveVehicle>()
         for (active in entries) guarded(active.key.vehicleId) { if (shouldLeave(active)) leaving += active }
         for (active in leaving) guarded(active.key.vehicleId) { remove(active) }
+        holds.expire()
     }
 
     /** 見回りで [active] を確かめる。走った分を伝え、もうしまうべきなら true を返す。 */
@@ -532,7 +548,7 @@ class VehicleManager(
             active.vehicle.seats.mapNotNull { it.rider }.forEach { it.sendMessage(news) }
             return true
         }
-        active.idleSeconds = if (active.vehicle.hasRiders) 0 else active.idleSeconds + 1
+        active.idleSeconds = if (active.vehicle.hasRiders || holds[active.key.vehicleId] != null) 0 else active.idleSeconds + 1
         return active.idleSeconds >= active.idleLimit
     }
 
@@ -553,8 +569,11 @@ class VehicleManager(
         if (active.bringer != STRESS) byBringer[active.bringer] = active
     }
 
-    /** [active] を管理から外して、ワールドから消す。どの索引も、登録したときのキーで直接外す。 */
-    private fun remove(active: ActiveVehicle) {
+    /**
+     * [active] を管理から外して、ワールドから消す。どの索引も、登録したときのキーで直接外す。
+     * 確保されていれば、[ending] を理由にして終わらせる。null なら、確保は続ける。
+     */
+    private fun remove(active: ActiveVehicle, ending: EndReason? = EndReason.REMOVED) {
         logDrive(active)
         entries.remove(active)
         byEntity.remove(active.vehicle.hitbox.uniqueId)
@@ -565,6 +584,7 @@ class VehicleManager(
             active.vehicle.remove()
         } finally {
             // もう管理から外したので、うまく消せなくても、ロックは外す。
+            if (ending != null) holds.end(active.key.vehicleId, ending)
             if (active.bringer != STRESS) onPutAway(active.key.vehicleId)
         }
     }

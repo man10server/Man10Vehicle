@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.garage
 
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.api.EndReason
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.storage.Background
 import red.man10.man10vehicle.storage.VehicleRecord
@@ -34,6 +35,7 @@ class VehicleLocks(
 
     init {
         vehicles.onPutAway = ::unlock
+        vehicles.holds.onEnded = { id -> if (vehicles.vehicleOf(id) == null) unlock(id) }
         plugin.server.scheduler.runTaskTimer(plugin, Runnable { extend() }, EXTEND_TICKS, EXTEND_TICKS)
     }
 
@@ -48,9 +50,9 @@ class VehicleLocks(
         }
     }
 
-    /** 車 [id] のロックを外す。 */
+    /** 車 [id] のロックを外す。確保されている間は、車が出ていなくても、ほかのサーバーで出せないように残しておく。 */
     fun unlock(id: UUID) {
-        if (id !in locked) return
+        if (id !in locked || vehicles.holds[id] != null) return
         locked -= id
         background.run(id, { repository.unlock(id, serverId) }) { result ->
             result.exceptionOrNull()?.let { e ->
@@ -76,17 +78,22 @@ class VehicleLocks(
                 if (id !in locked) continue
                 plugin.logger.warning("車 $id がほかのサーバーに出ているため、このサーバーではしまいます")
                 locked -= id
-                vehicles.putAway(id)
+                discard(id)
             }
             for ((id, keyVersion) in kept) {
                 // 期限を延ばしている間に、新しい鍵で出し直されていることもある。
-                val out = vehicles.keyOf(id) ?: continue
-                if (out.version >= keyVersion) continue
+                val used = vehicles.keyOf(id) ?: vehicles.holds[id]?.reserved?.key ?: continue
+                if (used.version >= keyVersion) continue
                 val news = Messages.warn("鍵が再発行されたため車をしまいました。")
                 vehicles.vehicleOf(id)?.seats?.mapNotNull { it.rider }?.forEach { it.sendMessage(news) }
-                vehicles.putAway(id)
+                discard(id)
             }
         }
+    }
+
+    /** もうこのサーバーのものではない車 [id] をしまう。確保されているだけで、まだ出ていなければ、確保を終わらせる。 */
+    private fun discard(id: UUID) {
+        if (!vehicles.putAway(id)) vehicles.holds.end(id, EndReason.REMOVED)
     }
 
     private companion object {

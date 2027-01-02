@@ -93,6 +93,7 @@ class Parking(
 
     /** [player] が出している [key] の車を、いま停まっている場所に展示する。 */
     fun park(player: Player, key: KeyData) {
+        if (vehicles.holds.refuses(player, key.vehicleId, "展示できません")) return
         val vehicle = vehicles.vehicleOf(key.vehicleId)
         if (vehicle == null) {
             lookup.lookUp(player, key) { record ->
