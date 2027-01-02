@@ -106,7 +106,7 @@ class Workshop(
                 // 同じ強化が同時に買われてレベルがすでに変わっていたら、raise は false を返す。
                 payAndSave(player, record.id, PaymentKind.UPGRADE, cost, "強化", "強化", finish, { repository.raise(record.id, upgrade, level, it) }) { buyer ->
                     val tuning = record.tuning.with(upgrade, level + 1)
-                    vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
+                    vehicles.retune(record.id, tuning, settings.performance(model, tuning), settings.toughness(tuning))
                     if (settings.keyGlints(tuning)) keys.glint(buyer, key)
                     buyer.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level + 1} に強化しました。"))
                 }
@@ -140,7 +140,7 @@ class Workshop(
                 val save = { payment: Payment -> repository.lower(record.id, upgrade, level, payment) }
                 payAndSave(player, record.id, PaymentKind.DOWNGRADE, cost, "強化の取り消し", "ダウングレード", finish, save) { buyer ->
                     val tuning = record.tuning.with(upgrade, level - 1)
-                    vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
+                    vehicles.retune(record.id, tuning, settings.performance(model, tuning), settings.toughness(tuning))
                     if (!settings.keyGlints(tuning)) keys.glint(buyer, key, on = false)
                     buyer.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level - 1} に下げました。"))
                 }

@@ -396,6 +396,7 @@ class Garage(
             model,
             model.look(record.appearance),
             model.hornOf(record.appearance),
+            record.tuning,
             settings.performance(model, record.tuning),
             Condition(model.durability, record.damage, settings.toughness(record.tuning)),
             ground,

@@ -14,6 +14,7 @@ import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.VehicleKeys
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
+import red.man10.man10vehicle.upgrade.Tuning
 import java.util.UUID
 import java.util.logging.Level
 import kotlin.math.abs
@@ -30,12 +31,13 @@ class Condition(val durability: Int, var damage: Int, var toughness: Double) {
 
 /**
  * ワールドに出ている車 1 台と、出している間だけ持つ情報。
- * [key] は運転に必要な鍵、[condition] は車体の傷み具合、[idleLimit] はだれも乗らないまま置いておける秒数、
- * [bringer] は、この車を出しているとみなすプレイヤー。出した人か、その後で運転席に座った人。
+ * [key] は運転に必要な鍵、[tuning] は強化のレベル（走行性能には反映済み）、[condition] は車体の傷み具合、
+ * [idleLimit] はだれも乗らないまま置いておける秒数、[bringer] は、この車を出しているとみなすプレイヤー。出した人か、その後で運転席に座った人。
  */
 internal class ActiveVehicle(
     val vehicle: Vehicle,
     val key: KeyData,
+    var tuning: Tuning,
     val condition: Condition,
     val idleLimit: Int,
     var bringer: UUID,
@@ -215,6 +217,7 @@ class VehicleManager(
 
     /**
      * [key] の車を [ground] に出す。車種は [model]、見た目は [look]、走行性能は [performance]、傷み具合は [condition]。
+     * 強化のレベル [tuning] は、[performance] に反映済みのものを、後で調べられるように渡す。
      * 前は [heading] を向き、[horn] があればそれがクラクションの音になる。
      * 運転できるのは [key] かその合鍵を持っている人だけで、だれも乗らないまま [idleSeconds] 秒経つとしまわれる。
      * 合鍵で出したなら、その ID を [spare] に渡す。
@@ -226,6 +229,7 @@ class VehicleManager(
         model: VehicleModel,
         look: VehicleModel.Look,
         horn: VehicleModel.Horn?,
+        tuning: Tuning,
         performance: Performance,
         condition: Condition,
         ground: Location,
@@ -240,7 +244,7 @@ class VehicleManager(
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
         vehicle.obstacles = ::obstaclesNear
-        register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer).also { it.spare = spare })
+        register(ActiveVehicle(vehicle, key, tuning, condition, idleSeconds, bringer).also { it.spare = spare })
         // 出した人は、このあとすぐに乗ることが多い。
         if (model.seats.any { it.neck != null }) plugin.server.getPlayer(bringer)?.let(skins::prepare)
         return other != null
@@ -283,7 +287,7 @@ class VehicleManager(
             vehicle.autopilot = autopilot
             // toughness が 1 なら衝突は決してダメージにならない。登録のない車なので、合う鍵も存在しない。
             val untouchable = Condition(Int.MAX_VALUE, 0, toughness = 1.0)
-            register(ActiveVehicle(vehicle, KeyData(UUID.randomUUID(), 0), untouchable, Int.MAX_VALUE, STRESS))
+            register(ActiveVehicle(vehicle, KeyData(UUID.randomUUID(), 0), Tuning.STOCK, untouchable, Int.MAX_VALUE, STRESS))
         }
     }
 
@@ -294,9 +298,10 @@ class VehicleManager(
         return stressed.size
     }
 
-    /** 車 [id] が出ていれば、走行性能を [performance] に、衝突がダメージにならない確率を [toughness] に変える。 */
-    fun retune(id: UUID, performance: Performance, toughness: Double) {
+    /** 車 [id] が出ていれば、強化のレベルを [tuning] に、走行性能を [performance] に、衝突がダメージにならない確率を [toughness] に変える。 */
+    fun retune(id: UUID, tuning: Tuning, performance: Performance, toughness: Double) {
         val active = byId[id] ?: return
+        active.tuning = tuning
         active.vehicle.performance = performance.inWorld(active.vehicle.location.world)
         active.condition.toughness = toughness
     }
