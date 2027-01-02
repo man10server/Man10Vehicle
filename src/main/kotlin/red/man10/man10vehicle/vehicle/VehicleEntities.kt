@@ -93,6 +93,9 @@ internal class VehicleEntities private constructor(
     // 先の向きまでまとめて回している間の、その計画。していなければ null。
     private var sweep: Sweep? = null
 
+    // 車体のアイテムを変えたが、向きをまだ伝え直していないかどうか。
+    private var itemChanged = false
+
     // 車体の向きを伝え直してよくなる tick。直前に伝えた向きまで回り切るのを待つ。
     private var settledAt = 0
 
@@ -197,6 +200,7 @@ internal class VehicleEntities private constructor(
         if (now == flags) return
         flags = now
         body.setItemStack(flagged(look, now))
+        itemChanged = true
     }
 
     /**
@@ -263,6 +267,9 @@ internal class VehicleEntities private constructor(
      * ずれていく。ずれが [MAX_AHEAD] tick 分を超えたら、いまの向きを伝え直し、tick の間隔が落ち着くまでは
      * まとめて回さない。
      *
+     * 車体のアイテムだけが変わると（ランプが点いた、塗り替えた）、クライアントは、描いている角度から伝えた向きまでを補間し直すのに、
+     * 進み具合は途中のまま続ける。車体が一瞬で先へ跳ぶので、アイテムを変えた tick には、向きも必ず伝え直す。
+     *
      * ハンドルは車体と一緒に動かすので、ハンドルを切っている途中（前輪の切れ角が変わっている間）も、まとめて回さない。
      * 車体の傾きが変わっている間も同じ。
      */
@@ -278,12 +285,14 @@ internal class VehicleEntities private constructor(
         val nanos = System.nanoTime()
         calm = if (abs((nanos - tickNanos) / Sweep.NANOS_PER_TICK - 1) < TICK_JITTER) calm + 1 else 0
         tickNanos = nanos
+        val redrawn = itemChanged
+        itemChanged = false
 
         val sweeping = sweep
         // 計画から外れたが、車体を止めずに、いまの曲がり方で先まで回し直すかどうか。
         var rerouted = false
         if (sweeping != null) {
-            val drifted = abs(Location.normalizeYaw(heading - sweeping.headingAt(ticks))) >= MAX_DRIFT
+            val drifted = redrawn || abs(Location.normalizeYaw(heading - sweeping.headingAt(ticks))) >= MAX_DRIFT
             // 途中から見え始めた人には、先の向きがそのまま描かれている。いまの向きを伝え直して、合わせる。
             val upset = now || steered || abs(sweeping.ahead(ticks, nanos)) >= MAX_AHEAD || body.trackedBy.size != sweeping.viewers
             if (!drifted && !upset && ticks < sweeping.renewAt) return
@@ -297,7 +306,7 @@ internal class VehicleEntities private constructor(
                 stopSweep()
                 return
             }
-        } else if (!due || (!now && ticks < settledAt)) {
+        } else if (!redrawn && (!due || (!now && ticks < settledAt))) {
             return
         }
 
@@ -357,6 +366,7 @@ internal class VehicleEntities private constructor(
     fun restyle(look: VehicleModel.Look) {
         this.look = look.body
         body.setItemStack(flagged(look.body, flags))
+        itemChanged = true
         wheels.forEach { it.display.setItemStack(look.wheel) }
         glass?.setItemStack(drivenGlass(model, look))
         steeringParts.zip(steeringItems(look)) { part, item -> part.setItemStack(item) }
