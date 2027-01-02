@@ -1,6 +1,7 @@
 package red.man10.man10vehicle.vehicle
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
@@ -41,5 +42,16 @@ class CircuitTest {
         }
         store.setCircuits(emptyList())
         assertEquals(1.0, store.current.boostIn(harness.world))
+    }
+
+    @Test
+    fun `曲がっている間、車体を毎 tick 描き直す`() {
+        assertTrue(vehicle.seatDriver(player))
+        player.input = TestPlayer.Keys(forward = true, right = true)
+        harness.tick(20)
+        repeat(6) {
+            harness.tick()
+            assertEquals(0f, bodyLag(vehicle), 0.01f, "$it")
+        }
     }
 }

@@ -451,14 +451,22 @@ internal class VehicleEntities private constructor(
         /**
          * [model] の車を、見た目 [look] で [ground] に出す。前は [heading] を向く。
          * タイヤを別表示にする車種は、走っている間、車体とタイヤを [wheelTicks] tick ごとに描き直す。
+         * [circuit] なら、どの車種でも毎 tick 描き直す。切り返したときに、車体の向きが遅れて見えない。
          */
-        fun spawn(model: VehicleModel, look: VehicleModel.Look, ground: Location, heading: Float, wheelTicks: Int): VehicleEntities {
+        fun spawn(
+            model: VehicleModel,
+            look: VehicleModel.Look,
+            ground: Location,
+            heading: Float,
+            wheelTicks: Int,
+            circuit: Boolean,
+        ): VehicleEntities {
             val base = ground.clone().apply {
                 yaw = 0f
                 pitch = 0f
             }
             val world = base.world
-            val stanceTicks = if (model.wheels == null) HEADING_TICKS else wheelTicks
+            val stanceTicks = if (circuit) 1 else if (model.wheels == null) HEADING_TICKS else wheelTicks
             // 出した直後は、ランプは点いていない。伝えるのは、タイヤ・窓・ハンドルを別表示にしているかどうかだけ。
             val windows = drivenGlass(model, look)
             val flags = bodyFlags(braking = false, headlights = false, model.wheels != null, windows != null, model.steering != null)

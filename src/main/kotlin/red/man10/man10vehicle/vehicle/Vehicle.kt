@@ -530,6 +530,7 @@ class Vehicle private constructor(
         /**
          * [model] の車を、見た目 [look]、走行性能 [performance] で [ground] に出す。前は [heading] を向く。
          * タイヤを別表示にする車種は、走っている間、車体とタイヤを [wheelTicks] tick ごとに描き直す。
+         * [circuit] は、サーキットモードのワールドかどうか。速く走るので、通信量が増えても、動きをなめらかにする。
          */
         fun spawn(
             model: VehicleModel,
@@ -538,6 +539,7 @@ class Vehicle private constructor(
             ground: Location,
             heading: Float,
             wheelTicks: Int,
-        ): Vehicle = Vehicle(model, VehicleEntities.spawn(model, look, ground, heading, wheelTicks), performance, heading)
+            circuit: Boolean,
+        ): Vehicle = Vehicle(model, VehicleEntities.spawn(model, look, ground, heading, wheelTicks, circuit), performance, heading)
     }
 }
