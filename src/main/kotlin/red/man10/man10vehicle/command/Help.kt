@@ -39,6 +39,7 @@ class Help(private val tickets: Tickets) {
                 "admin give <プレイヤー> <車種>" to "車を渡す",
                 "admin list <登録者>" to "登録されている車の一覧",
                 "admin rekey <登録者> <ナンバー>" to "鍵を再発行",
+                "admin release <プレイヤー>" to "レースなどで固定されたままの車を使えるようにする",
                 "admin ticket <プレイヤー> [枚数]" to "${tickets.name}を渡す",
                 "admin voucher <プレイヤー> <車種> [枚数]" to "納車券を渡す",
                 "admin reload" to "config.yml を読み直す",

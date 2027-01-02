@@ -8,12 +8,17 @@ import org.bukkit.World
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
+import red.man10.man10vehicle.api.EndReason
+import red.man10.man10vehicle.api.VehicleMove
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.VehicleKeys
+import red.man10.man10vehicle.hold.Hold
+import red.man10.man10vehicle.hold.Holds
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
+import red.man10.man10vehicle.upgrade.Tuning
 import java.util.UUID
 import java.util.logging.Level
 import kotlin.math.abs
@@ -30,12 +35,13 @@ class Condition(val durability: Int, var damage: Int, var toughness: Double) {
 
 /**
  * ワールドに出ている車 1 台と、出している間だけ持つ情報。
- * [key] は運転に必要な鍵、[condition] は車体の傷み具合、[idleLimit] はだれも乗らないまま置いておける秒数、
- * [bringer] は、この車を出しているとみなすプレイヤー。出した人か、その後で運転席に座った人。
+ * [key] は運転に必要な鍵、[tuning] は強化のレベル（走行性能には反映済み）、[condition] は車体の傷み具合、
+ * [idleLimit] はだれも乗らないまま置いておける秒数、[bringer] は、この車を出しているとみなすプレイヤー。出した人か、その後で運転席に座った人。
  */
 internal class ActiveVehicle(
     val vehicle: Vehicle,
     val key: KeyData,
+    var tuning: Tuning,
     val condition: Condition,
     val idleLimit: Int,
     var bringer: UUID,
@@ -101,6 +107,9 @@ class VehicleManager(
     /** 登録された車がワールドから消えるたびに、その ID を伝える先。 */
     var onPutAway: (UUID) -> Unit = {}
 
+    /** ほかのプラグインが確保している車。 */
+    val holds = Holds(plugin)
+
     /** 展示している車 1 台と、それが占める範囲。 */
     private class Fixture(val vehicle: ParkedVehicle, val outline: Outline)
 
@@ -164,12 +173,14 @@ class VehicleManager(
 
     /**
      * [model] の車を、中心を [ground]、前を [heading] に向けて出したときに、ほかの車と重ならないかどうか。
-     * [bringer] が先に出している車は、新しい車を出すときにしまうので、数えない。
+     * [bringer] が先に出している車は、新しい車を出すときにしまうので、数えない。すり抜ける車も数えない。
+     * [throughCars] なら、展示している車のほかは、どの車も数えない。
      */
-    fun isClear(model: VehicleModel, ground: Location, heading: Float, bringer: UUID): Boolean {
+    fun isClear(model: VehicleModel, ground: Location, heading: Float, bringer: UUID, throughCars: Boolean = false): Boolean {
         val place = Outline(ground.world, ground.x, ground.z, heading, model, ground.y)
-        return fixtures.values.none { it.outline.overlaps(place) } &&
-            entries.none { it.bringer != STRESS && it.bringer != bringer && it.vehicle.outline().overlaps(place) }
+        if (fixtures.values.any { it.outline.overlaps(place) }) return false
+        return throughCars ||
+            entries.none { it.bringer != STRESS && it.bringer != bringer && !passesThrough(it) && it.vehicle.outline().overlaps(place) }
     }
 
     /** [model] の車を、中心を [ground]、前を [heading] に向けて置いたときに、車で入れない場所にかからないかどうか。 */
@@ -179,17 +190,19 @@ class VehicleManager(
     }
 
     /**
-     * [self] の近くにある、ほかの車と、展示している車の範囲。[self] が 1 tick の間に届く所にあるものだけを集める。
-     * 負荷測定用の車は、重なった場所に出すので、数えない。
+     * [active] の近くにある、ほかの車と、展示している車の範囲。[active] が 1 tick の間に届く所にあるものだけを集める。
+     * 負荷測定用の車は、重なった場所に出すので、数えない。すり抜ける車は、お互いに数えない。
      */
-    private fun obstaclesNear(self: Vehicle): List<Outline> {
+    private fun obstaclesNear(active: ActiveVehicle): List<Outline> {
+        val self = active.vehicle
         val own = self.outline()
         val margin = own.reach + abs(self.velocity) + NEAR_MARGIN
         var near: ArrayList<Outline>? = null
-        for (other in entries) {
+        val cars = if (passesThrough(active)) emptySet() else entries
+        for (other in cars) {
             val vehicle = other.vehicle
             if (vehicle === self || other.bringer == STRESS) continue
-            if (!vehicle.isWithin(own.world, own.x, own.z, margin + MAX_REACH)) continue
+            if (!vehicle.isWithin(own.world, own.x, own.z, margin + MAX_REACH) || passesThrough(other)) continue
             (near ?: ArrayList<Outline>().also { near = it }) += vehicle.outline()
         }
         for (fixture in fixtures.values) {
@@ -204,9 +217,13 @@ class VehicleManager(
     /** [entity] が当たり判定か座席になっている車。どの車のものでもなければ null。 */
     internal fun activeOf(entity: Entity): ActiveVehicle? = byEntity[entity.uniqueId]
 
+    /** [player] が運転している車。運転していなければ null。 */
+    internal fun drivenBy(player: Player): ActiveVehicle? =
+        player.vehicle?.let(::activeOf)?.takeIf { it.vehicle.seats.first().rider == player }
+
     /** [player] が運転している、ウィリーできる車。この人の右クリックは、ウィリーの切り替えになる。運転していなければ null。 */
     internal fun wheelieOf(player: Player): ActiveVehicle? =
-        player.vehicle?.let(::activeOf)?.takeIf { it.vehicle.model.wheelie != 0.0 && it.vehicle.seats.first().rider == player }
+        drivenBy(player)?.takeIf { it.vehicle.model.wheelie != 0.0 }
 
     /** [entity] が座席になっている車。展示している車も含む。どの車の座席でもなければ null。 */
     internal fun rideableOf(entity: Entity): Rideable? =
@@ -215,6 +232,7 @@ class VehicleManager(
 
     /**
      * [key] の車を [ground] に出す。車種は [model]、見た目は [look]、走行性能は [performance]、傷み具合は [condition]。
+     * 強化のレベル [tuning] は、[performance] に反映済みのものを、後で調べられるように渡す。
      * 前は [heading] を向き、[horn] があればそれがクラクションの音になる。
      * 運転できるのは [key] かその合鍵を持っている人だけで、だれも乗らないまま [idleSeconds] 秒経つとしまわれる。
      * 合鍵で出したなら、その ID を [spare] に渡す。
@@ -226,6 +244,7 @@ class VehicleManager(
         model: VehicleModel,
         look: VehicleModel.Look,
         horn: VehicleModel.Horn?,
+        tuning: Tuning,
         performance: Performance,
         condition: Condition,
         ground: Location,
@@ -239,8 +258,9 @@ class VehicleManager(
         val vehicle = Vehicle.spawn(model, look, performance.inWorld(ground.world), ground, heading, settings.current.wheelUpdateTicks)
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
-        vehicle.obstacles = ::obstaclesNear
-        register(ActiveVehicle(vehicle, key, condition, idleSeconds, bringer).also { it.spare = spare })
+        val active = ActiveVehicle(vehicle, key, tuning, condition, idleSeconds, bringer).also { it.spare = spare }
+        vehicle.obstacles = { obstaclesNear(active) }
+        register(active)
         // 出した人は、このあとすぐに乗ることが多い。
         if (model.seats.any { it.neck != null }) plugin.server.getPlayer(bringer)?.let(skins::prepare)
         return other != null
@@ -283,7 +303,7 @@ class VehicleManager(
             vehicle.autopilot = autopilot
             // toughness が 1 なら衝突は決してダメージにならない。登録のない車なので、合う鍵も存在しない。
             val untouchable = Condition(Int.MAX_VALUE, 0, toughness = 1.0)
-            register(ActiveVehicle(vehicle, KeyData(UUID.randomUUID(), 0), untouchable, Int.MAX_VALUE, STRESS))
+            register(ActiveVehicle(vehicle, KeyData(UUID.randomUUID(), 0), Tuning.STOCK, untouchable, Int.MAX_VALUE, STRESS))
         }
     }
 
@@ -294,9 +314,10 @@ class VehicleManager(
         return stressed.size
     }
 
-    /** 車 [id] が出ていれば、走行性能を [performance] に、衝突がダメージにならない確率を [toughness] に変える。 */
-    fun retune(id: UUID, performance: Performance, toughness: Double) {
+    /** 車 [id] が出ていれば、強化のレベルを [tuning] に、走行性能を [performance] に、衝突がダメージにならない確率を [toughness] に変える。 */
+    fun retune(id: UUID, tuning: Tuning, performance: Performance, toughness: Double) {
         val active = byId[id] ?: return
+        active.tuning = tuning
         active.vehicle.performance = performance.inWorld(active.vehicle.location.world)
         active.condition.toughness = toughness
     }
@@ -325,6 +346,11 @@ class VehicleManager(
     fun putAway(id: UUID): Boolean {
         remove(byId[id] ?: return false)
         return true
+    }
+
+    /** 確保されている車 [id] を、確保したまましまう。出ていなければ何もしない。 */
+    internal fun withdraw(id: UUID) {
+        remove(byId[id] ?: return, ending = null)
     }
 
     /** 出ている車をすべてしまう。 */
@@ -362,10 +388,20 @@ class VehicleManager(
         for (active in entries) {
             guarded(active.key.vehicleId) {
                 val vehicle = active.vehicle
+                val hold = holds[active.key.vehicleId]
+                vehicle.isFrozen = hold?.isFrozen == true
+                val from = if (hold == null) null else vehicle.location
                 val impact = vehicle.tick(settings.turnView, settings.steeringTicks)
-                val liquid = if (depth > 0.0 && (everyone || !vehicle.isStopped)) vehicle.sunkIn(depth) else null
+                if (hold != null && from != null) report(hold, from, vehicle.location)
+                val checksDepth = depth > 0.0 && (everyone || !vehicle.isStopped)
+                val liquid = if (checksDepth) vehicle.sunkIn(depth) else null
+                val unharmed = hold?.takeUnless { it.terms.takesDamage }
+                if (unharmed != null && checksDepth) {
+                    if (liquid != null && !unharmed.isSunk) holds.tell(unharmed) { it.onSunk(unharmed) }
+                    unharmed.isSunk = liquid != null
+                }
                 when {
-                    liquid != null -> sunk += active to liquid
+                    liquid != null && unharmed == null -> sunk += active to liquid
                     impact != null -> collide(active, impact, settings, wrecked)
                 }
                 if (vehicle.turnedAway) turnAway(active)
@@ -396,6 +432,17 @@ class VehicleManager(
         if (ticks % DamageSmoke.INTERVAL_TICKS == 0) {
             for (active in entries) guarded(active.key.vehicleId) { DamageSmoke.show(active.vehicle, active.condition) }
         }
+        holds.deliver()
+    }
+
+    /** 確保 [hold] の車が、この tick に [from] から [to] へ動いたことと、参加者が運転席を離れたことを、確保したプラグインに知らせる。 */
+    private fun report(hold: Hold, from: Location, to: Location) {
+        val driven = hold.isDriven
+        if (hold.wasDriven && !driven) holds.tell(hold) { it.onDriverLeft(hold) }
+        hold.wasDriven = driven
+        if (from == to) return
+        val move = VehicleMove(plugin.server.currentTick, from.toVector(), to.toVector())
+        holds.tell(hold) { it.onMove(hold, move) }
     }
 
     /**
@@ -448,6 +495,12 @@ class VehicleManager(
         Speedometer.hold(active, NOTICE_TICKS)
     }
 
+    /** [active] が、傷まない決まりで確保されていれば、その確保。 */
+    private fun unharmedHold(active: ActiveVehicle): Hold? = holds[active.key.vehicleId]?.takeUnless { it.terms.takesDamage }
+
+    /** [active] が、走っているほかの車をすり抜ける決まりで確保されているかどうか。 */
+    private fun passesThrough(active: ActiveVehicle): Boolean = holds[active.key.vehicleId]?.terms?.collides == false
+
     /** [active] が、ついさっき、ほかの車との衝突を数えたばかりかどうか。 */
     private fun justCollided(active: ActiveVehicle): Boolean = active.collidedAt?.let { ticks - it < COLLISION_TICKS } ?: false
 
@@ -461,7 +514,7 @@ class VehicleManager(
         val at = vehicle.location
         at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
         val condition = active.condition
-        if (condition.isBroken || Random.nextDouble() < condition.toughness) return false
+        if (condition.isBroken || unharmedHold(active) != null || Random.nextDouble() < condition.toughness) return false
 
         val taken = min(amount, condition.durability - condition.damage)
         condition.damage += taken
@@ -497,7 +550,7 @@ class VehicleManager(
         at.world.playSound(at, sound, CRASH_VOLUME, BREAK_PITCH)
         // 水や溶岩に沈んだ車は、耐久力が残っていても、尽きたことにする。
         onWrecked(active.key.vehicleId, active.condition.durability)
-        remove(active)
+        remove(active, EndReason.WRECKED)
         val news = Messages.error(headline).append(Messages.note(" 修理するまでこの車は出せません。$BROKEN_HELP"))
         riders.forEach { it.sendMessage(news) }
         explosion.at(at, riders)
@@ -508,13 +561,14 @@ class VehicleManager(
 
     /**
      * 1 秒ごとの見回り。走った距離を伝え、ワールドから消えた車を管理から外し、だれも乗らないまま時間が経った車と、
-     * 車を使えなくなったワールドにいる車をしまう。
+     * 車を使えなくなったワールドにいる車をしまう。時間の上限を過ぎた確保も、ここで終わらせる。
      */
     private fun sweep() {
         // 見回りの途中で一覧を書き換えないように、しまう車は集めておいて、最後にまとめてしまう。
         val leaving = ArrayList<ActiveVehicle>()
         for (active in entries) guarded(active.key.vehicleId) { if (shouldLeave(active)) leaving += active }
         for (active in leaving) guarded(active.key.vehicleId) { remove(active) }
+        holds.expire()
     }
 
     /** 見回りで [active] を確かめる。走った分を伝え、もうしまうべきなら true を返す。 */
@@ -527,7 +581,7 @@ class VehicleManager(
             active.vehicle.seats.mapNotNull { it.rider }.forEach { it.sendMessage(news) }
             return true
         }
-        active.idleSeconds = if (active.vehicle.hasRiders) 0 else active.idleSeconds + 1
+        active.idleSeconds = if (active.vehicle.hasRiders || holds[active.key.vehicleId] != null) 0 else active.idleSeconds + 1
         return active.idleSeconds >= active.idleLimit
     }
 
@@ -548,8 +602,11 @@ class VehicleManager(
         if (active.bringer != STRESS) byBringer[active.bringer] = active
     }
 
-    /** [active] を管理から外して、ワールドから消す。どの索引も、登録したときのキーで直接外す。 */
-    private fun remove(active: ActiveVehicle) {
+    /**
+     * [active] を管理から外して、ワールドから消す。どの索引も、登録したときのキーで直接外す。
+     * 確保されていれば、[ending] を理由にして終わらせる。null なら、確保は続ける。
+     */
+    private fun remove(active: ActiveVehicle, ending: EndReason? = EndReason.REMOVED) {
         logDrive(active)
         entries.remove(active)
         byEntity.remove(active.vehicle.hitbox.uniqueId)
@@ -560,6 +617,7 @@ class VehicleManager(
             active.vehicle.remove()
         } finally {
             // もう管理から外したので、うまく消せなくても、ロックは外す。
+            if (ending != null) holds.end(active.key.vehicleId, ending)
             if (active.bringer != STRESS) onPutAway(active.key.vehicleId)
         }
     }

@@ -97,7 +97,7 @@ class Workshop(
      * 成否が決まったら [done] に伝える。
      */
     fun upgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit) {
-        purchase(key, done) { finish ->
+        purchase(player, key, done) { finish ->
             load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
                 val cost = model?.let { priceOf(player, record, it, upgrade) }
@@ -106,7 +106,7 @@ class Workshop(
                 // 同じ強化が同時に買われてレベルがすでに変わっていたら、raise は false を返す。
                 payAndSave(player, record.id, PaymentKind.UPGRADE, cost, "強化", "強化", finish, { repository.raise(record.id, upgrade, level, it) }) { buyer ->
                     val tuning = record.tuning.with(upgrade, level + 1)
-                    vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
+                    vehicles.retune(record.id, tuning, settings.performance(model, tuning), settings.toughness(tuning))
                     if (settings.keyGlints(tuning)) keys.glint(buyer, key)
                     buyer.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level + 1} に強化しました。"))
                 }
@@ -119,7 +119,7 @@ class Workshop(
      * 成否が決まったら [done] に伝える。
      */
     fun downgrade(player: Player, key: KeyData, upgrade: Upgrade, done: (Boolean) -> Unit) {
-        purchase(key, done) { finish ->
+        purchase(player, key, done) { finish ->
             load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
                 if (record == null || model == null) return@load finish(false)
@@ -140,7 +140,7 @@ class Workshop(
                 val save = { payment: Payment -> repository.lower(record.id, upgrade, level, payment) }
                 payAndSave(player, record.id, PaymentKind.DOWNGRADE, cost, "強化の取り消し", "ダウングレード", finish, save) { buyer ->
                     val tuning = record.tuning.with(upgrade, level - 1)
-                    vehicles.retune(record.id, settings.performance(model, tuning), settings.toughness(tuning))
+                    vehicles.retune(record.id, tuning, settings.performance(model, tuning), settings.toughness(tuning))
                     if (!settings.keyGlints(tuning)) keys.glint(buyer, key, on = false)
                     buyer.sendMessage(Messages.success("「${record.name}」の${upgrade.displayName}を Lv${level - 1} に下げました。"))
                 }
@@ -153,7 +153,7 @@ class Workshop(
      * 成否が決まったら [done] に伝える。
      */
     fun repair(player: Player, key: KeyData, done: (Boolean) -> Unit) {
-        purchase(key, done) { finish ->
+        purchase(player, key, done) { finish ->
             load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
                 if (record == null || model == null) return@load finish(false)
@@ -216,7 +216,7 @@ class Workshop(
      * 成否が決まったら [done] に伝える。
      */
     private fun restyle(player: Player, key: KeyData, done: (Boolean) -> Unit, change: (VehicleRecord, VehicleModel) -> Restyle?) {
-        purchase(key, done) { finish ->
+        purchase(player, key, done) { finish ->
             load(player, key, finish) { record ->
                 val model = record?.let { lookup.modelOf(player, it) }
                 val wanted = model?.let { change(record, it) }
@@ -238,11 +238,15 @@ class Workshop(
         }
     }
 
+    /** 車 [id] の購入の処理が、まだ終わっていないかどうか。 */
+    fun isBusy(id: UUID): Boolean = id in buying
+
     /**
-     * [key] の車に対する購入を 1 つ始める。同じ車の購入がまだ終わっていなければ、何もせず [done] に失敗を伝える。
-     * [work] は、成否が決まったら渡された finish を必ず呼ぶ。
+     * [key] の車に対する [player] の購入を 1 つ始める。車が確保されているか、同じ車の購入がまだ終わっていなければ、
+     * 何もせず [done] に失敗を伝える。[work] は、成否が決まったら渡された finish を必ず呼ぶ。
      */
-    private fun purchase(key: KeyData, done: (Boolean) -> Unit, work: (finish: (Boolean) -> Unit) -> Unit) {
+    private fun purchase(player: Player, key: KeyData, done: (Boolean) -> Unit, work: (finish: (Boolean) -> Unit) -> Unit) {
+        if (vehicles.holds.refuses(player, key.vehicleId, "強化・修理・カスタムはできません")) return done(false)
         if (!buying.add(key.vehicleId)) return done(false)
         work { bought -> if (buying.remove(key.vehicleId)) done(bought) }
     }

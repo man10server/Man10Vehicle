@@ -150,8 +150,9 @@ class PluginHarness(
     val workshop: Workshop = HandlerList.getRegisteredListeners(plugin).first { it.plugin === plugin && it.listener is TuningMenus }
         .let { part(it.listener, TuningMenus::class.java, "workshop") }
 
-    val spares: SpareKeys = HandlerList.getRegisteredListeners(plugin).first { it.plugin === plugin && it.listener is Garage }
-        .let { part(it.listener, Garage::class.java, "spares") }
+    val garage: Garage = HandlerList.getRegisteredListeners(plugin).first { it.plugin === plugin && it.listener is Garage }.listener as Garage
+
+    val spares: SpareKeys = part(garage, Garage::class.java, "spares")
 
     /** 出ている、[key] の車。出ていなければ null。 */
     fun vehicle(key: KeyData): Vehicle? = vehicles.vehicleOf(key.vehicleId)

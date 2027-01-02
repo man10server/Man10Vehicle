@@ -13,6 +13,7 @@ import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
 import org.bukkit.entity.Player
+import red.man10.man10vehicle.api.EndReason
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.Dealer
@@ -133,6 +134,7 @@ class VehicleCommand(
             .then(worldCommand(allowed))
             .then(worldCommand(circuits))
             .then(rekeyCommand())
+            .then(releaseCommand())
 
     /** `admin list <登録者>`: その人の車の一覧。 */
     private fun listCommand(): LiteralArgumentBuilder<CommandSourceStack> =
@@ -193,6 +195,17 @@ class VehicleCommand(
                     },
                 ),
             ),
+        )
+
+    /** `admin release <プレイヤー>`: レースなどのプラグインが、その人の車を確保したままにしているのを終わらせる。 */
+    private fun releaseCommand(): LiteralArgumentBuilder<CommandSourceStack> =
+        Commands.literal("release").then(
+            Commands.argument("player", StringArgumentType.word())
+                .suggests { _, builder ->
+                    vehicles.holds.all.forEach { builder.suggest(it.driverName) }
+                    builder.buildFuture()
+                }
+                .executes(::releaseHold),
         )
 
     /**
@@ -314,6 +327,23 @@ class VehicleCommand(
         val receiver = onlinePlayerNamed(context) ?: return 0
         val model = modelNamed(context) ?: return 0
         dealer.giveVouchers(context.source.sender, receiver, model, amount)
+        return Command.SINGLE_SUCCESS
+    }
+
+    /** 指定されたプレイヤーの車の確保を終わらせる。オフラインの人でもよく、コンソールからも実行できる。 */
+    private fun releaseHold(context: CommandContext<CommandSourceStack>): Int {
+        val sender = context.source.sender
+        val name = StringArgumentType.getString(context, "player")
+        val hold = vehicles.holds.all.find { it.driverName.equals(name, ignoreCase = true) }
+        if (hold == null) {
+            sender.sendMessage(Messages.error("$name の車は確保されていません。"))
+            return 0
+        }
+        vehicles.holds.end(hold, EndReason.BY_ADMIN)
+        sender.sendMessage(
+            Messages.success("${hold.driverName} の車を使えるようにしました。")
+                .append(Messages.note(" (${hold.owner.name} が${hold.terms.label}として確保)")),
+        )
         return Command.SINGLE_SUCCESS
     }
 

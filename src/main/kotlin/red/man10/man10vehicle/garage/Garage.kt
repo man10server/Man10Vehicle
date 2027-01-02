@@ -16,6 +16,7 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.giveOrDrop
+import red.man10.man10vehicle.api.EndReason
 import red.man10.man10vehicle.command.Permissions
 import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
@@ -122,7 +123,8 @@ class Garage(
                 admin.sendMessage(Messages.error("その登録者とナンバーの車は見つかりません。"))
                 return@run
             }
-            vehicles.putAway(record.id)
+            // 確保されているだけで、まだ出ていない車も、古い鍵で確保したもの。
+            if (!vehicles.putAway(record.id)) vehicles.holds.end(record.id, EndReason.REMOVED)
             val key = keys.create(record, lookup.modelName(record), nameOf(registrant), settings.keyGlints(record.tuning))
             admin.giveOrDrop(key)
             admin.sendMessage(
@@ -162,24 +164,27 @@ class Garage(
         if (out != null) {
             when {
                 out != key -> player.sendMessage(Messages.error("この鍵は無効になっています。"))
+                vehicles.holds.refuses(player, key.vehicleId, "車をしまえません") -> Unit
                 isConfirmed(player, key.vehicleId) -> putAway(player, key.vehicleId)
             }
             return
         }
-        if (isRefusedByWorld(player)) return
+        if (isRefusedByWorld(player) || isRefusedByHold(player, key.vehicleId)) return
         val mark = loading.begin(key.vehicleId) ?: return
         lookup.lookUp(player, key, mark.during { found -> if (found != null) bringOut(player, found, null, clicked, mark) })
     }
 
     /** [player] が合鍵 [spare] を使った。することは [useKey] と同じだが、ほかの人が運転中の車はしまえない。 */
     private fun useSpare(player: Player, spare: SpareData, clicked: Location?) {
+        if (vehicles.holds.refuses(player, spare.vehicleId, "車を出し入れできません")) return
         val mark = loading.begin(spare.vehicleId) ?: return
         lookup.lookUpSpare(player, spare, mark.during { found ->
             if (found == null) return@during
             val id = found.record.id
             val driver = vehicles.driverOf(id)
             when {
-                vehicles.vehicleOf(id) == null -> if (!isRefusedByWorld(player)) bringOut(player, found.record, found.key, clicked, mark)
+                vehicles.vehicleOf(id) == null ->
+                    if (!isRefusedByWorld(player) && !isRefusedByHold(player, id)) bringOut(player, found.record, found.key, clicked, mark)
                 driver != null && driver != player -> player.sendMessage(Messages.error("${driver.name} が運転中のため車をしまえません。"))
                 else -> putAway(player, id)
             }
@@ -192,6 +197,13 @@ class Garage(
         player.sendMessage(Messages.error("このワールドでは車を使えません。"))
         return true
     }
+
+    /** 車 [id] か、[player] の使う別の車が確保されていて、車 [id] を出せなければ、そう伝えて true を返す。 */
+    private fun isRefusedByHold(player: Player, id: UUID): Boolean =
+        vehicles.holds.refuses(player, id, "この車は出せません") || vehicles.holds.refusesDriver(player, "別の車は出せません")
+
+    /** 車 [id] を、鍵で出そうとしているか、しまおうとしている途中かどうか。 */
+    fun isBusy(id: UUID): Boolean = id in loading
 
     /**
      * [player] がマスターキーで車 [id] をしまってよいか。貸した車を、出すつもりで使った鍵でいきなりしまって、
@@ -242,7 +254,8 @@ class Garage(
         val refusal = refusalAt(player, model, ground, heading)
         if (refusal != null) return refusal.tell(player)
         lock(player, key, mark, spare) { record ->
-            if (!player.isCurrent) return@lock locks.unlock(record.id)
+            // ロックを待つ間に、運転していた別の車を確保されることがある。
+            if (!player.isCurrent || isRefusedByHold(player, record.id)) return@lock locks.unlock(record.id)
             val replaced = place(player, key, record, model, ground, heading, spare)
             player.sendMessage(Messages.success("「${record.name}」を出しました。"))
             player.sendMessage(Messages.detail(BOARDING_HELP))
@@ -255,6 +268,7 @@ class Garage(
      * 展示中の車に乗っていた人は降ろす。
      */
     private fun driveOff(player: Player, key: KeyData) {
+        if (isRefusedByHold(player, key.vehicleId)) return
         val mark = loading.begin(key.vehicleId) ?: return
         lookup.lookUp(player, key, mark.during { found ->
             val model = found?.let { usableModel(player, key, it) }
@@ -310,10 +324,17 @@ class Garage(
         }
     }
 
-    /** [player] が [model] の車を、[ground] に [heading] の向きで出せない理由。出せるなら null。 */
-    private fun refusalAt(player: Player, model: VehicleModel, ground: Location, heading: Float): Refusal? = when {
+    /** 確保されている [player] の車を、[ground] に [heading] の向きで置けるか。[throughCars] なら、走れる車とは重なってよい。 */
+    fun canPlace(player: Player, model: VehicleModel, ground: Location, heading: Float, throughCars: Boolean): Boolean =
+        settings.allows(ground.world) && refusalAt(player, model, ground, heading, throughCars) == null
+
+    /**
+     * [player] が [model] の車を、[ground] に [heading] の向きで出せない理由。出せるなら null。
+     * [throughCars] なら、走れる車と重なるのは理由にしない。
+     */
+    private fun refusalAt(player: Player, model: VehicleModel, ground: Location, heading: Float, throughCars: Boolean = false): Refusal? = when {
         !Vehicle.fits(model, ground, heading) -> Refusal("車を出すスペースがありません。", "広い場所で鍵を使ってください。")
-        !vehicles.isClear(model, ground, heading, player.uniqueId) -> Refusal("他の車で車が出せません。", "空いている場所で鍵を使ってください。")
+        !vehicles.isClear(model, ground, heading, player.uniqueId, throughCars) -> Refusal("他の車で車が出せません。", "空いている場所で鍵を使ってください。")
         else -> unusableAt(model, ground, heading)
     }
 
@@ -333,11 +354,7 @@ class Garage(
         return Refusal("${name}の中には車を出せません。", "${name}に浸かった車は廃車になります。")
     }
 
-    /**
-     * [key] の車をこのサーバーでロックして [then] に渡す。ロックできなければ、理由を [player] に伝える。
-     * それが済むまで、読み込み中の印 [mark] を付けておく。[unpark] なら、展示中の車は展示をやめてからロックする。
-     * 合鍵を使ったなら [spare] に渡す。
-     */
+    /** [claim] と同じ。ロックできたときだけ [then] に渡し、それが済むまで、読み込み中の印 [mark] を付けておく。 */
     private fun lock(
         player: Player,
         key: KeyData,
@@ -345,27 +362,36 @@ class Garage(
         spare: SpareKey? = null,
         unpark: Boolean = false,
         then: (VehicleRecord) -> Unit,
-    ) {
-        locks.lock(key.vehicleId, unpark, mark.during { result ->
+    ) = claim(player, key, spare, unpark, mark.during { record -> if (record != null) then(record) })
+
+    /**
+     * [key] の車をこのサーバーでロックして [then] に渡す。ロックできなければ、理由を [player] に伝えて null を渡す。
+     * [unpark] なら、展示中の車は展示をやめてからロックする。合鍵を使ったなら [spare] に渡す。
+     */
+    fun claim(player: Player, key: KeyData, spare: SpareKey?, unpark: Boolean = false, then: (VehicleRecord?) -> Unit) {
+        locks.lock(key.vehicleId, unpark) { result ->
             val record = result.getOrElse { e ->
                 plugin.logger.log(Level.SEVERE, "車 ${key.vehicleId} をロックできませんでした", e)
                 player.sendMessage(Messages.error(Messages.DATABASE_DOWN))
-                return@during
+                return@lock then(null)
             }
             if (record == null) {
                 player.sendMessage(Messages.error("この車はほかのサーバーに出ています。"))
                 player.sendMessage(Messages.detail("しばらく待ってから使ってください。"))
                 if (spare == null) spares.adviseRecall(player, key.vehicleId)
-                return@during
+                return@lock then(null)
             }
             // ロックを待つ間に、プラグインが無効になった。
-            if (!plugin.isEnabled) return@during locks.unlock(record.id)
+            if (!plugin.isEnabled) {
+                locks.unlock(record.id)
+                return@lock then(null)
+            }
             // 車を読み込んでからロックするまでの間に、鍵が再発行された。
             if (record.keyVersion != key.version) {
                 locks.unlock(record.id)
                 if (unpark) parking.refresh()
                 player.sendMessage(Messages.error("この鍵は無効になっています。"))
-                return@during
+                return@lock then(null)
             }
             try {
                 then(record)
@@ -374,14 +400,14 @@ class Garage(
                 if (vehicles.vehicleOf(record.id) == null) locks.unlock(record.id)
                 throw e
             }
-        })
+        }
     }
 
     /**
      * このサーバーに出すと決まった [record] の車を、[ground] に [heading] の向きで出す。
      * 合鍵を使ったなら [spare] に渡す。[player] が先に出していた車をしまったら true を返す。
      */
-    private fun place(
+    fun place(
         player: Player,
         key: KeyData,
         record: VehicleRecord,
@@ -396,6 +422,7 @@ class Garage(
             model,
             model.look(record.appearance),
             model.hornOf(record.appearance),
+            record.tuning,
             settings.performance(model, record.tuning),
             Condition(model.durability, record.damage, settings.toughness(record.tuning)),
             ground,
