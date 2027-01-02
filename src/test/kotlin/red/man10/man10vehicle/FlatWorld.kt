@@ -1,6 +1,8 @@
 package red.man10.man10vehicle
 
+import io.papermc.paper.block.fluid.FluidData
 import io.papermc.paper.entity.TeleportFlag
+import org.bukkit.Fluid
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Entity
@@ -20,6 +22,7 @@ import org.mockbukkit.mockbukkit.entity.InteractionMock
 import org.mockbukkit.mockbukkit.entity.ItemDisplayMock
 import org.mockbukkit.mockbukkit.world.Coordinate
 import org.mockbukkit.mockbukkit.world.WorldMock
+import java.lang.reflect.Proxy
 import java.util.UUID
 import java.util.function.Consumer
 
@@ -31,6 +34,9 @@ class FlatWorld(name: String) : WorldMock() {
     /** 読み込まれているチャンクを調べる直前と、エンティティを出す直前に呼ぶ。例外を投げて失敗させられる。 */
     var beforeChunkCheck: () -> Unit = {}
     var beforeSpawn: () -> Unit = {}
+
+    /** 地面の上に、この深さ（ブロック）まで水を張る。 */
+    var waterDepth = 0
 
     init {
         setName(name)
@@ -45,6 +51,19 @@ class FlatWorld(name: String) : WorldMock() {
 
     override fun getBlockAt(coordinate: Coordinate): BlockMock = blocks.getOrPut(coordinate) {
         CubeBlock(if (coordinate.y < GROUND) Material.STONE else Material.AIR, Location(this, coordinate.x.toDouble(), coordinate.y.toDouble(), coordinate.z.toDouble()))
+    }
+
+    /** MockBukkit のワールドには、水や溶岩の深さがない。水源か、何もないかだけを返す。 */
+    override fun getFluidData(x: Int, y: Int, z: Int): FluidData {
+        val top = GROUND + waterDepth
+        val wet = y in GROUND until top
+        return Proxy.newProxyInstance(javaClass.classLoader, arrayOf(FluidData::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getFluidType" -> if (wet) Fluid.WATER else Fluid.EMPTY
+                "computeHeight" -> if (!wet) 0f else if (y == top - 1) 8f / 9f else 1f
+                else -> throw UnsupportedOperationException(method.name)
+            }
+        } as FluidData
     }
 
     override fun <T : Entity> spawn(

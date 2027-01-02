@@ -44,6 +44,9 @@ internal class Hold(
     override var isActive = true
         private set
 
+    /** 傷まない決まりの車が、いま水か溶岩に沈んでいるかどうか。沈んだことを 1 回だけ知らせるために覚えておく。 */
+    var isSunk = false
+
     /** 相手が [release] を呼んだかどうか。呼んだ後は、何も知らせない。 */
     var isReleased = false
 

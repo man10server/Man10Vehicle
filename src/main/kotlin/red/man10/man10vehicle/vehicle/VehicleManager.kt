@@ -13,6 +13,7 @@ import red.man10.man10vehicle.config.Settings
 import red.man10.man10vehicle.config.SettingsStore
 import red.man10.man10vehicle.garage.KeyData
 import red.man10.man10vehicle.garage.VehicleKeys
+import red.man10.man10vehicle.hold.Hold
 import red.man10.man10vehicle.hold.Holds
 import red.man10.man10vehicle.message.Messages
 import red.man10.man10vehicle.model.VehicleModel
@@ -171,12 +172,12 @@ class VehicleManager(
 
     /**
      * [model] の車を、中心を [ground]、前を [heading] に向けて出したときに、ほかの車と重ならないかどうか。
-     * [bringer] が先に出している車は、新しい車を出すときにしまうので、数えない。
+     * [bringer] が先に出している車は、新しい車を出すときにしまうので、数えない。すり抜ける車も数えない。
      */
     fun isClear(model: VehicleModel, ground: Location, heading: Float, bringer: UUID): Boolean {
         val place = Outline(ground.world, ground.x, ground.z, heading, model, ground.y)
         return fixtures.values.none { it.outline.overlaps(place) } &&
-            entries.none { it.bringer != STRESS && it.bringer != bringer && it.vehicle.outline().overlaps(place) }
+            entries.none { it.bringer != STRESS && it.bringer != bringer && !passesThrough(it) && it.vehicle.outline().overlaps(place) }
     }
 
     /** [model] の車を、中心を [ground]、前を [heading] に向けて置いたときに、車で入れない場所にかからないかどうか。 */
@@ -186,17 +187,19 @@ class VehicleManager(
     }
 
     /**
-     * [self] の近くにある、ほかの車と、展示している車の範囲。[self] が 1 tick の間に届く所にあるものだけを集める。
-     * 負荷測定用の車は、重なった場所に出すので、数えない。
+     * [active] の近くにある、ほかの車と、展示している車の範囲。[active] が 1 tick の間に届く所にあるものだけを集める。
+     * 負荷測定用の車は、重なった場所に出すので、数えない。すり抜ける車は、お互いに数えない。
      */
-    private fun obstaclesNear(self: Vehicle): List<Outline> {
+    private fun obstaclesNear(active: ActiveVehicle): List<Outline> {
+        val self = active.vehicle
         val own = self.outline()
         val margin = own.reach + abs(self.velocity) + NEAR_MARGIN
         var near: ArrayList<Outline>? = null
-        for (other in entries) {
+        val cars = if (passesThrough(active)) emptySet() else entries
+        for (other in cars) {
             val vehicle = other.vehicle
             if (vehicle === self || other.bringer == STRESS) continue
-            if (!vehicle.isWithin(own.world, own.x, own.z, margin + MAX_REACH)) continue
+            if (!vehicle.isWithin(own.world, own.x, own.z, margin + MAX_REACH) || passesThrough(other)) continue
             (near ?: ArrayList<Outline>().also { near = it }) += vehicle.outline()
         }
         for (fixture in fixtures.values) {
@@ -252,8 +255,9 @@ class VehicleManager(
         val vehicle = Vehicle.spawn(model, look, performance.inWorld(ground.world), ground, heading, settings.current.wheelUpdateTicks)
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
-        vehicle.obstacles = ::obstaclesNear
-        register(ActiveVehicle(vehicle, key, tuning, condition, idleSeconds, bringer).also { it.spare = spare })
+        val active = ActiveVehicle(vehicle, key, tuning, condition, idleSeconds, bringer).also { it.spare = spare }
+        vehicle.obstacles = { obstaclesNear(active) }
+        register(active)
         // 出した人は、このあとすぐに乗ることが多い。
         if (model.seats.any { it.neck != null }) plugin.server.getPlayer(bringer)?.let(skins::prepare)
         return other != null
@@ -382,9 +386,15 @@ class VehicleManager(
             guarded(active.key.vehicleId) {
                 val vehicle = active.vehicle
                 val impact = vehicle.tick(settings.turnView, settings.steeringTicks)
-                val liquid = if (depth > 0.0 && (everyone || !vehicle.isStopped)) vehicle.sunkIn(depth) else null
+                val checksDepth = depth > 0.0 && (everyone || !vehicle.isStopped)
+                val liquid = if (checksDepth) vehicle.sunkIn(depth) else null
+                val unharmed = unharmedHold(active)
+                if (unharmed != null && checksDepth) {
+                    if (liquid != null && !unharmed.isSunk) holds.tell(unharmed) { it.onSunk(unharmed) }
+                    unharmed.isSunk = liquid != null
+                }
                 when {
-                    liquid != null -> sunk += active to liquid
+                    liquid != null && unharmed == null -> sunk += active to liquid
                     impact != null -> collide(active, impact, settings, wrecked)
                 }
                 if (vehicle.turnedAway) turnAway(active)
@@ -468,6 +478,12 @@ class VehicleManager(
         Speedometer.hold(active, NOTICE_TICKS)
     }
 
+    /** [active] が、傷まない決まりで確保されていれば、その確保。 */
+    private fun unharmedHold(active: ActiveVehicle): Hold? = holds[active.key.vehicleId]?.takeUnless { it.terms.takesDamage }
+
+    /** [active] が、走っているほかの車をすり抜ける決まりで確保されているかどうか。 */
+    private fun passesThrough(active: ActiveVehicle): Boolean = holds[active.key.vehicleId]?.terms?.collides == false
+
     /** [active] が、ついさっき、ほかの車との衝突を数えたばかりかどうか。 */
     private fun justCollided(active: ActiveVehicle): Boolean = active.collidedAt?.let { ticks - it < COLLISION_TICKS } ?: false
 
@@ -481,7 +497,7 @@ class VehicleManager(
         val at = vehicle.location
         at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
         val condition = active.condition
-        if (condition.isBroken || Random.nextDouble() < condition.toughness) return false
+        if (condition.isBroken || unharmedHold(active) != null || Random.nextDouble() < condition.toughness) return false
 
         val taken = min(amount, condition.durability - condition.damage)
         condition.damage += taken

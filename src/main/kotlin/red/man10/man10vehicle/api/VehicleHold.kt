@@ -7,6 +7,10 @@ import java.util.UUID
 class HoldTerms(
     /** 操作を断る文に使う呼び名。「レース中」なら、「レース中のため車をしまえません。」になる。 */
     val label: String,
+    /** 衝突・落下・水没で傷むかどうか。false なら、廃車にもならない。 */
+    val takesDamage: Boolean,
+    /** 走っているほかの車とぶつかるかどうか。false なら、お互いにすり抜ける。壁や、展示している車にはぶつかる。 */
+    val collides: Boolean,
     /** 確保していられる時間の上限。過ぎたら解放する。解放し忘れた車が、ずっと使えなくなるのを防ぐ。 */
     val limit: Duration,
 )
@@ -29,6 +33,9 @@ interface VehicleHold {
 
 /** 確保している車に起きたことを受け取る。どれも、その tick に出ている車がすべて動き終わってから届く。 */
 interface HoldListener {
+
+    /** [HoldTerms.takesDamage] が false の車が、ふつうなら廃車になる深さの水か溶岩に沈んだ。沈むたびに 1 回だけ届く。 */
+    fun onSunk(hold: VehicleHold) {}
 
     /** [VehicleHold.release] を呼んでいないのに、確保が終わった。 */
     fun onEnded(hold: VehicleHold, reason: EndReason) {}

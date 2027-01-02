@@ -57,7 +57,7 @@ class HoldTest {
 
     private fun player(name: String) = TestPlayer(name).also { it.addAttachment(harness.plugin, Permissions.USER, true) }
 
-    private fun terms(limit: Duration = Duration.ofMinutes(10)) = HoldTerms("レース中", limit)
+    private fun terms(limit: Duration = Duration.ofMinutes(10)) = HoldTerms("レース中", takesDamage = true, collides = true, limit)
 
     /** [player] が [item] を手に持って、レースに参加する。確保できなければ null。 */
     private fun enter(player: Player = owner, item: ItemStack? = harness.keyItem(owner, key), terms: HoldTerms = terms()): VehicleHold? {
