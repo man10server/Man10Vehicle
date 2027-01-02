@@ -255,7 +255,7 @@ class VehicleManager(
         byId[key.vehicleId]?.let(::remove)
         val other = byBringer[bringer]
         other?.let(::remove)
-        val vehicle = Vehicle.spawn(model, look, performance.inWorld(ground.world), ground, heading, settings.current.wheelUpdateTicks)
+        val vehicle = Vehicle.spawn(model, look, performance.inWorld(ground.world), ground, heading, settings.current.wheelUpdateTicks, settings.current.isCircuit(ground.world))
         vehicle.immobile = condition.isBroken
         vehicle.horn = horn
         val active = ActiveVehicle(vehicle, key, tuning, condition, idleSeconds, bringer).also { it.spare = spare }
@@ -299,7 +299,7 @@ class VehicleManager(
         repeat(count) {
             val ground = center.clone().add(places.nextDouble(-STRESS_SPREAD, STRESS_SPREAD), 0.0, places.nextDouble(-STRESS_SPREAD, STRESS_SPREAD))
             val heading = places.nextDouble(-180.0, 180.0).toFloat()
-            val vehicle = Vehicle.spawn(model, look, performance.inWorld(ground.world), ground, heading, settings.current.wheelUpdateTicks)
+            val vehicle = Vehicle.spawn(model, look, performance.inWorld(ground.world), ground, heading, settings.current.wheelUpdateTicks, settings.current.isCircuit(ground.world))
             vehicle.autopilot = autopilot
             // toughness が 1 なら衝突は決してダメージにならない。登録のない車なので、合う鍵も存在しない。
             val untouchable = Condition(Int.MAX_VALUE, 0, toughness = 1.0)

@@ -88,7 +88,10 @@ data class Settings(
     fun allows(world: World): Boolean = allowedWorlds.any { it.equals(world.name, ignoreCase = true) }
 
     /** [world] で、車の最高速度に掛ける倍率。サーキットモードのワールドでなければ 1。ワールド名の大文字と小文字は区別しない。 */
-    fun boostIn(world: World): Double = if (circuit.worlds.any { it.equals(world.name, ignoreCase = true) }) circuit.speed else 1.0
+    fun boostIn(world: World): Double = if (isCircuit(world)) circuit.speed else 1.0
+
+    /** [world] が、サーキットモードのワールドかどうか。 */
+    fun isCircuit(world: World): Boolean = circuit.worlds.any { it.equals(world.name, ignoreCase = true) }
 
     /** config.yml で [id] という名前の車種。その名前の車種がなければ null。 */
     fun model(id: String): VehicleModel? = models[id]

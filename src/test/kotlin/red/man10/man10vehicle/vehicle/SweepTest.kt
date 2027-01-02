@@ -11,7 +11,8 @@ class SweepTest {
     private fun turns(turn: Float, bend: Float): Sequence<Float> =
         generateSequence(turn + bend) { if (it == 0f || (it + bend) * turn <= 0f) 0f else it + bend }
 
-    private fun length(turn: Float, bend: Float, stanceTicks: Int = 2) = Sweep.length(turn, Sweep.path(turns(turn, bend)), stanceTicks)
+    private fun length(turn: Float, bend: Float, stanceTicks: Int = 2, maxBend: Float = Sweep.MAX_BEND) =
+        Sweep.length(turn, Sweep.path(turns(turn, bend)), stanceTicks, maxBend)
 
     private fun plan(turns: Sequence<Float>, fromNanos: Long = 0) =
         Sweep(start = 10f, Sweep.path(turns), guessed = false, from = 100, fromNanos, renewAt = 0, viewers = 0)
@@ -37,6 +38,22 @@ class SweepTest {
                 val drawn = shown(-2) + (shown(length - 2) - shown(-2)) * tick / length
                 assertTrue(abs(drawn - shown(tick - 2)) <= Sweep.MAX_BEND + 0.01f, "$turn, $bend: $tick")
                 assertTrue(abs(drawn) <= abs(shown(tick)) + 0.01f || drawn * turn < 0, "$turn, $bend: $tick")
+            }
+        }
+    }
+
+    @Test
+    fun `サーキットモードでは、ずれが 1 度までに収まるように、短く区切る`() {
+        // 曲がる速さが一定なら、途中の向きはずれないので、短くはならない。
+        assertEquals(40, length(3f, 0f, stanceTicks = 1, maxBend = Sweep.CIRCUIT_MAX_BEND))
+        for ((turn, bend) in listOf(2f to 0.07f, 3f to 0.07f, -3f to -0.07f)) {
+            val path = Sweep.path(turns(turn, bend))
+            val length = length(turn, bend, stanceTicks = 1, maxBend = Sweep.CIRCUIT_MAX_BEND)
+            assertTrue(length in 6..length(turn, bend, stanceTicks = 1) / 3 * 2, "$turn, $bend: $length")
+            val shown = { tick: Int -> if (tick < 0) turn * tick else path[tick] }
+            for (tick in 0..length) {
+                val drawn = shown(-1) + (shown(length - 1) - shown(-1)) * tick / length
+                assertTrue(abs(drawn - shown(tick - 1)) <= 1.01f, "$turn, $bend: $tick")
             }
         }
     }

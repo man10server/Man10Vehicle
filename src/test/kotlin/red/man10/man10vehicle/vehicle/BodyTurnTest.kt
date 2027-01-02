@@ -29,13 +29,13 @@ class BodyTurnTest {
         repeat(6) {
             vehicle.headlights = !vehicle.headlights
             harness.tick()
-            assertEquals(0f, Location.normalizeYaw(vehicle.heading - drawnHeading(vehicle)), 0.01f, "$it")
+            assertEquals(0f, bodyLag(vehicle), 0.01f, "$it")
         }
     }
+}
 
-    /** 車体に最後に伝えた向き。 */
-    private fun drawnHeading(vehicle: Vehicle): Float {
-        val front = (vehicle.hitbox.vehicle as ItemDisplay).transformation.leftRotation.transform(Vector3f(0f, 0f, 1f))
-        return Math.toDegrees(atan2(-front.x.toDouble(), front.z.toDouble())).toFloat()
-    }
+/** 車の向きと、車体に最後に伝えた向きの差（度）。 */
+internal fun bodyLag(vehicle: Vehicle): Float {
+    val front = (vehicle.hitbox.vehicle as ItemDisplay).transformation.leftRotation.transform(Vector3f(0f, 0f, 1f))
+    return Location.normalizeYaw(vehicle.heading - Math.toDegrees(atan2(-front.x.toDouble(), front.z.toDouble())).toFloat())
 }
