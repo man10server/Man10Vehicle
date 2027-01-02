@@ -104,6 +104,9 @@ class Vehicle private constructor(
     /** 動けない車は、アクセルに反応しない。ハンドルとブレーキは効き、惰性で止まるまでは進む。 */
     var immobile = false
 
+    /** true の間、車はその場に止まったままになる。落ちるのは止めない。 */
+    var isFrozen = false
+
     /** 運転席にだれもいない間、車を動かす操作。null なら、惰性で止まる。 */
     var autopilot: Controls? = null
 
@@ -196,6 +199,25 @@ class Vehicle private constructor(
     /** 全員を降ろしてから、車をワールドから消す。 */
     fun remove() = entities.remove()
 
+    /** 乗っている人ごと、底面の中心が同じワールドの [ground]、前が [heading] を向くように動かして、止める。途中のものには当たらない。 */
+    fun moveTo(ground: Location, heading: Float) {
+        val turned = Location.normalizeYaw(heading - this.heading)
+        x = ground.x
+        y = ground.y
+        z = ground.z
+        this.heading = Location.normalizeYaw(heading)
+        speed = 0.0
+        fallSpeed = 0.0
+        fellFrom = Double.NaN
+        steering = 0.0
+        wheelie = false
+        tilt = Tilt.UPRIGHT
+        // 1 回目は、曲がっている途中とみなされて、部品が先の向きに置かれる。同じ位置でもう一度呼ぶと、いまの向きに揃う。
+        repeat(2) { entities.moveTo(x, y, z, this.heading, tilt) }
+        if (turned != 0f) entities.turnRiders(turned)
+        entities.animate(speed, steering, emptySequence(), now = true)
+    }
+
     /**
      * 運転手（いなければ自動運転）の操作で、車を 1 tick 進める。どちらもなければ、惰性で止まるまで進む。
      * [turnView] なら、車が曲がった分だけ、乗っている人の視線も回す。
@@ -282,8 +304,10 @@ class Vehicle private constructor(
     }
 
     /** [controls] の操作をしているとき、速度 [speed] の車の、1 tick 後の速度。動けない車は、アクセルが利かない。 */
-    private fun accelerated(speed: Double, controls: Controls?): Double =
-        performance.speedAfter(speed, if (controls == null || immobile) 0 else controls.throttle, brake = controls?.brake == true)
+    private fun accelerated(speed: Double, controls: Controls?): Double {
+        if (isFrozen) return 0.0
+        return performance.speedAfter(speed, if (controls == null || immobile) 0 else controls.throttle, brake = controls?.brake == true)
+    }
 
     /**
      * ハンドルの切れ具合に合わせて、車の向きを変える。前輪は切った分だけ向きを変えるが、速いほど車は外へふくらむ。

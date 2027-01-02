@@ -1,5 +1,6 @@
 package red.man10.man10vehicle.hold
 
+import org.bukkit.Location
 import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import red.man10.man10vehicle.api.HoldListener
@@ -50,6 +51,15 @@ internal class Hold(
     /** 相手が [release] を呼んだかどうか。呼んだ後は、何も知らせない。 */
     var isReleased = false
 
+    override var isFrozen = false
+
+    override val isDriven: Boolean
+        get() = desk.vehicleOf(this)?.seats?.first()?.rider?.let { it.uniqueId == driver && !it.isDead } ?: false
+
+    override val location: Location? get() = desk.vehicleOf(this)?.location
+
+    override val speed: Double get() = desk.vehicleOf(this)?.velocity ?: 0.0
+
     val isOverdue: Boolean get() = System.nanoTime() - startedAt >= terms.limit.toNanos()
 
     fun ready(info: VehicleInfo, reserved: Reserved?) {
@@ -61,6 +71,8 @@ internal class Hold(
     fun close() {
         isActive = false
     }
+
+    override fun place(ground: Location, heading: Float): Boolean = desk.place(this, ground, heading)
 
     override fun release(putAway: Boolean) = desk.release(this, putAway)
 }

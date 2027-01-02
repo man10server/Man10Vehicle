@@ -1,5 +1,6 @@
 package red.man10.man10vehicle.hold
 
+import org.bukkit.Location
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -26,11 +27,13 @@ import red.man10.man10vehicle.storage.VehicleRecord
 import red.man10.man10vehicle.upgrade.Tuning
 import red.man10.man10vehicle.upgrade.Upgrade
 import red.man10.man10vehicle.vehicle.ActiveVehicle
+import red.man10.man10vehicle.vehicle.Vehicle
+import red.man10.man10vehicle.vehicle.VehicleGeometry
 import red.man10.man10vehicle.vehicle.VehicleManager
 import java.util.UUID
 import java.util.function.Consumer
 
-/** ほかのプラグインの頼みで、車を確保し、解放する。 */
+/** ほかのプラグインの頼みで、車を確保し、置き、解放する。 */
 internal class HoldDesk(
     private val lookup: VehicleLookup,
     private val keys: VehicleKeys,
@@ -137,6 +140,48 @@ internal class HoldDesk(
         if (record.damage < model.durability) return model
         player.sendMessage(Messages.error("この車は廃車になっています。").append(Messages.note(" ${VehicleManager.BROKEN_HELP}")))
         return null
+    }
+
+    /** [hold] の車。確保が終わったか、まだ出ていなければ null。 */
+    fun vehicleOf(hold: Hold): Vehicle? = if (hold.isActive) vehicles.vehicleOf(hold.id) else null
+
+    /** [VehicleHold.place] のとおりに、[hold] の車を置く。 */
+    fun place(hold: Hold, ground: Location, heading: Float): Boolean {
+        if (!hold.isActive) return false
+        val player = hold.owner.server.getPlayer(hold.driver)?.takeUnless { it.isDead } ?: return false
+        val vehicle = vehicles.vehicleOf(hold.id)
+        val model = vehicle?.model ?: hold.reserved?.model ?: return false
+        if (vehicle != null && vehicle.location.world != ground.world) return false
+        // 車は、読み込まれているチャンクにだけ置ける。
+        VehicleGeometry.corners(model, ground, heading).forEach { it.chunk }
+        if (!garage.canPlace(player, model, ground, heading, throughCars = !hold.terms.collides)) return false
+        if (vehicle == null) return bringOut(hold, player, ground, heading)
+        if (!seat(player, hold, vehicle.location)) return false
+        vehicle.moveTo(ground, heading)
+        return true
+    }
+
+    /** 鍵で確保した [hold] の車を出して、[player] を座らせる。座らせられなければ、出さなかったことにして false を返す。 */
+    private fun bringOut(hold: Hold, player: Player, ground: Location, heading: Float): Boolean {
+        val reserved = hold.reserved ?: return false
+        player.leaveVehicle()
+        val at = ground.clone().apply {
+            yaw = heading
+            pitch = 0f
+        }
+        if (!player.teleport(at)) return false
+        val replaced = garage.place(player, reserved.key, reserved.record, reserved.model, ground, heading, reserved.spare)
+        if (replaced) player.sendMessage(Messages.detail(VehicleManager.REPLACED))
+        if (vehicles.seatDriver(hold.id, player)) return true
+        vehicles.withdraw(hold.id)
+        return false
+    }
+
+    /** [player] を、[at] にある [hold] の車の運転席に座らせる。もう座っていれば何もしない。 */
+    private fun seat(player: Player, hold: Hold, at: Location): Boolean {
+        if (hold.isDriven) return true
+        player.leaveVehicle()
+        return player.teleport(at.setDirection(player.location.direction)) && vehicles.seatDriver(hold.id, player)
     }
 
     /** 相手が [hold] をやめた。[putAway] なら、出ている車をしまう。 */

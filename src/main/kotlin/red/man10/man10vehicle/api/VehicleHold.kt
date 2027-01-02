@@ -1,5 +1,6 @@
 package red.man10.man10vehicle.api
 
+import org.bukkit.Location
 import java.time.Duration
 import java.util.UUID
 
@@ -26,6 +27,27 @@ interface VehicleHold {
 
     /** 確保が続いているかどうか。 */
     val isActive: Boolean
+
+    /** 参加者が、いま運転席にいるかどうか。 */
+    val isDriven: Boolean
+
+    /** 車の底面の中心。車が出ていなければ null。 */
+    val location: Location?
+
+    /** 車の速度（ブロック/tick）。後退中はマイナスで、車が出ていなければ 0。 */
+    val speed: Double
+
+    /** true の間、車はその場から動かない。スタートを待つ間に使う。 */
+    var isFrozen: Boolean
+
+    /**
+     * 車を、底面の中心が [ground]、前が [heading]（ワールドの yaw）を向くように置いて止め、参加者を運転席に座らせる。
+     * 出ていなければ出し、出ていれば動かす。[ground] のチャンクは、読み込まれていなければ読み込む。
+     *
+     * 置けなければ、車はそのままにして false を返す。参加者がいないか死んでいる、場所が塞がっている、
+     * 車を使えないワールドや車で入れない場所である、出ている車を別のワールドに置こうとした、のどれか。
+     */
+    fun place(ground: Location, heading: Float): Boolean
 
     /** 確保をやめる。[putAway] なら車もしまう。そうでなければ、出ている車はその場に残り、ふだんの決まりに戻る。 */
     fun release(putAway: Boolean)

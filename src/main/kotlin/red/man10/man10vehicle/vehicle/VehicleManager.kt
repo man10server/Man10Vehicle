@@ -173,10 +173,12 @@ class VehicleManager(
     /**
      * [model] の車を、中心を [ground]、前を [heading] に向けて出したときに、ほかの車と重ならないかどうか。
      * [bringer] が先に出している車は、新しい車を出すときにしまうので、数えない。すり抜ける車も数えない。
+     * [throughCars] なら、展示している車のほかは、どの車も数えない。
      */
-    fun isClear(model: VehicleModel, ground: Location, heading: Float, bringer: UUID): Boolean {
+    fun isClear(model: VehicleModel, ground: Location, heading: Float, bringer: UUID, throughCars: Boolean = false): Boolean {
         val place = Outline(ground.world, ground.x, ground.z, heading, model, ground.y)
-        return fixtures.values.none { it.outline.overlaps(place) } &&
+        if (fixtures.values.any { it.outline.overlaps(place) }) return false
+        return throughCars ||
             entries.none { it.bringer != STRESS && it.bringer != bringer && !passesThrough(it) && it.vehicle.outline().overlaps(place) }
     }
 
@@ -385,6 +387,7 @@ class VehicleManager(
         for (active in entries) {
             guarded(active.key.vehicleId) {
                 val vehicle = active.vehicle
+                vehicle.isFrozen = holds[active.key.vehicleId]?.isFrozen == true
                 val impact = vehicle.tick(settings.turnView, settings.steeringTicks)
                 val checksDepth = depth > 0.0 && (everyone || !vehicle.isStopped)
                 val liquid = if (checksDepth) vehicle.sunkIn(depth) else null

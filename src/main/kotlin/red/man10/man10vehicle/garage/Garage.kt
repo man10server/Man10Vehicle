@@ -324,10 +324,17 @@ class Garage(
         }
     }
 
-    /** [player] が [model] の車を、[ground] に [heading] の向きで出せない理由。出せるなら null。 */
-    private fun refusalAt(player: Player, model: VehicleModel, ground: Location, heading: Float): Refusal? = when {
+    /** 確保されている [player] の車を、[ground] に [heading] の向きで置けるか。[throughCars] なら、走れる車とは重なってよい。 */
+    fun canPlace(player: Player, model: VehicleModel, ground: Location, heading: Float, throughCars: Boolean): Boolean =
+        settings.allows(ground.world) && refusalAt(player, model, ground, heading, throughCars) == null
+
+    /**
+     * [player] が [model] の車を、[ground] に [heading] の向きで出せない理由。出せるなら null。
+     * [throughCars] なら、走れる車と重なるのは理由にしない。
+     */
+    private fun refusalAt(player: Player, model: VehicleModel, ground: Location, heading: Float, throughCars: Boolean = false): Refusal? = when {
         !Vehicle.fits(model, ground, heading) -> Refusal("車を出すスペースがありません。", "広い場所で鍵を使ってください。")
-        !vehicles.isClear(model, ground, heading, player.uniqueId) -> Refusal("他の車で車が出せません。", "空いている場所で鍵を使ってください。")
+        !vehicles.isClear(model, ground, heading, player.uniqueId, throughCars) -> Refusal("他の車で車が出せません。", "空いている場所で鍵を使ってください。")
         else -> unusableAt(model, ground, heading)
     }
 
@@ -400,7 +407,7 @@ class Garage(
      * このサーバーに出すと決まった [record] の車を、[ground] に [heading] の向きで出す。
      * 合鍵を使ったなら [spare] に渡す。[player] が先に出していた車をしまったら true を返す。
      */
-    private fun place(
+    fun place(
         player: Player,
         key: KeyData,
         record: VehicleRecord,
