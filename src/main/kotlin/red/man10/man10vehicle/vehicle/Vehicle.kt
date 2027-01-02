@@ -27,6 +27,8 @@ class Vehicle private constructor(
     /** 走行性能。車を出している間にも、強化で変わることがある。 */
     var performance: Performance,
     heading: Float,
+    // サーキットモードのワールドを走っているかどうか。
+    private val circuit: Boolean,
 ) : Rideable {
     /** 1 tick 分の操作。[throttle] と [steer] は -1・0・1 のどれかで、後退と左がマイナス。 */
     class Controls(val throttle: Int, val steer: Int, val brake: Boolean)
@@ -438,10 +440,14 @@ class Vehicle private constructor(
     /**
      * いまいる場所で、車を地面に乗せる。足元に地面がなければ落ち続ける。
      * この tick で着地したなら、落ちた高さ（ブロック）を返す。それ以外は 0。
+     *
+     * 速い車は、下り坂で 1 tick に進む間に、地面が大きく下がる。サーキットモードでは、[clingDepth] までなら落とさずに、
+     * そのまま地面に沿わせる。そうしないと、坂を下りている間じゅう、飛び出しては着地することをくり返す。
      */
     private fun settle(world: World): Double {
         val drop = fallSpeed + GRAVITY
-        val ground = footprint.ground(world, x, y, z, heading, drop)
+        val clinging = circuit && fallSpeed == 0.0 && fellFrom.isNaN()
+        val ground = footprint.ground(world, x, y, z, heading, if (clinging) max(drop, clingDepth()) else drop)
         if (ground != null && ground.isNaN()) {
             if (fellFrom.isNaN()) fellFrom = y
             fallSpeed = drop
@@ -456,9 +462,17 @@ class Vehicle private constructor(
         return fall
     }
 
+    /** 地面が 1 tick でどれだけ下がるまで、車が地面に沿って走るか（ブロック）。速いほど深い。 */
+    private fun clingDepth(): Double = min(CLING_BASE + abs(speed) * CLING_SLOPE, MAX_CLING)
+
     companion object {
         // 落下の加速度（ブロック/tick²）。
         private const val GRAVITY = 0.08
+
+        // 地面に沿って走れる下り坂の、傾き（進んだ距離に対する割合）と、それに足す深さ、1 tick に下がれる上限（ブロック）。
+        private const val CLING_SLOPE = 0.3
+        private const val CLING_BASE = 0.1
+        private const val MAX_CLING = 1.5
 
         // ハンドルを戻す速さ。切っていく速さに対する倍率。
         private const val STEERING_RETURN = 3.0
@@ -540,6 +554,6 @@ class Vehicle private constructor(
             heading: Float,
             wheelTicks: Int,
             circuit: Boolean,
-        ): Vehicle = Vehicle(model, VehicleEntities.spawn(model, look, ground, heading, wheelTicks, circuit), performance, heading)
+        ): Vehicle = Vehicle(model, VehicleEntities.spawn(model, look, ground, heading, wheelTicks, circuit), performance, heading, circuit)
     }
 }

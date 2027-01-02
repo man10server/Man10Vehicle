@@ -1,10 +1,13 @@
 package red.man10.man10vehicle.vehicle
 
+import org.bukkit.Location
+import org.bukkit.Material
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import red.man10.man10vehicle.FakeServer
+import red.man10.man10vehicle.FlatWorld
 import red.man10.man10vehicle.PluginHarness
 import red.man10.man10vehicle.TestPlayer
 import red.man10.man10vehicle.config.CircuitSpec
@@ -53,5 +56,39 @@ class CircuitTest {
             harness.tick()
             assertEquals(0f, bodyLag(vehicle), 0.01f, "$it")
         }
+    }
+
+    /** 高さ [STAIRS] から、4 ブロック進むごとに [drop] ブロックずつ下がる坂を、全速力で下りきるまでの、1 tick ごとの車の高さ。 */
+    private fun descend(drop: Int): List<Double> {
+        val heights = (-30..47).associateWith { z -> (STAIRS - ((z + 20).coerceAtLeast(0) / 4) * drop).coerceAtLeast(0) }
+        for ((z, height) in heights) for (x in -4..4) for (y in 0 until height) {
+            harness.world.getBlockAt(x, FlatWorld.GROUND + y, z).type = Material.STONE
+        }
+        for (x in -1..0) for (z in 3..6) harness.world.loadChunk(x, z)
+        assertTrue(vehicle.seatDriver(player))
+        vehicle.performance = vehicle.performance.copy(acceleration = 4.0)
+        vehicle.moveTo(Location(harness.world, 0.5, FlatWorld.GROUND + STAIRS.toDouble(), -27.0), 0f)
+        player.input = TestPlayer.Keys(forward = true)
+        return List(25) {
+            harness.tick()
+            vehicle.location.y - FlatWorld.GROUND
+        }.also { assertEquals(0.0, it.last(), 1e-9) }
+    }
+
+    @Test
+    fun `下り坂では、地面から離れずに走る`() {
+        // 落ちている間の高さには、端数が出る。
+        val heights = descend(drop = 1)
+        assertTrue(heights.all { it % 1.0 == 0.0 }, "$heights")
+    }
+
+    @Test
+    fun `地面が急に大きく下がったら、落ちる`() {
+        val heights = descend(drop = 4)
+        assertTrue(heights.any { it % 1.0 != 0.0 }, "$heights")
+    }
+
+    private companion object {
+        const val STAIRS = 8
     }
 }
