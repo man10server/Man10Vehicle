@@ -107,4 +107,32 @@ class CrashTest {
     fun `前を走る車に追いついて当たると、速さの差の分だけのダメージで済む`() {
         assertEquals(listOf(1, 1), rearEnd(rear = 4.0, front = 3.0))
     }
+
+    /** 車を [height] ブロックの高さから落として、着地させたときのダメージと、その間に鳴った、ぶつかる音の数。 */
+    private fun fall(height: Double, toughness: Double = 0.0): Pair<Int, Int> {
+        val player = TestPlayer("a")
+        val key = harness.deliver(player).also { harness.bringOut(player, it) }
+        val vehicle = checkNotNull(harness.vehicle(key))
+        checkNotNull(harness.vehicles.activeOf(vehicle.hitbox)).condition.toughness = toughness
+        vehicle.moveTo(vehicle.location.add(0.0, height, 0.0), vehicle.heading)
+        player.clearSounds()
+        repeat(60) { harness.tick() }
+        assertEquals(FlatWorld.GROUND.toDouble(), vehicle.location.y, 1e-9)
+        return harness.damageOf(key) to player.heardSounds.count { "zombie" in it.sound }
+    }
+
+    @Test
+    fun `fall_height 以上の高さから落ちると、1 のダメージを受けて音が鳴る`() {
+        assertEquals(1 to 1, fall(5.0))
+    }
+
+    @Test
+    fun `fall_height より低い所から落ちても、ダメージを受けず、音も鳴らない`() {
+        assertEquals(0 to 0, fall(4.9))
+    }
+
+    @Test
+    fun `高い所から落ちても、壊れにくさでダメージを防げたら、音は鳴らない`() {
+        assertEquals(0 to 0, fall(5.0, toughness = 1.0))
+    }
 }

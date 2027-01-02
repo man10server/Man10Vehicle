@@ -166,8 +166,8 @@ class PluginHarness(
     /** 出ている [key] の車が、ダメージを受ける強さでぶつかったことにする。 */
     fun crash(key: KeyData, amount: Int = 1) {
         val active = vehicles.activeOf(checkNotNull(vehicle(key)).hitbox)
-        VehicleManager::class.java.getDeclaredMethod("crashed", ActiveVehicle::class.java, Int::class.java, String::class.java)
-            .apply { isAccessible = true }.invoke(vehicles, active, amount, "")
+        VehicleManager::class.java.getDeclaredMethod("crashed", ActiveVehicle::class.java, Int::class.java, String::class.java, Boolean::class.java)
+            .apply { isAccessible = true }.invoke(vehicles, active, amount, "", false)
     }
 
     /** 出ている [key] の車が受けているダメージ。 */

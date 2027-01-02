@@ -230,7 +230,7 @@ paint:
 #                 この深さ以上の水や溶岩の中には、鍵を使っても車を出せません。
 crash:
   damage_speed: 0.8
-  fall_height: 3.0
+  fall_height: 5.0
   sink_depth: 1.0
 
 # 点灯したランプが周りを照らす明かり。

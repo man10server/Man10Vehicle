@@ -447,7 +447,7 @@ class VehicleManager(
 
     /**
      * [active] が [impact] の強さで何かにぶつかった。強さに応じて、ダメージを与えるか、音だけ鳴らす。
-     * ダメージは、強く当たるほど大きい（[crashDamage]）。落下のダメージは、高さによらず 1。
+     * ダメージは、強く当たるほど大きい（[crashDamage]）。落下のダメージは、高さによらず 1 で、傷まない着地では音も鳴らさない。
      * このダメージで耐久力が尽きた車は、[wrecked] に足す。呼び出した側が廃車にする。
      *
      * ほかの車にぶつかったときは、ぶつかっていった車も、ぶつけられた車も、人が乗っていればダメージを受ける。
@@ -479,8 +479,8 @@ class VehicleManager(
                 }
             }
             hard -> if (crashed(active, amount, "ぶつかって車体にダメージが入った！")) wrecked += active
-            impact.fall >= settings.fallHeight -> if (crashed(active, 1, "落下の衝撃で車体にダメージが入った！")) wrecked += active
-            impact.speed >= BUMP_SPEED || impact.fall >= BUMP_FALL -> {
+            impact.fall >= settings.fallHeight -> if (crashed(active, 1, "落下の衝撃で車体にダメージが入った！", quiet = true)) wrecked += active
+            impact.speed >= BUMP_SPEED -> {
                 val at = active.vehicle.location
                 at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, BUMP_VOLUME, BUMP_PITCH)
             }
@@ -506,15 +506,19 @@ class VehicleManager(
 
     /**
      * [active] が、ダメージを受けるほど強くぶつかった。衝突の音を鳴らし、今回 toughness で防げなければ車体に [amount] のダメージを与える。
+     * [quiet] なら、ダメージを受けなかったときは音を鳴らさない。
      * 車を出してから最初のダメージのときだけ、乗っている人に [warning] を伝える。
      * このダメージで耐久力が尽きたら true を返す。その車は、呼び出した側が廃車にする。
      */
-    private fun crashed(active: ActiveVehicle, amount: Int, warning: String): Boolean {
+    private fun crashed(active: ActiveVehicle, amount: Int, warning: String, quiet: Boolean = false): Boolean {
         val vehicle = active.vehicle
-        val at = vehicle.location
-        at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
         val condition = active.condition
-        if (condition.isBroken || unharmedHold(active) != null || Random.nextDouble() < condition.toughness) return false
+        val unhurt = condition.isBroken || unharmedHold(active) != null || Random.nextDouble() < condition.toughness
+        if (!unhurt || !quiet) {
+            val at = vehicle.location
+            at.world.playSound(at, Sound.ENTITY_ZOMBIE_ATTACK_IRON_DOOR, CRASH_VOLUME, CRASH_PITCH)
+        }
+        if (unhurt) return false
 
         val taken = min(amount, condition.durability - condition.damage)
         condition.damage += taken
@@ -660,9 +664,6 @@ class VehicleManager(
         // これより遅く当たったときは音を鳴らさない速さ（最高速度に対する割合）。
         // 1 tick の加速で出る速さより大きくして、壁に押し付けられているだけの車が鳴り続けないようにしている。
         private const val BUMP_SPEED = 0.2
-
-        // これより低い落下では着地の音を鳴らさない高さ（ブロック）。ハーフブロックを下りる程度では鳴らさない。
-        private const val BUMP_FALL = 1.0
 
         private const val BUMP_VOLUME = 0.6f
         private const val BUMP_PITCH = 0.7f
