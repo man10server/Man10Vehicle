@@ -50,6 +50,8 @@ internal class VehicleEntities private constructor(
     private val steeringParts: List<ItemDisplay>,
     // 車体とタイヤを描き直す間隔（tick）。
     private val stanceTicks: Int,
+    // 車体をまとめて回すとき、途中の向きが何度までずれてよいか。
+    private val maxBend: Float,
     // ランプがすべて消えているときの車体のアイテム。
     private var look: ItemStack,
     // 見た目の高さをならすもの。ならさずに、本当の高さのまま描くなら null。
@@ -273,7 +275,7 @@ internal class VehicleEntities private constructor(
      * そこで、同じ操作で曲がり続けている間は、最長 [Sweep.MAX_TICKS] tick 先の向きまでを 1 回で伝えて、伝え直す回数を減らす。
      * 曲がる速さは車の速度で決まり、比例はしない。先の向きは、これまでの変わり方から見積もらず、[turns] を足して求める。
      * クライアントは伝えた向きまで一定の速さで回すので、加速や減速をしている間は、途中の向きが少しずれる。
-     * ずれが [Sweep.MAX_BEND] 度までに収まる長さで区切って伝える。
+     * ずれが [maxBend] 度までに収まる長さで区切って伝える。
      * 計画から外れたら、すぐにいまの向きを伝え直す。車体はいつも [stanceTicks] tick 前の向きを描いているので、
      * 通信の遅れがそれより短ければ、伝え直しが届く前に車体が回りすぎることはない。
      *
@@ -326,7 +328,7 @@ internal class VehicleEntities private constructor(
 
         if ((steady || rerouted) && calm >= CALM_TICKS) {
             val path = Sweep.path(turns)
-            val length = Sweep.length(turn, path, stanceTicks)
+            val length = Sweep.length(turn, path, stanceTicks, maxBend)
             if (length >= (stanceTicks + RENEW_MARGIN) * 2) {
                 // 回り切って止まる前に、次を伝える。
                 val plan = Sweep(heading, path, !steady, ticks, nanos, ticks + length - stanceTicks - RENEW_MARGIN, body.trackedBy.size)
@@ -524,8 +526,9 @@ internal class VehicleEntities private constructor(
                 body.addPassenger(display)
                 Wheel(place, display)
             }
+            val maxBend = if (circuit) Sweep.CIRCUIT_MAX_BEND else Sweep.MAX_BEND
             val suspension = if (circuit) Suspension(base.y) else null
-            return VehicleEntities(model, body, hitbox, seats, wheels, glass, steeringParts, stanceTicks, look.body, suspension, heading)
+            return VehicleEntities(model, body, hitbox, seats, wheels, glass, steeringParts, stanceTicks, maxBend, look.body, suspension, heading)
         }
 
         /** [model] の車体を、アイテム [item] で [ground] に出す。前は [heading] を向く。 */

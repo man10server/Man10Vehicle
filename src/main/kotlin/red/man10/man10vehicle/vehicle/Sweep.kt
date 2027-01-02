@@ -37,6 +37,12 @@ internal class Sweep(
         /** 曲がる速さが変わっていく車体をまとめて回すとき、途中の向きが、描くはずだった向きから何度までずれてよいか。 */
         const val MAX_BEND = 3f
 
+        /**
+         * サーキットモードでの [MAX_BEND]。速い車がブレーキをかけながら曲がると、曲がる速さがどんどん変わり、
+         * 車体が視点に対してゆっくり振れて見えるので、短く区切って細かく伝える。
+         */
+        const val CIRCUIT_MAX_BEND = 1f
+
         /** 1 tick の長さ（ナノ秒）。 */
         const val NANOS_PER_TICK = 50_000_000.0
 
@@ -48,9 +54,9 @@ internal class Sweep(
 
         /**
          * いま 1 tick に [turn] 度ずつ曲がっていて、この先は [path] の道のりで曲がる車体を、何 tick 先の向きまでまとめて回すか。
-         * [stanceTicks] は、まとめて回していないときに車体を描き直す間隔。
+         * [stanceTicks] は、まとめて回していないときに車体を描き直す間隔、[maxBend] は、途中の向きが何度までずれてよいか。
          */
-        fun length(turn: Float, path: FloatArray, stanceTicks: Int): Int {
+        fun length(turn: Float, path: FloatArray, stanceTicks: Int, maxBend: Float = MAX_BEND): Int {
             // いまの向きから見た、[tick] tick 後の向き。過ぎた分は、いまと同じ速さで曲がってきたとみなす。
             fun at(tick: Int): Float = if (tick < 0) turn * tick else path[tick]
 
@@ -61,7 +67,7 @@ internal class Sweep(
                 val step = (at(length - stanceTicks) - from) / length
                 return (1 until length).all { tick ->
                     val early = (from + step * tick - at(tick - stanceTicks)) * sign(turn)
-                    early >= -MAX_BEND && early <= min(MAX_BEND, abs(at(tick) - at(tick - stanceTicks)) + ROUNDING)
+                    early >= -maxBend && early <= min(maxBend, abs(at(tick) - at(tick - stanceTicks)) + ROUNDING)
                 }
             }
 
